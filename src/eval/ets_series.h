@@ -59,8 +59,7 @@ struct Timeline {
   double step = 0.0;
   /// True when the first and last timestamps are valid date serials.
   bool is_date = false;
-  /// Months per node on a calendar timeline, otherwise 0 (or -1 before
-  /// classification).
+  /// Months per node on a calendar timeline, otherwise 0.
   std::int64_t months = 0;
   /// Number of steps in the chosen histogram window.
   std::int64_t count = 0;

@@ -46,20 +46,9 @@ struct Histogram {
   std::int64_t zeros = 0;
 };
 
-// Do [a, b] and [lo, hi] intersect (inclusive)?
+// Do the ordered ranges [a, b] and [lo, hi] intersect (inclusive)?
 bool ranges_overlap(double a, double b, double lo, double hi) {
-  const auto pos = [&](double v) {
-    if (bit_compare(v, a) == -1) {
-      return -1;
-    }
-    return bit_compare(v, b) == 1 ? 1 : 0;
-  };
-  const int pa = pos(lo);
-  const int pb = pos(hi);
-  if (pa != pb) {
-    return true;
-  }
-  return pa == 0;
+  return bit_compare(hi, a) != -1 && bit_compare(lo, b) != 1;
 }
 
 // Number of steps whose bins intersect [lo, hi].
@@ -74,18 +63,10 @@ std::int64_t count_in(double low, double bw, const std::vector<std::int64_t>& co
   };
   const std::int64_t i0 = index(lo);
   const std::int64_t i1 = index(hi);
-  const std::int64_t start = i1 < 0 ? i0 : std::max<std::int64_t>(i0, 0);
-  const std::int64_t last = (start < nbins && i1 >= nbins) ? nbins - 1 : i1;
-  const std::int64_t first = std::max<std::int64_t>(start, 0);
-  if (first > last || first >= nbins) {
-    return 0;
-  }
+  const std::int64_t last = std::min<std::int64_t>(i1, nbins - 1);
   std::int64_t sum = 0;
-  for (std::int64_t j = first; j < nbins; ++j) {
+  for (std::int64_t j = std::max<std::int64_t>(i0, 0); j <= last; ++j) {
     sum += elem(counts, j);
-    if (j >= last) {
-      break;
-    }
   }
   return sum;
 }
@@ -116,8 +97,7 @@ void classify_constant(Timeline* tl, double step, std::int64_t m) {
     return;
   }
   if (ranges_overlap(step, step, 30.0, 31.0)) {
-    const std::int64_t lim = step == 29.5 ? 2 : 2 + (step > 29.5 ? 1 : 0);
-    if (m > lim) {
+    if (m > 3) {
       return;
     }
     tl->months = 1;
@@ -149,96 +129,51 @@ void classify_bin(Timeline* tl, double lo, double hi, bool has_rep, double rep, 
     return;
   }
   const auto cnt = [&](double a, double b) { return count_in(low, bw, counts, nbins, a, b); };
-  const auto set = [&](std::int64_t months) { tl->months = months; };
   if (ranges_overlap(lo, hi, 30.0, 31.0)) {
     const std::int64_t c1 = cnt(27.5, 31.5);
-    if (c1 < 2) {
-      return set(1);
-    }
-    const std::int64_t c2 = cnt(27.5, 29.5);
-    const std::int64_t c3 = cnt(29.5, 30.5);
-    const std::int64_t c4 = cnt(30.5, 31.5);
-    const std::int64_t c5 = cnt(29.5, 31.5);
-    if (c4 == 0 && (c3 > 2 || c2 > 2)) {
-      return;
-    }
-    if (c3 == 0) {
-      if (c4 > 4 || c2 > 2) {
+    if (c1 >= 2) {
+      const std::int64_t c2 = cnt(27.5, 29.5);
+      const std::int64_t c3 = cnt(29.5, 30.5);
+      const std::int64_t c4 = cnt(30.5, 31.5);
+      const std::int64_t c5 = cnt(29.5, 31.5);
+      if ((c4 == 0 && (c3 > 2 || c2 > 2)) || (c3 == 0 ? (c4 > 4 || c2 > 2) : (c2 >= 3 && c5 <= 9 && c5 + c2 == c1))) {
         return;
       }
-      return set(1);
     }
-    if (c2 < 3) {
-      return set(1);
-    }
-    if (c5 > 9) {
-      return set(1);
-    }
-    if (c5 + c2 != c1) {
-      return set(1);
-    }
+    tl->months = 1;
     return;
   }
   if (ranges_overlap(lo, hi, 363.0, 367.0)) {
-    return set(12);
+    tl->months = 12;
+    return;
   }
   if (ranges_overlap(lo, hi, 90.0, 92.0)) {
     const std::int64_t c1 = cnt(89.5, 92.5);
-    if (c1 < 2) {
-      return set(3);
-    }
-    const std::int64_t c2 = cnt(89.5, 90.5);
-    const std::int64_t c3 = cnt(90.5, 91.5);
-    const std::int64_t c4 = cnt(91.5, 92.5);
-    const std::int64_t c5 = cnt(90.5, 92.5);
-    if (c3 == 0 && (c4 > 3 || c2 > 2)) {
-      return;
-    }
-    if (c4 == 0) {
-      if (c3 > 3 || c2 > 2) {
+    if (c1 >= 2) {
+      const std::int64_t c2 = cnt(89.5, 90.5);
+      const std::int64_t c3 = cnt(90.5, 91.5);
+      const std::int64_t c4 = cnt(91.5, 92.5);
+      const std::int64_t c5 = cnt(90.5, 92.5);
+      if ((c3 == 0 && (c4 > 3 || c2 > 2)) || (c4 == 0 ? (c3 > 3 || c2 > 2) : (c2 >= 3 && c5 <= 1 && c5 + c2 == c1))) {
         return;
       }
-      return set(3);
     }
-    if (c2 < 3) {
-      return set(3);
-    }
-    if (c5 > 1) {
-      return set(3);
-    }
-    if (c5 + c2 == c1) {
-      return;
-    }
-    return set(3);
+    tl->months = 3;
+    return;
   }
   if (ranges_overlap(lo, hi, 181.5, 184.5)) {
     const std::int64_t c1 = cnt(89.5, 92.5);
-    if (c1 < 2) {
-      return set(6);
-    }
-    const std::int64_t c2 = cnt(180.5, 181.5);
-    const std::int64_t c3 = cnt(181.5, 182.5);
-    const std::int64_t c4 = cnt(183.5, 184.5);
-    if (c2 == 0 && (c4 > 2 || c3 > 2)) {
-      return;
-    }
-    if (c4 == 0) {
-      if (c2 > 2 || c3 > 2) {
+    if (c1 >= 2) {
+      const std::int64_t c2 = cnt(180.5, 181.5);
+      const std::int64_t c3 = cnt(181.5, 182.5);
+      const std::int64_t c4 = cnt(183.5, 184.5);
+      const std::int64_t s = c4 + c2;
+      if ((c2 == 0 && (c4 > 2 || c3 > 2)) || (c4 == 0 ? (c2 > 2 || c3 > 2) : (c3 >= 3 && s + c3 == c1 && s < 6))) {
         return;
       }
-      return set(6);
     }
-    if (c3 < 3) {
-      return set(6);
-    }
-    const std::int64_t s = c4 + c2;
-    if (s + c3 != c1) {
-      return set(6);
-    }
-    if (s < 6) {
-      return;
-    }
-    return set(6);
+    tl->months = 6;
+    return;
   }
   if (bit_compare(lo, 365.0) == 1) {
     classify_multiyear(tl, lo, hi);
@@ -315,6 +250,17 @@ void fill_histogram(Histogram* h, const std::vector<double>& t, std::int64_t nbi
   }
 }
 
+// Index of the first largest count in [first, last]; `first` when the range is empty.
+std::int64_t largest_bin(const std::vector<std::int64_t>& counts, std::int64_t first, std::int64_t last) {
+  std::int64_t best = first;
+  for (std::int64_t i = first + 1; i <= last; ++i) {
+    if (elem(counts, i) > elem(counts, best)) {
+      best = i;
+    }
+  }
+  return best;
+}
+
 // Picks the step bin: a sliding window over the histogram for wide
 // histograms, the largest bin otherwise. Returns true when the bin is pure.
 bool choose_bin(const Histogram& h, double low, double bw, Timeline* tl) {
@@ -327,16 +273,8 @@ bool choose_bin(const Histogram& h, double low, double bw, Timeline* tl) {
     for (std::int64_t i = 0; i < nbins; ++i) {
       total += elem(counts, i);
     }
-    std::int64_t best_i = 0;
-    if (nbins >= 1 && total > 0) {
-      for (std::int64_t i = 1; i < nbins; ++i) {
-        if (elem(counts, i) > elem(counts, best_i)) {
-          best_i = i;
-        }
-      }
-    }
-    b = best_i;
-    wtotal = nbins >= 1 ? total : 0;
+    b = largest_bin(counts, 0, nbins - 1);
+    wtotal = total;
   } else {
     const double scaled_low = guarded_div(low, bw);
     std::int64_t w8 = 0;
@@ -382,14 +320,8 @@ bool choose_bin(const Histogram& h, double low, double bw, Timeline* tl) {
     std::int64_t w25 = 0;
     std::int64_t w9 = 0;
     if (w28 <= w27) {
-      w25 = w28;
-      w9 = elem(counts, w28);
-      for (std::int64_t i = w28 + 1; i <= w27; ++i) {
-        if (w9 < elem(counts, i)) {
-          w25 = i;
-          w9 = elem(counts, i);
-        }
-      }
+      w25 = largest_bin(counts, w28, w27);
+      w9 = elem(counts, w25);
     }
     if (w25 != w8 && !(w9 < best - 1 && 15 * best <= 100 * (best - w9))) {
       double v = stats::flushed::mul(static_cast<double>(w25), bw) + low;
@@ -484,7 +416,6 @@ Refined refine_histogram(const StepStats& st, double bw, double bw0, double step
 bool detect_step(const std::vector<double>& t, const StepStats& st, Timeline* tl, bool* irregular, ErrorCode* err) {
   const std::int64_t n = static_cast<std::int64_t>(t.size());
   tl->is_date = is_date_serial(t.front()) && is_date_serial(t.back());
-  tl->months = tl->is_date ? -1 : 0;
   if (st.min == st.max || (st.nonpositive != 0 && st.max == 0.0)) {
     if (st.max == 0.0) {
       *err = ErrorCode::Num;
