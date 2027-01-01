@@ -122,8 +122,9 @@ Ymd ymd_of(double serial);
 /// and returns the serial of the result.
 double add_months(Ymd* v, std::int64_t delta);
 
-/// Nearest month-step node from `a` toward `b` and the signed step count.
-bool month_walk(std::int64_t months, double a, double b, double* node, std::int64_t* count, ErrorCode* err);
+/// Nearest month-step node from `a` toward `b` and the signed step count;
+/// `months` is at least 1.
+void month_walk(std::int64_t months, double a, double b, double* node, std::int64_t* count);
 
 /// Sorts `keys` ascending over [lo, hi], permuting `vals` (when non-null)
 /// alongside; the order of equal keys is fixed.

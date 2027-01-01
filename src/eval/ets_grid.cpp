@@ -472,7 +472,6 @@ struct GridContext {
   const Timeline* tl;
   double step;
   AggregationMode agg;
-  bool count_mode;
   double tol;
   double half;
 };
@@ -497,69 +496,48 @@ std::int64_t grid_capacity(std::int64_t n, double first, double last, double ste
 }
 
 // Aggregates the points from `end` backwards while t >= `lower`; returns the
-// value and the index of the group's first point.
-bool aggregate_group(const GridContext& g, double lower, std::int64_t end, const std::vector<double>& t,
-                     std::vector<double>* yv, double* value, std::int64_t* first, ErrorCode* err) {
+// value and the index of the group's first point. Under COUNT/COUNTA every y
+// is 1, so their count is the sum.
+void aggregate_group(const GridContext& g, double lower, std::int64_t end, const std::vector<double>& t,
+                     std::vector<double>* yv, double* value, std::int64_t* first) {
   std::vector<double>& y = *yv;
-  if (end <= 0 || bit_compare(lower, elem(t, end - 1)) == 1) {
-    *value = g.count_mode ? 1.0 : elem(y, end);
-    *first = end;
-    return true;
-  }
   std::int64_t j = end;
+  while (j > 0 && bit_compare(lower, elem(t, j - 1)) != 1) {
+    --j;
+  }
+  *first = j;
+  // A lone point is taken as it is; averaging it would flush a subnormal.
+  if (j >= end) {
+    *value = elem(y, end);
+    return;
+  }
+  const std::int64_t cnt = end - j + 1;
   switch (g.agg) {
     case AggregationMode::kAverage:
+    case AggregationMode::kCount:
+    case AggregationMode::kCountA:
     case AggregationMode::kSum: {
       double acc = elem(y, end);
-      std::int64_t cnt = 1;
-      while (j > 0) {
-        if (bit_compare(lower, elem(t, j - 1)) == 1) {
-          break;
-        }
-        --j;
-        acc = acc + elem(y, j);
-        ++cnt;
+      for (std::int64_t i = end - 1; i >= j; --i) {
+        acc = acc + elem(y, i);
       }
       *value = g.agg == AggregationMode::kAverage ? guarded_div(acc, static_cast<double>(cnt)) : acc;
-      break;
-    }
-    case AggregationMode::kCount:
-    case AggregationMode::kCountA: {
-      std::int64_t cnt = 1;
-      while (j > 0) {
-        if (bit_compare(lower, elem(t, j - 1)) == 1) {
-          break;
-        }
-        --j;
-        ++cnt;
-      }
-      *value = static_cast<double>(cnt);
       break;
     }
     case AggregationMode::kMax:
     case AggregationMode::kMin: {
       const int want = g.agg == AggregationMode::kMax ? -1 : 1;
       double val = elem(y, end);
-      while (j > 0) {
-        if (bit_compare(lower, elem(t, j - 1)) == 1) {
-          break;
-        }
-        --j;
-        if (bit_compare(val, elem(y, j)) == want) {
-          val = elem(y, j);
+      for (std::int64_t i = end - 1; i >= j; --i) {
+        if (bit_compare(val, elem(y, i)) == want) {
+          val = elem(y, i);
         }
       }
       *value = val;
       break;
     }
     case AggregationMode::kMedian: {
-      while (j > 0 && bit_compare(lower, elem(t, j - 1)) != 1) {
-        --j;
-      }
-      const std::int64_t cnt = end - j + 1;
-      if (cnt > 1) {
-        sort_pairs(yv, nullptr, j, end);
-      }
+      sort_pairs(yv, nullptr, j, end);
       if ((cnt & 1) != 0) {
         *value = elem(y, j + (cnt >> 1));
       } else {
@@ -569,12 +547,7 @@ bool aggregate_group(const GridContext& g, double lower, std::int64_t end, const
       }
       break;
     }
-    default:
-      *err = ErrorCode::Num;
-      return false;
   }
-  *first = j;
-  return true;
 }
 
 // Index of the first of a run of equal timestamps ending at `j`.
@@ -664,15 +637,8 @@ bool first_node(const GridContext& g, const std::vector<double>& t, std::vector<
       } else {
         ++run;
         if (run >= kMaxAnchorRun) {
-          if (table[kMaxAnchorRun] < 0) {
-            table[kMaxAnchorRun] = runstart;
-          }
-          if (maxk <= kMaxAnchorRun - 1U) {
-            runstart = -1;
-            maxk = kMaxAnchorRun;
-          } else {
-            runstart = -1;
-          }
+          record(run, runstart);
+          runstart = -1;
         }
       }
       cur = prev;
@@ -684,18 +650,11 @@ bool first_node(const GridContext& g, const std::vector<double>& t, std::vector<
       if (run > maxk) {
         record(run, runstart);
       }
-    } else if (run == 1) {
-      if (maxk == 0) {
-        if (table[2] < 0) {
-          table[2] = runstart;
-        }
-        maxk = 2;
-      }
-    } else if (maxk == 0) {
-      *err = ErrorCode::Num;
-      return false;
+    } else if (run == 1 && maxk == 0) {
+      record(2U, runstart);
     }
-  } else if (maxk == 0) {
+  }
+  if (maxk == 0) {
     *err = ErrorCode::Num;
     return false;
   }
@@ -728,9 +687,7 @@ bool first_node(const GridContext& g, const std::vector<double>& t, std::vector<
   } else {
     if (g.tl->months >= 1) {
       std::int64_t unused = 0;
-      if (!month_walk(g.tl->months, elem(t, anchor), elem(t, lastg), &cur_t, &unused, err)) {
-        return false;
-      }
+      month_walk(g.tl->months, elem(t, anchor), elem(t, lastg), &cur_t, &unused);
     } else {
       double v = guarded_div(elem(t, last) - elem(t, anchor), g.step);
       v = round_away(v);
@@ -742,9 +699,7 @@ bool first_node(const GridContext& g, const std::vector<double>& t, std::vector<
   const double lower = cur_t - g.half;
   double value = 0.0;
   std::int64_t first = 0;
-  if (!aggregate_group(g, lower, last, t, y, &value, &first, err)) {
-    return false;
-  }
+  aggregate_group(g, lower, last, t, y, &value, &first);
   out->node = cur_t;
   out->value = value;
   out->first = first;
@@ -761,17 +716,15 @@ struct PrevNode {
 };
 
 // Node preceding `cur_t`, with the number of steps between them.
-bool previous_node(const GridContext& g, const std::vector<double>& t, std::vector<double>* y, std::int64_t ptr,
-                   double cur_t, PrevNode* out, ErrorCode* err) {
+void previous_node(const GridContext& g, const std::vector<double>& t, std::vector<double>* y, std::int64_t ptr,
+                   double cur_t, PrevNode* out) {
   const std::int64_t x22 = group_start(t, ptr - 1);
   const double t_prev = elem(t, x22);
   double node = 0.0;
   std::int64_t steps = 0;
   if (g.tl->months >= 1) {
     std::int64_t cnt = 0;
-    if (!month_walk(g.tl->months, cur_t, t_prev, &node, &cnt, err)) {
-      return false;
-    }
+    month_walk(g.tl->months, cur_t, t_prev, &node, &cnt);
     steps = -cnt;
   } else {
     const double tmp = cur_t - g.step;
@@ -792,15 +745,12 @@ bool previous_node(const GridContext& g, const std::vector<double>& t, std::vect
   const double lower2 = node - g.half;
   double value = 0.0;
   std::int64_t first = 0;
-  if (!aggregate_group(g, lower2, ptr - 1, t, y, &value, &first, err)) {
-    return false;
-  }
+  aggregate_group(g, lower2, ptr - 1, t, y, &value, &first);
   out->node = node;
   out->steps = steps;
   out->value = value;
   out->first = first;
   out->stored = stored;
-  return true;
 }
 
 }  // namespace
@@ -811,12 +761,7 @@ bool build_grid(const std::vector<double>& t, std::vector<double>* yv, const Tim
                 AggregationMode agg, std::vector<double>* out_t, std::vector<double>* out_y, std::int64_t* missing,
                 ErrorCode* err) {
   const std::int64_t n = static_cast<std::int64_t>(t.size());
-  GridContext g{&tl,
-                tl.step,
-                agg,
-                agg == AggregationMode::kCount || agg == AggregationMode::kCountA,
-                guarded_div(tl.step, 10.0),
-                guarded_div(tl.step, 2.0)};
+  GridContext g{&tl, tl.step, agg, guarded_div(tl.step, 10.0), guarded_div(tl.step, 2.0)};
   const std::int64_t cap = grid_capacity(n, t.front(), t.back(), g.step);
   std::int64_t room = cap - 1;
   out_t->reserve(static_cast<std::size_t>(std::max<std::int64_t>(cap, 0)));
@@ -847,9 +792,7 @@ bool build_grid(const std::vector<double>& t, std::vector<double>* yv, const Tim
   }
   while (ptr > 0) {
     PrevNode p;
-    if (!previous_node(g, t, yv, ptr, cur_t, &p, err)) {
-      return false;
-    }
+    previous_node(g, t, yv, ptr, cur_t, &p);
     if (p.steps >= 2) {
       if (tl.months > 0) {
         const double kd = static_cast<double>(p.steps);

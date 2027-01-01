@@ -10,7 +10,6 @@
 #include "eval/ets_series.h"
 #include "eval/ets_series_internal.h"
 #include "utils/date_time.h"
-#include "value.h"
 
 namespace formulon {
 namespace eval {
@@ -69,7 +68,7 @@ double add_months(Ymd* v, std::int64_t delta) {
 }
 
 // Nearest month-step node from `a` toward `b` and the signed step count.
-bool month_walk(std::int64_t months, double a, double b, double* node, std::int64_t* count, ErrorCode* err) {
+void month_walk(std::int64_t months, double a, double b, double* node, std::int64_t* count) {
   std::int64_t delta = 0;
   std::int64_t sign = 0;
   if (bit_compare(a, b) == -1) {
@@ -78,10 +77,6 @@ bool month_walk(std::int64_t months, double a, double b, double* node, std::int6
   } else {
     delta = -months;
     sign = -1;
-  }
-  if (months <= 0) {
-    *err = ErrorCode::Value;
-    return false;
   }
   std::int64_t cnt = 0;
   double cur = a;
@@ -99,7 +94,6 @@ bool month_walk(std::int64_t months, double a, double b, double* node, std::int6
   }
   *node = cur;
   *count = cnt;
-  return true;
 }
 
 }  // namespace series_detail
