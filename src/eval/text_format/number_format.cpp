@@ -421,17 +421,10 @@ FormatStatus apply_format(double value, std::string_view format, std::string& ou
     return apply_format(value, general, out, date1904, FormatDialect::kStored);
   }
   if (section.is_date) {
-    // The calendar runs from serial 0 to 9999-12-31. The 1904 system also
-    // shows a negative serial, as its magnitude behind a leading minus.
-    const double max_serial = date_time::max_date_serial(date1904);
-    // The last calendar day keeps its time fraction; the next whole day is out of range in either epoch.
-    const bool out_of_range =
-        date1904 ? std::fabs(render_value) >= max_serial + 1.0 : render_value < 0.0 || render_value >= max_serial + 1.0;
-    if (out_of_range) {
-      return FormatStatus::kOverflow;
-    }
+    // The 1904 system shows a negative serial as its magnitude behind a leading minus; `render_date` refuses
+    // a serial outside the calendar.
     const std::size_t out_size = out.size();
-    if (render_value < 0.0) {
+    if (date1904 && render_value < 0.0) {
       out.push_back('-');
       render_value = -render_value;
     }
@@ -505,31 +498,7 @@ bool is_clock_tok(Tok t) noexcept {
 }
 
 bool is_calendar_tok(Tok t) noexcept {
-  switch (t) {
-    case Tok::DateY2:
-    case Tok::DateY4:
-    case Tok::DateM:
-    case Tok::DateMM:
-    case Tok::DateMMM:
-    case Tok::DateMMMM:
-    case Tok::DateMMMMM:
-    case Tok::DateD:
-    case Tok::DateDD:
-    case Tok::DateDDD:
-    case Tok::DateDDDD:
-    case Tok::DateAaa:
-    case Tok::DateAaaa:
-    case Tok::DateB2:
-    case Tok::DateB4:
-    case Tok::EraG:
-    case Tok::EraGG:
-    case Tok::EraGGG:
-    case Tok::EraE:
-    case Tok::EraEE:
-      return true;
-    default:
-      return false;
-  }
+  return number_format_detail::is_date_tok(t) && !is_clock_tok(t) && t != Tok::DateBlank;
 }
 
 }  // namespace
