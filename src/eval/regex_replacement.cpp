@@ -50,6 +50,10 @@ bool is_octal_byte(char c) noexcept {
   return c >= '0' && c <= '7';
 }
 
+ReplToken invalid_token() {
+  return {ReplTokenKind::kInvalid, 0U, {}};
+}
+
 // Appends the UTF-8 encoding of `cp`; false for a surrogate or a value past
 // U+10FFFF.
 bool append_code_point(std::string& out, std::uint32_t cp) {
@@ -58,12 +62,16 @@ bool append_code_point(std::string& out, std::uint32_t cp) {
   return out.size() != before;
 }
 
-// Reads `[0-9]{1,max_digits}` at `i`, advancing it; a value past `kMaxGroup` reads as it.
-std::uint32_t read_digits(std::string_view s, std::size_t& i, std::size_t max_digits) {
-  constexpr std::uint32_t kMaxGroup = 1000000;  // past any pattern's group count
+// Reads at most `max_digits` digits of `base` at `i`, advancing it; a value past U+10FFFF reads as `kPastRange`.
+std::uint32_t read_number(std::string_view s, std::size_t& i, std::uint32_t base, std::size_t max_digits) {
+  constexpr std::uint32_t kPastRange = 0x110000;  // past any code point and any pattern's group count
   std::uint32_t n = 0;
-  for (std::size_t k = 0; k < max_digits && i < s.size() && strings::is_ascii_digit(s[i]); ++k, ++i) {
-    n = std::min(n * 10U + static_cast<std::uint32_t>(s[i] - '0'), kMaxGroup);
+  for (std::size_t k = 0; k < max_digits && i < s.size(); ++k, ++i) {
+    const int digit = strings::hex_digit_value(s[i]);
+    if (digit < 0 || static_cast<std::uint32_t>(digit) >= base) {
+      break;
+    }
+    n = std::min(n * base + static_cast<std::uint32_t>(digit), kPastRange);
   }
   return n;
 }
@@ -71,8 +79,7 @@ std::uint32_t read_digits(std::string_view s, std::size_t& i, std::size_t max_di
 // A group reference spelled with a name or digits (`${..}`, `\g<..>`): all
 // digits is a number, otherwise a name. Empty or non-word text is invalid.
 ReplToken group_reference_token(std::string_view body) {
-  ReplToken tok;
-  tok.kind = ReplTokenKind::kInvalid;
+  ReplToken tok = invalid_token();
   if (body.empty() || body.size() > 32U) {
     return tok;
   }
@@ -86,7 +93,7 @@ ReplToken group_reference_token(std::string_view body) {
   if (all_digits) {
     std::size_t i = 0;
     tok.kind = ReplTokenKind::kGroup;
-    tok.number = read_digits(body, i, body.size());
+    tok.number = read_number(body, i, 10U, body.size());
     return tok;
   }
   tok.kind = ReplTokenKind::kNamed;
@@ -94,41 +101,38 @@ ReplToken group_reference_token(std::string_view body) {
   return tok;
 }
 
+// Parses the reference whose opening bracket is at `i`, advancing past `closer`; invalid when `closer` is missing.
+ReplToken bracketed_reference(std::string_view r, std::size_t& i, char closer) {
+  const std::size_t close = r.find(closer, i);
+  if (close == std::string_view::npos) {
+    return invalid_token();
+  }
+  ReplToken tok = group_reference_token(r.substr(i + 1U, close - i - 1U));
+  i = close + 1U;
+  return tok;
+}
+
 // Parses the `$` token starting at `i` (pointing at the `$`), advancing past it.
 ReplToken parse_dollar(std::string_view r, std::size_t& i) {
-  ReplToken tok;
+  ReplToken tok = invalid_token();
   ++i;
   if (i >= r.size()) {
-    tok.kind = ReplTokenKind::kInvalid;
     return tok;
   }
   const char c = r[i];
   if (strings::is_ascii_digit(c)) {
     tok.kind = ReplTokenKind::kGroup;
-    tok.number = read_digits(r, i, 2U);
+    tok.number = read_number(r, i, 10U, 2U);
     return tok;
   }
   if (c == '{') {
-    const std::size_t close = r.find('}', i);
-    if (close == std::string_view::npos) {
-      tok.kind = ReplTokenKind::kInvalid;
-      return tok;
-    }
-    tok = group_reference_token(r.substr(i + 1U, close - i - 1U));
-    i = close + 1U;
-    return tok;
+    return bracketed_reference(r, i, '}');
   }
   if (c == '<') {
-    const std::size_t close = r.find('>', i);
-    if (close == std::string_view::npos) {
-      tok.kind = ReplTokenKind::kInvalid;
-      return tok;
-    }
-    tok = group_reference_token(r.substr(i + 1U, close - i - 1U));
+    tok = bracketed_reference(r, i, '>');
     if (tok.kind == ReplTokenKind::kGroup) {
       tok.kind = ReplTokenKind::kInvalid;  // `$<n>` names groups only.
     }
-    i = close + 1U;
     return tok;
   }
   if (c == '_') {
@@ -136,7 +140,7 @@ ReplToken parse_dollar(std::string_view r, std::size_t& i) {
     tok.kind = ReplTokenKind::kSubject;
     return tok;
   }
-  if (strings::is_ascii_alpha(c) || c == '_') {
+  if (strings::is_ascii_alpha(c)) {
     std::size_t end = i;
     while (end < r.size() && is_name_byte(r[end])) {
       ++end;
@@ -145,71 +149,46 @@ ReplToken parse_dollar(std::string_view r, std::size_t& i) {
     i = end;
     return tok;
   }
-  tok.kind = ReplTokenKind::kLiteral;
   ++i;
   switch (c) {
     case '$':
+      tok.kind = ReplTokenKind::kLiteral;
       tok.text = "$";
-      return tok;
+      break;
     case '&':
       tok.kind = ReplTokenKind::kGroup;
-      return tok;
+      break;
     case '`':
       tok.kind = ReplTokenKind::kBefore;
-      return tok;
+      break;
     case '\'':
       tok.kind = ReplTokenKind::kAfter;
-      return tok;
+      break;
     default:
-      tok.kind = ReplTokenKind::kInvalid;
-      return tok;
+      break;
   }
+  return tok;
 }
 
 // Parses the backslash token starting at `i` (pointing at the `\`), advancing
 // past it.
 ReplToken parse_backslash(std::string_view r, std::size_t& i) {
-  ReplToken tok;
+  // The escapes that stand for one byte, and that byte at the same index.
+  constexpr std::string_view kEscapes = "\\$&ntreafvb";
+  constexpr std::string_view kEscapedBytes = "\\$&\n\t\r\x1B\a\f\v\b";
+  static_assert(kEscapes.size() == kEscapedBytes.size());
+  ReplToken tok = invalid_token();
   ++i;
   if (i >= r.size()) {
-    tok.kind = ReplTokenKind::kInvalid;
     return tok;
   }
   const char c = r[i++];
-  const auto literal = [&tok](char ch) {
+  if (const std::size_t escape = kEscapes.find(c); escape != std::string_view::npos) {
     tok.kind = ReplTokenKind::kLiteral;
-    tok.text.assign(1U, ch);
-  };
+    tok.text.assign(1U, kEscapedBytes[escape]);
+    return tok;
+  }
   switch (c) {
-    case '\\':
-    case '$':
-    case '&':
-      literal(c);
-      return tok;
-    case 'n':
-      literal('\n');
-      return tok;
-    case 't':
-      literal('\t');
-      return tok;
-    case 'r':
-      literal('\r');
-      return tok;
-    case 'e':
-      literal('\x1B');
-      return tok;
-    case 'a':
-      literal('\a');
-      return tok;
-    case 'f':
-      literal('\f');
-      return tok;
-    case 'v':
-      literal('\v');
-      return tok;
-    case 'b':
-      literal('\b');
-      return tok;
     case 'u':
       tok.kind = ReplTokenKind::kUpperNext;
       return tok;
@@ -233,45 +212,20 @@ ReplToken parse_backslash(std::string_view r, std::size_t& i) {
       return tok;
     }
     case 'x': {
-      std::uint32_t cp = 0;
-      bool ok = false;
-      if (i < r.size() && r[i] == '{') {
-        std::size_t k = i + 1U;
-        std::size_t digits = 0;
-        while (k < r.size() && strings::hex_digit_value(r[k]) >= 0 && digits < 8U) {
-          cp = cp * 16U + static_cast<std::uint32_t>(strings::hex_digit_value(r[k]));
-          ++k;
-          ++digits;
+      const bool braced = i < r.size() && r[i] == '{';
+      const std::size_t first = braced ? i + 1U : i;
+      std::size_t k = first;
+      const std::uint32_t cp = read_number(r, k, 16U, braced ? 8U : 2U);
+      if (k > first && (!braced || (k < r.size() && r[k] == '}'))) {
+        i = braced ? k + 1U : k;
+        if (append_code_point(tok.text, cp)) {
+          tok.kind = ReplTokenKind::kLiteral;
         }
-        ok = digits > 0U && k < r.size() && r[k] == '}';
-        i = ok ? k + 1U : i;
-      } else {
-        std::size_t digits = 0;
-        while (digits < 2U && i < r.size() && strings::hex_digit_value(r[i]) >= 0) {
-          cp = cp * 16U + static_cast<std::uint32_t>(strings::hex_digit_value(r[i]));
-          ++i;
-          ++digits;
-        }
-        ok = digits > 0U;
-      }
-      tok.kind = ReplTokenKind::kLiteral;
-      if (!ok || !append_code_point(tok.text, cp)) {
-        tok.kind = ReplTokenKind::kInvalid;
       }
       return tok;
     }
-    case 'g': {
-      if (i < r.size() && r[i] == '<') {
-        const std::size_t close = r.find('>', i);
-        if (close != std::string_view::npos) {
-          tok = group_reference_token(r.substr(i + 1U, close - i - 1U));
-          i = close + 1U;
-          return tok;
-        }
-      }
-      tok.kind = ReplTokenKind::kInvalid;
-      return tok;
-    }
+    case 'g':
+      return i < r.size() && r[i] == '<' ? bracketed_reference(r, i, '>') : tok;
     default:
       break;
   }
@@ -279,24 +233,17 @@ ReplToken parse_backslash(std::string_view r, std::size_t& i) {
     --i;  // Back onto the first digit.
     const bool octal3 = is_octal_byte(c) && i + 2U < r.size() && is_octal_byte(r[i + 1U]) && is_octal_byte(r[i + 2U]);
     if (c == '0' || octal3) {
-      std::uint32_t cp = 0;
-      std::size_t digits = 0;
-      while (digits < 3U && i < r.size() && is_octal_byte(r[i])) {
-        cp = cp * 8U + static_cast<std::uint32_t>(r[i] - '0');
-        ++i;
-        ++digits;
-      }
-      tok.kind = ReplTokenKind::kLiteral;
-      if (digits < 2U || !append_code_point(tok.text, cp)) {
-        tok.kind = ReplTokenKind::kInvalid;  // `\0` alone is not a reference.
+      const std::size_t first = i;
+      const std::uint32_t cp = read_number(r, i, 8U, 3U);
+      // `\0` alone is not a reference.
+      if (i - first >= 2U && append_code_point(tok.text, cp)) {
+        tok.kind = ReplTokenKind::kLiteral;
       }
       return tok;
     }
     tok.kind = ReplTokenKind::kGroup;
-    tok.number = read_digits(r, i, 2U);
-    return tok;
+    tok.number = read_number(r, i, 10U, 2U);
   }
-  tok.kind = ReplTokenKind::kInvalid;
   return tok;
 }
 
