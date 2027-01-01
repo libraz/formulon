@@ -648,157 +648,89 @@ bool fill_calculated_item_cells(const PivotCache& cache, const CalculatedPlan& p
   return has_calculated_cells;
 }
 
-/// 4b. Per-leaf totals across the opposite axis, re-aggregated from the
-/// records themselves. Non-additive aggregations (Average/Max/Min/StdDev/
-/// Var) cannot be recovered by summing the per-cell aggregates, so the
-/// rendered "Grand Total" row/column reads these instead. Computed from
-/// the pre-value-filter buckets; the value-filter step compacts
-/// them in lock-step with `result.values`.
-void compute_leaf_totals(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets,
-                         std::size_t row_leaf_count, std::size_t col_leaf_count,
-                         const std::vector<std::size_t>& all_row_leaves, const std::vector<std::size_t>& all_col_leaves,
-                         PivotResult& result) {
-  const std::size_t data_field_count = table.data_fields().size();
-  if (data_field_count > 0) {
-    result.row_leaf_totals.assign(row_leaf_count, std::vector<Value>(data_field_count, Value::blank()));
-    result.col_leaf_totals.assign(col_leaf_count, std::vector<Value>(data_field_count, Value::blank()));
-    fill_leaf_totals(table, cache, buckets, all_row_leaves, all_col_leaves, result);
-  }
-}
-
-/// 5. Row-direction subtotals.
+/// 5. The row-direction subtotals, their values still blank.
 ///
 /// Walk the row hierarchy; at each non-leaf level whose field
-/// `shows_subtotals`, aggregate the union of all
-/// descendant leaves' records, once per custom function or else with each
-/// data field's own aggregation. Column-axis subtotals follow separately.
-///
-/// The list is flat, in the order a walk of the row hierarchy meets the
-/// subtotals.
-void compute_row_subtotals(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets,
-                           HierNode& row_tree, const std::vector<HierLevel>& row_levels, std::size_t col_leaf_count,
-                           const std::vector<std::size_t>& all_col_leaves, bool both_axes, PivotResult& result,
-                           std::vector<std::vector<std::size_t>>& row_subtotal_leaf_sets) {
-  const std::size_t data_field_count = table.data_fields().size();
-  if (!row_levels.empty() && data_field_count > 0) {
-    std::vector<std::size_t> stack_row_leaves;  // current path's leaf indices
-
-    auto emit = [&](const std::vector<std::string>& labels, std::size_t depth, std::size_t collected_start,
-                    const std::vector<std::size_t>& leaves) {
-      // Row leaves outer, column leaves inner: the numeric results depend on this order.
-      const std::vector<std::size_t> subtotal_rows(leaves.begin() + static_cast<std::ptrdiff_t>(collected_start),
-                                                   leaves.end());
-      std::vector<RecordIndexSpan> all_spans;
-      const RecordIndexView all_records = make_leaf_set_record_view(buckets, subtotal_rows, all_col_leaves, all_spans);
-      const LeafRecordViews col_records = per_col_leaf_record_views(buckets, subtotal_rows, all_col_leaves);
-      // A row field with explicit custom subtotal functions emits one
-      // subtotal row per selected function; otherwise a single default
-      // subtotal uses each data field's own summary function. An empty
-      // optional in `specs` marks the default (per-data-field) case.
-      const std::vector<std::optional<Aggregation>> specs = subtotal_specs(table, table.row_field_order(), depth);
-      for (const std::optional<Aggregation>& spec : specs) {
-        RowSubtotal subtotal;
-        subtotal.labels = labels;
-        subtotal.depth = static_cast<std::uint32_t>(depth);
-        subtotal.aggregation = spec;
-        subtotal.values.assign(data_field_count, Value::blank());
-        subtotal.col_values.assign(col_leaf_count, std::vector<Value>(data_field_count, Value::blank()));
-        fill_row_subtotal(table, cache, buckets, both_axes, subtotal_rows, all_col_leaves, all_records, col_records,
-                          subtotal, result);
-        row_subtotal_leaf_sets.push_back(subtotal_rows);
-        result.row_subtotals.push_back(std::move(subtotal));
-      }
-    };
-    walk_subtotal_tree(row_tree, row_levels, table, stack_row_leaves, &call_subtotal_visit<decltype(emit)>, &emit);
-  }
-}
-
-/// 5b. Column-direction subtotals. The shape mirrors row_subtotals but each
-/// subtotal stores one row-leaf x data-field matrix because a rendered
-/// subtotal column has one value per row leaf.
-void compute_col_subtotals(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets,
-                           HierNode& col_tree, const std::vector<HierLevel>& col_levels, std::size_t row_leaf_count,
-                           const std::vector<std::size_t>& all_row_leaves, bool both_axes, PivotResult& result,
-                           std::vector<std::vector<std::size_t>>& col_subtotal_leaf_sets) {
-  const std::size_t data_field_count = table.data_fields().size();
-  if (!col_levels.empty() && data_field_count > 0) {
-    std::vector<std::size_t> stack_col_leaves;
-
-    auto emit = [&](const std::vector<std::string>& labels, std::size_t depth, std::size_t collected_start,
-                    const std::vector<std::size_t>& leaves) {
-      // Mirror row-axis custom subtotal behavior: each selected
-      // function emits a distinct subtotal column. An empty spec
-      // retains the data field's own aggregation.
-      const std::vector<std::optional<Aggregation>> specs = subtotal_specs(table, table.col_field_order(), depth);
-      const std::vector<std::size_t> subtotal_cols(leaves.begin() + static_cast<std::ptrdiff_t>(collected_start),
-                                                   leaves.end());
-      const LeafRecordViews row_records = per_row_leaf_record_views(buckets, all_row_leaves, subtotal_cols);
-      std::vector<RecordIndexSpan> all_spans;
-      const RecordIndexView all_records = make_leaf_set_record_view(buckets, all_row_leaves, subtotal_cols, all_spans);
-      for (const std::optional<Aggregation>& spec : specs) {
-        ColSubtotal subtotal;
-        subtotal.labels = labels;
-        subtotal.depth = static_cast<std::uint32_t>(depth);
-        subtotal.aggregation = spec;
-        subtotal.values.assign(row_leaf_count, std::vector<Value>(data_field_count, Value::blank()));
-        subtotal.total.assign(data_field_count, Value::blank());
-        fill_col_subtotal(table, cache, buckets, both_axes, all_row_leaves, subtotal_cols, all_records, row_records,
-                          subtotal, result);
-        col_subtotal_leaf_sets.push_back(subtotal_cols);
-        result.col_subtotals.push_back(std::move(subtotal));
-      }
-    };
-    walk_subtotal_tree(col_tree, col_levels, table, stack_col_leaves, &call_subtotal_visit<decltype(emit)>, &emit);
-  }
-}
-
-/// Row-subtotal x column-subtotal intersections.
-void compute_subtotal_intersections(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets,
-                                    PivotResult& result,
-                                    const std::vector<std::vector<std::size_t>>& row_subtotal_leaf_sets,
-                                    const std::vector<std::vector<std::size_t>>& col_subtotal_leaf_sets) {
-  const std::size_t data_field_count = table.data_fields().size();
-  if (!result.row_subtotals.empty() && !result.col_subtotals.empty() && data_field_count > 0) {
-    for (std::size_t rs = 0; rs < result.row_subtotals.size(); ++rs) {
-      RowSubtotal& row_subtotal = result.row_subtotals[rs];
-      row_subtotal.col_subtotal_values.assign(result.col_subtotals.size(),
-                                              std::vector<Value>(data_field_count, Value::blank()));
-      if (rs >= row_subtotal_leaf_sets.size()) {
-        continue;
-      }
-      for (std::size_t cs = 0; cs < result.col_subtotals.size(); ++cs) {
-        if (cs >= col_subtotal_leaf_sets.size()) {
-          continue;
-        }
-        fill_subtotal_intersection(table, cache, buckets, row_subtotal_leaf_sets[rs], col_subtotal_leaf_sets[cs],
-                                   result.col_subtotals[cs], row_subtotal.col_subtotal_values[cs], result);
-      }
+/// `shows_subtotals`, one subtotal per custom function of the field, or one
+/// with each data field's own aggregation. `leaf_sets` takes the leaves each
+/// covers. The list is flat, in the order the walk meets the subtotals.
+void list_row_subtotals(const PivotTable& table, HierNode& row_tree, const std::vector<HierLevel>& row_levels,
+                        std::size_t col_leaf_count, PivotResult& result,
+                        std::vector<std::vector<std::size_t>>& leaf_sets) {
+  const std::vector<Value> blanks(table.data_fields().size(), Value::blank());
+  std::vector<std::size_t> path_leaves;
+  auto emit = [&](const std::vector<std::string>& labels, std::size_t depth, std::size_t collected_start,
+                  const std::vector<std::size_t>& leaves) {
+    for (const std::optional<Aggregation>& spec : subtotal_specs(table, table.row_field_order(), depth)) {
+      RowSubtotal subtotal;
+      subtotal.labels = labels;
+      subtotal.depth = static_cast<std::uint32_t>(depth);
+      subtotal.aggregation = spec;
+      subtotal.values = blanks;
+      subtotal.col_values.assign(col_leaf_count, blanks);
+      subtotal.col_subtotal_values.assign(result.col_subtotals.size(), blanks);
+      leaf_sets.emplace_back(leaves.begin() + static_cast<std::ptrdiff_t>(collected_start), leaves.end());
+      result.row_subtotals.push_back(std::move(subtotal));
     }
+  };
+  walk_subtotal_tree(row_tree, row_levels, table, path_leaves, &call_subtotal_visit<decltype(emit)>, &emit);
+}
+
+/// 5b. The column-direction subtotals, mirroring `list_row_subtotals`. Each
+/// stores one row-leaf x data-field matrix because a rendered subtotal column
+/// has one value per row leaf.
+void list_col_subtotals(const PivotTable& table, HierNode& col_tree, const std::vector<HierLevel>& col_levels,
+                        std::size_t row_leaf_count, PivotResult& result,
+                        std::vector<std::vector<std::size_t>>& leaf_sets) {
+  const std::vector<Value> blanks(table.data_fields().size(), Value::blank());
+  std::vector<std::size_t> path_leaves;
+  auto emit = [&](const std::vector<std::string>& labels, std::size_t depth, std::size_t collected_start,
+                  const std::vector<std::size_t>& leaves) {
+    for (const std::optional<Aggregation>& spec : subtotal_specs(table, table.col_field_order(), depth)) {
+      ColSubtotal subtotal;
+      subtotal.labels = labels;
+      subtotal.depth = static_cast<std::uint32_t>(depth);
+      subtotal.aggregation = spec;
+      subtotal.values.assign(row_leaf_count, blanks);
+      subtotal.total = blanks;
+      leaf_sets.emplace_back(leaves.begin() + static_cast<std::ptrdiff_t>(collected_start), leaves.end());
+      result.col_subtotals.push_back(std::move(subtotal));
+    }
+  };
+  walk_subtotal_tree(col_tree, col_levels, table, path_leaves, &call_subtotal_visit<decltype(emit)>, &emit);
+}
+
+/// Sizes every total of the report, subtotals included, as blank slots.
+void list_totals(const PivotTable& table, HierNode& row_tree, const std::vector<HierLevel>& row_levels,
+                 HierNode& col_tree, const std::vector<HierLevel>& col_levels, std::size_t row_leaf_count,
+                 std::size_t col_leaf_count, PivotResult& result,
+                 std::vector<std::vector<std::size_t>>& row_subtotal_leaf_sets,
+                 std::vector<std::vector<std::size_t>>& col_subtotal_leaf_sets) {
+  if (table.data_fields().empty()) {
+    return;
+  }
+  const std::vector<Value> blanks(table.data_fields().size(), Value::blank());
+  result.row_leaf_totals.assign(row_leaf_count, blanks);
+  result.col_leaf_totals.assign(col_leaf_count, blanks);
+  // Computed even with both strips hidden: Percent of Grand Total and Index
+  // divide by the whole-table aggregate, which is dropped again after step 8.
+  result.grand_totals = blanks;
+  if (!col_levels.empty()) {
+    list_col_subtotals(table, col_tree, col_levels, row_leaf_count, result, col_subtotal_leaf_sets);
+  }
+  if (!row_levels.empty()) {
+    list_row_subtotals(table, row_tree, row_levels, col_leaf_count, result, row_subtotal_leaf_sets);
   }
 }
 
-/// 6. Grand totals, one slot per data field. The legacy single-value
-/// `grand_total` mirrors slot 0 for existing GETPIVOTDATA callers. Computed
-/// even with both strips hidden: Percent of Grand Total and Index divide by
-/// the whole-table aggregate, which is dropped again after step 8.
-void compute_grand_totals(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets,
-                          const std::vector<std::size_t>& all_row_leaves,
-                          const std::vector<std::size_t>& all_col_leaves, bool both_axes, PivotResult& result) {
-  const std::size_t data_field_count = table.data_fields().size();
-  if (data_field_count > 0) {
-    result.grand_totals.assign(data_field_count, Value::blank());
-    fill_grand_totals(table, cache, buckets, both_axes, all_row_leaves, all_col_leaves, result);
-  }
-}
-
-/// Steps 6 (tail) - 8: total recomputation, value-axis filters, calculated
+/// Steps 6 - 8: totals, value-axis filters, calculated
 /// fields and show-values-as transforms.
 void finish_result(const PivotTable& table, const PivotCache& cache, const CalculatedPlan& plan,
                    const RecordBuckets& buckets, std::size_t row_leaf_count, std::size_t col_leaf_count,
                    bool has_calculated_cells, std::vector<std::vector<std::size_t>>& row_subtotal_leaf_sets,
                    std::vector<std::vector<std::size_t>>& col_subtotal_leaf_sets, PivotResult& result) {
-  // Sum totals are running sums of the rendered cells, not of the records.
-  recompute_sum_totals_from_cells(table, result, row_subtotal_leaf_sets, col_subtotal_leaf_sets);
+  fill_totals(table, cache, buckets, identity_indices(row_leaf_count), identity_indices(col_leaf_count),
+              row_subtotal_leaf_sets, col_subtotal_leaf_sets, result);
   // With calculated items every total folds the cells, the items' included.
   std::vector<bool> item_slots(plan.calculated_slots().size());
   for (std::size_t slot = 0; slot < item_slots.size(); ++slot) {
@@ -885,20 +817,10 @@ Expected<PivotResult, Error> evaluate_table(const PivotTable& table, const Pivot
   const bool has_calculated_cells =
       fill_calculated_item_cells(cache, plan, row_tree, row_levels, col_tree, col_levels, result);
 
-  const std::vector<std::size_t> all_row_leaves = identity_indices(row_leaf_count);
-  const std::vector<std::size_t> all_col_leaves = identity_indices(col_leaf_count);
-  // A total across both axes combines row partials; a one-axis layout chains its records.
-  const bool both_axes = !row_levels.empty() && !col_levels.empty();
-  compute_leaf_totals(table, cache, buckets, row_leaf_count, col_leaf_count, all_row_leaves, all_col_leaves, result);
-
   std::vector<std::vector<std::size_t>> row_subtotal_leaf_sets;
   std::vector<std::vector<std::size_t>> col_subtotal_leaf_sets;
-  compute_row_subtotals(table, cache, buckets, row_tree, row_levels, col_leaf_count, all_col_leaves, both_axes, result,
-                        row_subtotal_leaf_sets);
-  compute_col_subtotals(table, cache, buckets, col_tree, col_levels, row_leaf_count, all_row_leaves, both_axes, result,
-                        col_subtotal_leaf_sets);
-  compute_subtotal_intersections(table, cache, buckets, result, row_subtotal_leaf_sets, col_subtotal_leaf_sets);
-  compute_grand_totals(table, cache, buckets, all_row_leaves, all_col_leaves, both_axes, result);
+  list_totals(table, row_tree, row_levels, col_tree, col_levels, row_leaf_count, col_leaf_count, result,
+              row_subtotal_leaf_sets, col_subtotal_leaf_sets);
 
   finish_result(table, cache, plan, buckets, row_leaf_count, col_leaf_count, has_calculated_cells,
                 row_subtotal_leaf_sets, col_subtotal_leaf_sets, result);

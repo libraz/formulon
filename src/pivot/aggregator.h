@@ -119,35 +119,6 @@ RecordIndexView make_leaf_set_record_view(const RecordBuckets& buckets, const st
                                           const std::vector<std::size_t>& col_leaves,
                                           std::vector<RecordIndexSpan>& spans);
 
-/// Single-axis variants avoid constructing a temporary one-element vector
-/// for row-leaf and column-leaf subtotal paths.
-RecordIndexView make_leaf_set_record_view(const RecordBuckets& buckets, std::size_t row_leaf,
-                                          const std::vector<std::size_t>& col_leaves,
-                                          std::vector<RecordIndexSpan>& spans);
-RecordIndexView make_leaf_set_record_view(const RecordBuckets& buckets, const std::vector<std::size_t>& row_leaves,
-                                          std::size_t col_leaf, std::vector<RecordIndexSpan>& spans);
-
-/// One record view per leaf of one axis, each crossed with a fixed leaf set on
-/// the other. `views[i]` borrows `spans[i]`, so the pair moves but never copies.
-struct LeafRecordViews {
-  LeafRecordViews() = default;
-  LeafRecordViews(const LeafRecordViews&) = delete;
-  LeafRecordViews& operator=(const LeafRecordViews&) = delete;
-  LeafRecordViews(LeafRecordViews&&) = default;
-  LeafRecordViews& operator=(LeafRecordViews&&) = default;
-  ~LeafRecordViews() = default;
-
-  std::vector<std::vector<RecordIndexSpan>> spans;
-  std::vector<RecordIndexView> views;
-};
-
-/// Per column leaf `c` of `col_leaves`, the records of `row_leaves` x `c`.
-LeafRecordViews per_col_leaf_record_views(const RecordBuckets& buckets, const std::vector<std::size_t>& row_leaves,
-                                          const std::vector<std::size_t>& col_leaves);
-/// Per row leaf `r` of `row_leaves`, the records of `r` x `col_leaves`.
-LeafRecordViews per_row_leaf_record_views(const RecordBuckets& buckets, const std::vector<std::size_t>& row_leaves,
-                                          const std::vector<std::size_t>& col_leaves);
-
 /// Rebuilds every total of a Sum data field from the rendered leaf cells in
 /// `result.values`, the way Excel does: a total with one axis on a leaf is a
 /// running cancellation-snapped sum of the leaf cells beneath it, a total on
@@ -211,14 +182,6 @@ Value aggregate_row_partials_or_blank(Aggregation aggregation, const PivotCache&
                                       const std::vector<std::size_t>& row_leaves,
                                       const std::vector<std::size_t>& col_leaves, std::uint32_t field_index,
                                       PivotResult& result, const MissingStats& missing = {});
-
-/// The total over `row_leaves` x `col_leaves`: combined from row partials when
-/// the table has both axes, else aggregated over `records`, the chained view of
-/// the same leaves.
-Value aggregate_total_or_blank(bool both_axes, Aggregation aggregation, const PivotCache& cache,
-                               const RecordBuckets& buckets, const RecordIndexView& records,
-                               const std::vector<std::size_t>& row_leaves, const std::vector<std::size_t>& col_leaves,
-                               std::uint32_t field_index, PivotResult& result, const MissingStats& missing = {});
 
 }  // namespace formulon::pivot
 

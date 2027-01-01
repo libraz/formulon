@@ -35,72 +35,96 @@ std::vector<std::size_t> to_original_leaves(const std::vector<std::size_t>& leaf
   return out;
 }
 
-// Recomputes every total `PivotResult` exposes -- grand totals, per-leaf
-// totals across the opposite axis, and every row/col subtotal value --
-// from `buckets` directly, restricted to the leaves that survived every
-// value-axis filter (evaluate()'s step 7). Re-deriving from records
-// rather than adjusting the already-computed per-cell aggregates is what
-// keeps a non-additive aggregation (Average/Max/Min/StdDev/Var) correct,
-// and it is the only way a filtered-out leaf's contribution is actually
-// removed rather than merely hidden from the rendered leaf list --
-// verified against tests/fixtures/excel/pivot_value_date_filters.xlsx
-// and pivot_recurring_period_filter.xlsx, both real Excel-authored
-// Top-2 filters whose cached Grand Total cell equals the sum of the two
-// surviving rows, not all four source rows.
-//
-// `surviving_row_leaves[i]` / `surviving_col_leaves[i]` map the current
-// (post-filter) leaf position `i` back to its original `buckets` row/col
-// index. `row_subtotal_leaf_sets` / `col_subtotal_leaf_sets` are already
-// in that same current-position space -- both are recompacted by the
-// same `keep` mask, at the same point in the filter loop, as
-// `surviving_row_leaves` / `surviving_col_leaves` themselves -- so a
-// subtotal's own leaf set maps to `buckets` coordinates through the same
-// lookup (`to_original_leaves`).
-void reaggregate_totals_after_value_filter(const PivotTable& table, const PivotCache& cache,
-                                           const RecordBuckets& buckets,
-                                           const std::vector<std::size_t>& surviving_row_leaves,
-                                           const std::vector<std::size_t>& surviving_col_leaves,
-                                           const std::vector<std::vector<std::size_t>>& row_subtotal_leaf_sets,
-                                           const std::vector<std::vector<std::size_t>>& col_subtotal_leaf_sets,
-                                           PivotResult& result) {
-  if (table.data_fields().empty()) {
-    return;
-  }
+// Writes the totals of `result` from `buckets`. Each total covers a set of row leaves and a set of column leaves, its
+// slots taking `function` or else each data field's own.
+struct TotalFiller {
+  const PivotTable& table;
+  const PivotCache& cache;
+  const RecordBuckets& buckets;
+  PivotResult& result;
+  std::vector<RecordIndexSpan> spans;
 
-  // A total across both axes combines row partials; a one-axis layout chains its records.
-  const bool both_axes = !table.row_field_order().empty() && !table.col_field_order().empty();
-
-  fill_grand_totals(table, cache, buckets, both_axes, surviving_row_leaves, surviving_col_leaves, result);
-  fill_leaf_totals(table, cache, buckets, surviving_row_leaves, surviving_col_leaves, result);
-
-  for (std::size_t rs = 0; rs < result.row_subtotals.size() && rs < row_subtotal_leaf_sets.size(); ++rs) {
-    RowSubtotal& subtotal = result.row_subtotals[rs];
-    const std::vector<std::size_t> rows = to_original_leaves(row_subtotal_leaf_sets[rs], surviving_row_leaves);
-    std::vector<RecordIndexSpan> subtotal_spans;
-    const RecordIndexView subtotal_records =
-        make_leaf_set_record_view(buckets, rows, surviving_col_leaves, subtotal_spans);
-    const LeafRecordViews col_records = per_col_leaf_record_views(buckets, rows, surviving_col_leaves);
-    fill_row_subtotal(table, cache, buckets, both_axes, rows, surviving_col_leaves, subtotal_records, col_records,
-                      subtotal, result);
-    for (std::size_t cs = 0; cs < subtotal.col_subtotal_values.size() && cs < col_subtotal_leaf_sets.size(); ++cs) {
-      const std::vector<std::size_t> cols = to_original_leaves(col_subtotal_leaf_sets[cs], surviving_col_leaves);
-      fill_subtotal_intersection(table, cache, buckets, rows, cols, result.col_subtotals[cs],
-                                 subtotal.col_subtotal_values[cs], result);
+  // A total with one leaf on an axis chains its records.
+  void chain(const std::vector<std::size_t>& rows, const std::vector<std::size_t>& cols,
+             const std::optional<Aggregation>& function, std::vector<Value>& out) {
+    const RecordIndexView records = make_leaf_set_record_view(buckets, rows, cols, spans);
+    for (std::size_t slot = 0; slot < table.data_fields().size() && slot < out.size(); ++slot) {
+      const PivotDataField& df = table.data_fields()[slot];
+      out[slot] = aggregate_records_or_blank(aggregation_for(function, df), cache, records, df.field_index, result);
     }
   }
 
-  for (std::size_t cs = 0; cs < result.col_subtotals.size() && cs < col_subtotal_leaf_sets.size(); ++cs) {
-    const std::vector<std::size_t> cols = to_original_leaves(col_subtotal_leaf_sets[cs], surviving_col_leaves);
-    const LeafRecordViews row_records = per_row_leaf_record_views(buckets, surviving_row_leaves, cols);
-    std::vector<RecordIndexSpan> total_spans;
-    const RecordIndexView total_records = make_leaf_set_record_view(buckets, surviving_row_leaves, cols, total_spans);
-    fill_col_subtotal(table, cache, buckets, both_axes, surviving_row_leaves, cols, total_records, row_records,
-                      result.col_subtotals[cs], result);
+  // A total across both axes combines the partials of its rows; a one-axis layout chains. `row_subtotal` is the row
+  // subtotal the total belongs to, whose own function may read statistics no function above it keeps.
+  void combine(const std::vector<std::size_t>& rows, const std::vector<std::size_t>& cols,
+               const std::optional<Aggregation>& function, std::vector<Value>& out,
+               const RowSubtotal* row_subtotal = nullptr) {
+    if (table.row_field_order().empty() || table.col_field_order().empty()) {
+      chain(rows, cols, function, out);
+      return;
+    }
+    for (std::size_t slot = 0; slot < table.data_fields().size() && slot < out.size(); ++slot) {
+      const PivotDataField& df = table.data_fields()[slot];
+      const MissingStats missing =
+          row_subtotal == nullptr ? MissingStats{}
+                                  : missing_custom_subtotal_stats(table, row_subtotal->depth, function, df.aggregation);
+      out[slot] = aggregate_row_partials_or_blank(aggregation_for(function, df), cache, buckets, rows, cols,
+                                                  df.field_index, result, missing);
+    }
+  }
+};
+
+}  // namespace
+
+void fill_totals(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets,
+                 const std::vector<std::size_t>& row_leaves, const std::vector<std::size_t>& col_leaves,
+                 const std::vector<std::vector<std::size_t>>& row_subtotal_leaf_sets,
+                 const std::vector<std::vector<std::size_t>>& col_subtotal_leaf_sets, PivotResult& result) {
+  if (table.data_fields().empty()) {
+    return;
+  }
+  TotalFiller fill{table, cache, buckets, result, {}};
+  std::vector<std::size_t> leaf(1U);
+
+  fill.combine(row_leaves, col_leaves, std::nullopt, result.grand_totals);
+  for (std::size_t r = 0; r < result.row_leaf_totals.size() && r < row_leaves.size(); ++r) {
+    leaf[0] = row_leaves[r];
+    fill.chain(leaf, col_leaves, std::nullopt, result.row_leaf_totals[r]);
+  }
+  for (std::size_t c = 0; c < result.col_leaf_totals.size() && c < col_leaves.size(); ++c) {
+    leaf[0] = col_leaves[c];
+    fill.chain(row_leaves, leaf, std::nullopt, result.col_leaf_totals[c]);
   }
 
-  // Sum totals are cell-based; the surviving cells are `result.values`.
+  std::vector<std::vector<std::size_t>> col_sets;
+  for (std::size_t cs = 0; cs < result.col_subtotals.size() && cs < col_subtotal_leaf_sets.size(); ++cs) {
+    ColSubtotal& subtotal = result.col_subtotals[cs];
+    col_sets.push_back(to_original_leaves(col_subtotal_leaf_sets[cs], col_leaves));
+    for (std::size_t r = 0; r < subtotal.values.size() && r < row_leaves.size(); ++r) {
+      leaf[0] = row_leaves[r];
+      fill.chain(leaf, col_sets[cs], subtotal.aggregation, subtotal.values[r]);
+    }
+    fill.combine(row_leaves, col_sets[cs], subtotal.aggregation, subtotal.total);
+  }
+  for (std::size_t rs = 0; rs < result.row_subtotals.size() && rs < row_subtotal_leaf_sets.size(); ++rs) {
+    RowSubtotal& subtotal = result.row_subtotals[rs];
+    const std::vector<std::size_t> rows = to_original_leaves(row_subtotal_leaf_sets[rs], row_leaves);
+    fill.combine(rows, col_leaves, subtotal.aggregation, subtotal.values, &subtotal);
+    for (std::size_t c = 0; c < subtotal.col_values.size() && c < col_leaves.size(); ++c) {
+      leaf[0] = col_leaves[c];
+      fill.chain(rows, leaf, subtotal.aggregation, subtotal.col_values[c]);
+    }
+    // Where two subtotals cross, the function is the column subtotal's.
+    for (std::size_t cs = 0; cs < subtotal.col_subtotal_values.size() && cs < col_sets.size(); ++cs) {
+      fill.combine(rows, col_sets[cs], result.col_subtotals[cs].aggregation, subtotal.col_subtotal_values[cs]);
+    }
+  }
+
+  // Sum totals are running sums of the rendered cells, not of the records.
   recompute_sum_totals_from_cells(table, result, row_subtotal_leaf_sets, col_subtotal_leaf_sets);
 }
+
+namespace {
 
 // Original-`buckets`-space indices of the row/col leaves still standing,
 // maintained in lock-step with the subtotal leaf sets (both recompacted by
@@ -280,94 +304,9 @@ bool apply_value_filters(const PivotTable& table, const PivotCache& cache, const
   if (!state.any_applied || state.keep_totals) {
     return false;
   }
-  reaggregate_totals_after_value_filter(table, cache, buckets, state.surviving_row_leaves, state.surviving_col_leaves,
-                                        row_subtotal_leaf_sets, col_subtotal_leaf_sets, result);
+  fill_totals(table, cache, buckets, state.surviving_row_leaves, state.surviving_col_leaves, row_subtotal_leaf_sets,
+              col_subtotal_leaf_sets, result);
   return true;
-}
-
-namespace {
-
-// Each data field's aggregate over `records` into its slot of `out`, by `subtotal` or else the field's own function.
-void fill_record_slots(const PivotTable& table, const PivotCache& cache, const RecordIndexView& records,
-                       const std::optional<Aggregation>& subtotal, std::vector<Value>& out, PivotResult& result) {
-  for (std::size_t df_idx = 0; df_idx < table.data_fields().size() && df_idx < out.size(); ++df_idx) {
-    const PivotDataField& df = table.data_fields()[df_idx];
-    out[df_idx] = aggregate_records_or_blank(aggregation_for(subtotal, df), cache, records, df.field_index, result);
-  }
-}
-
-}  // namespace
-
-void fill_leaf_totals(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets,
-                      const std::vector<std::size_t>& row_leaves, const std::vector<std::size_t>& col_leaves,
-                      PivotResult& result) {
-  std::vector<RecordIndexSpan> spans;
-  for (std::size_t r = 0; r < result.row_leaf_totals.size() && r < row_leaves.size(); ++r) {
-    fill_record_slots(table, cache, make_leaf_set_record_view(buckets, row_leaves[r], col_leaves, spans), std::nullopt,
-                      result.row_leaf_totals[r], result);
-  }
-  for (std::size_t c = 0; c < result.col_leaf_totals.size() && c < col_leaves.size(); ++c) {
-    fill_record_slots(table, cache, make_leaf_set_record_view(buckets, row_leaves, col_leaves[c], spans), std::nullopt,
-                      result.col_leaf_totals[c], result);
-  }
-}
-
-void fill_row_subtotal(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets, bool both_axes,
-                       const std::vector<std::size_t>& rows, const std::vector<std::size_t>& col_leaves,
-                       const RecordIndexView& records, const LeafRecordViews& col_records, RowSubtotal& subtotal,
-                       PivotResult& result) {
-  const std::size_t data_field_count = table.data_fields().size();
-  for (std::size_t df_idx = 0; df_idx < data_field_count && df_idx < subtotal.values.size(); ++df_idx) {
-    const PivotDataField& df = table.data_fields()[df_idx];
-    const Aggregation aggregation = aggregation_for(subtotal.aggregation, df);
-    const MissingStats missing =
-        missing_custom_subtotal_stats(table, subtotal.depth, subtotal.aggregation, df.aggregation);
-    subtotal.values[df_idx] = aggregate_total_or_blank(both_axes, aggregation, cache, buckets, records, rows,
-                                                       col_leaves, df.field_index, result, missing);
-  }
-  for (std::size_t c = 0; c < subtotal.col_values.size() && c < col_records.views.size(); ++c) {
-    fill_record_slots(table, cache, col_records.views[c], subtotal.aggregation, subtotal.col_values[c], result);
-  }
-}
-
-void fill_col_subtotal(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets, bool both_axes,
-                       const std::vector<std::size_t>& row_leaves, const std::vector<std::size_t>& cols,
-                       const RecordIndexView& records, const LeafRecordViews& row_records, ColSubtotal& subtotal,
-                       PivotResult& result) {
-  const std::size_t data_field_count = table.data_fields().size();
-  for (std::size_t r = 0; r < subtotal.values.size() && r < row_records.views.size(); ++r) {
-    fill_record_slots(table, cache, row_records.views[r], subtotal.aggregation, subtotal.values[r], result);
-  }
-  // Re-aggregated, never summed from `subtotal.values`, which would be wrong for a non-additive function.
-  for (std::size_t df_idx = 0; df_idx < data_field_count && df_idx < subtotal.total.size(); ++df_idx) {
-    const PivotDataField& df = table.data_fields()[df_idx];
-    subtotal.total[df_idx] = aggregate_total_or_blank(both_axes, aggregation_for(subtotal.aggregation, df), cache,
-                                                      buckets, records, row_leaves, cols, df.field_index, result);
-  }
-}
-
-void fill_subtotal_intersection(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets,
-                                const std::vector<std::size_t>& rows, const std::vector<std::size_t>& cols,
-                                const ColSubtotal& col_subtotal, std::vector<Value>& out, PivotResult& result) {
-  for (std::size_t df_idx = 0; df_idx < table.data_fields().size() && df_idx < out.size(); ++df_idx) {
-    const PivotDataField& df = table.data_fields()[df_idx];
-    out[df_idx] = aggregate_row_partials_or_blank(aggregation_for(col_subtotal.aggregation, df), cache, buckets, rows,
-                                                  cols, df.field_index, result);
-  }
-}
-
-void fill_grand_totals(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets, bool both_axes,
-                       const std::vector<std::size_t>& row_leaves, const std::vector<std::size_t>& col_leaves,
-                       PivotResult& result) {
-  // Leaf order, not source order: the SUM snap makes the order observable.
-  std::vector<RecordIndexSpan> spans;
-  const RecordIndexView records = make_leaf_set_record_view(buckets, row_leaves, col_leaves, spans);
-  for (std::size_t df_idx = 0; df_idx < table.data_fields().size() && df_idx < result.grand_totals.size(); ++df_idx) {
-    const PivotDataField& df = table.data_fields()[df_idx];
-    result.grand_totals[df_idx] = aggregate_total_or_blank(both_axes, df.aggregation, cache, buckets, records,
-                                                           row_leaves, col_leaves, df.field_index, result);
-  }
-  sync_grand_total(result);
 }
 
 }  // namespace formulon::pivot
