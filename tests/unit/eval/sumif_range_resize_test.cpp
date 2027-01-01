@@ -6,16 +6,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include "eval/eval_context.h"
-#include "eval/eval_state.h"
-#include "eval/function_registry.h"
-#include "eval/tree_walker.h"
 #include "gtest/gtest.h"
-#include "parser/ast.h"
-#include "parser/parser.h"
 #include "sheet.h"
 #include "test_eval_helpers.h"
-#include "utils/arena.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -24,19 +17,7 @@ namespace eval {
 namespace {
 
 Value EvalSourceIn(std::string_view src, const Workbook& wb, const Sheet& current) {
-  static thread_local Arena parse_arena;
-  static thread_local Arena eval_arena;
-  parse_arena.reset();
-  eval_arena.reset();
-  parser::Parser p(src, parse_arena);
-  parser::AstNode* root = p.parse();
-  EXPECT_NE(root, nullptr) << "parse failed for: " << src;
-  if (root == nullptr) {
-    return Value::error(ErrorCode::Name);
-  }
-  EvalState state;
-  const EvalContext ctx = test::workbook_context(wb, current, state);
-  return evaluate(*root, eval_arena, default_registry(), ctx);
+  return test::EvalWorkbookIn(src, wb, current);
 }
 
 // A1 "x", B2 "x", C1 1, D2 20: a 2x2 criteria range whose matches sit on

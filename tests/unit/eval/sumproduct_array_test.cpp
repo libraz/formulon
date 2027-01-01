@@ -22,16 +22,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include "eval/eval_context.h"
-#include "eval/eval_state.h"
-#include "eval/function_registry.h"
-#include "eval/tree_walker.h"
 #include "gtest/gtest.h"
-#include "parser/ast.h"
-#include "parser/parser.h"
 #include "sheet.h"
 #include "test_eval_helpers.h"
-#include "utils/arena.h"
 #include "utils/error.h"
 #include "value.h"
 #include "workbook.h"
@@ -40,22 +33,8 @@ namespace formulon {
 namespace eval {
 namespace {
 
-// Parses `src` and evaluates against a bound workbook + current sheet so
-// A1-style references resolve through `EvalContext::expand_range`.
 Value EvalSourceIn(std::string_view src, const Workbook& wb, const Sheet& current) {
-  static thread_local Arena parse_arena;
-  static thread_local Arena eval_arena;
-  parse_arena.reset();
-  eval_arena.reset();
-  parser::Parser p(src, parse_arena);
-  parser::AstNode* root = p.parse();
-  EXPECT_NE(root, nullptr) << "parse failed for: " << src;
-  if (root == nullptr) {
-    return Value::error(ErrorCode::Name);
-  }
-  EvalState state;
-  const EvalContext ctx = test::mac_context(wb, current, state);
-  return evaluate(*root, eval_arena, default_registry(), ctx);
+  return test::EvalMacIn(src, wb, current);
 }
 
 // Convenience for sources that need no live workbook (literals only).

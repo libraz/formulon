@@ -6,14 +6,8 @@
 #include <cstddef>
 #include <string_view>
 
-#include "eval/eval_context.h"
-#include "eval/function_registry.h"
-#include "eval/tree_walker.h"
 #include "gtest/gtest.h"
-#include "parser/ast.h"
-#include "parser/parser.h"
 #include "test_eval_helpers.h"
-#include "utils/arena.h"
 #include "utils/error.h"
 #include "value.h"
 
@@ -21,17 +15,7 @@ namespace formulon {
 namespace {
 
 Value EvalSource1904(std::string_view src) {
-  static thread_local Arena parse_arena;
-  static thread_local Arena eval_arena;
-  parse_arena.reset();
-  eval_arena.reset();
-  parser::Parser p(src, parse_arena);
-  parser::AstNode* root = p.parse();
-  EXPECT_NE(root, nullptr) << "parse failed for: " << src;
-  if (root == nullptr) {
-    return Value::error(ErrorCode::Name);
-  }
-  return eval::evaluate(*root, eval_arena, eval::default_registry(), eval::test::mac_context().with_date1904(true));
+  return eval::test::EvalMac1904(src);
 }
 
 struct NumberCase {

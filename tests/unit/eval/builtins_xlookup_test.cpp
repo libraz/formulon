@@ -34,37 +34,12 @@ namespace formulon {
 namespace eval {
 namespace {
 
-// Parses `src` and evaluates it through the default function registry with
-// no bound workbook.
 Value EvalSource(std::string_view src) {
-  static thread_local Arena parse_arena;
-  static thread_local Arena eval_arena;
-  parse_arena.reset();
-  eval_arena.reset();
-  parser::Parser p(src, parse_arena);
-  parser::AstNode* root = p.parse();
-  EXPECT_NE(root, nullptr) << "parse failed for: " << src;
-  if (root == nullptr) {
-    return Value::error(ErrorCode::Name);
-  }
-  return evaluate(*root, eval_arena, default_registry(), test::mac_context());
+  return test::EvalMac(src);
 }
 
-// Parses `src` and evaluates it against a bound workbook + current sheet.
 Value EvalSourceIn(std::string_view src, const Workbook& wb, const Sheet& current) {
-  static thread_local Arena parse_arena;
-  static thread_local Arena eval_arena;
-  parse_arena.reset();
-  eval_arena.reset();
-  parser::Parser p(src, parse_arena);
-  parser::AstNode* root = p.parse();
-  EXPECT_NE(root, nullptr) << "parse failed for: " << src;
-  if (root == nullptr) {
-    return Value::error(ErrorCode::Name);
-  }
-  EvalState state;
-  const EvalContext ctx = test::mac_context(wb, current, state);
-  return evaluate(*root, eval_arena, default_registry(), ctx);
+  return test::EvalMacIn(src, wb, current);
 }
 
 // Populates column A with `keys` and column B with `values` on sheet 0.

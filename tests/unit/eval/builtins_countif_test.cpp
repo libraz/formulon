@@ -11,8 +11,6 @@
 #include <string>
 #include <string_view>
 
-#include "eval/eval_context.h"
-#include "eval/eval_state.h"
 #include "eval/function_registry.h"
 #include "eval/tree_walker.h"
 #include "gtest/gtest.h"
@@ -46,22 +44,8 @@ Value EvalSource(std::string_view src) {
   return evaluate(*root, eval_arena);
 }
 
-// Parses `src` and evaluates it against a bound workbook + current sheet.
-// Used by every range-integration test below.
 Value EvalSourceIn(std::string_view src, const Workbook& wb, const Sheet& current) {
-  static thread_local Arena parse_arena;
-  static thread_local Arena eval_arena;
-  parse_arena.reset();
-  eval_arena.reset();
-  parser::Parser p(src, parse_arena);
-  parser::AstNode* root = p.parse();
-  EXPECT_NE(root, nullptr) << "parse failed for: " << src;
-  if (root == nullptr) {
-    return Value::error(ErrorCode::Name);
-  }
-  EvalState state;
-  const EvalContext ctx = test::workbook_context(wb, current, state);
-  return evaluate(*root, eval_arena, default_registry(), ctx);
+  return test::EvalWorkbookIn(src, wb, current);
 }
 
 // ---------------------------------------------------------------------------

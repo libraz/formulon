@@ -18,19 +18,13 @@
 #include <string_view>
 #include <utility>
 
-#include "eval/eval_state.h"
-#include "eval/function_registry.h"
-#include "eval/tree_walker.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_writer_cell.h"
 #include "io/sheet_reader.h"
 #include "io/sqref_text.h"
-#include "parser/ast.h"
-#include "parser/parser.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "test_eval_helpers.h"
-#include "utils/arena.h"
 #include "utils/error.h"
 #include "value.h"
 #include "workbook.h"
@@ -511,19 +505,8 @@ TEST(CellParser, NumericSerialIsNotAnIsoDate) {
   EXPECT_FALSE(parsed.is_iso_date);
 }
 
-// Evaluates `src` against the default registry under the Mac profile.
 Value EvalSource(std::string_view src) {
-  static thread_local Arena parse_arena;
-  static thread_local Arena eval_arena;
-  parse_arena.reset();
-  eval_arena.reset();
-  parser::Parser p(src, parse_arena);
-  parser::AstNode* root = p.parse();
-  EXPECT_NE(root, nullptr) << "parse failed for: " << src;
-  if (root == nullptr) {
-    return Value::error(ErrorCode::Name);
-  }
-  return eval::evaluate(*root, eval_arena, eval::default_registry(), eval::test::mac_context());
+  return eval::test::EvalMac(src);
 }
 
 TEST(CellParser, IsoDateSerialFeedsDateArithmetic) {

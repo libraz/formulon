@@ -19,11 +19,8 @@
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
-#include "eval/tree_walker.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
-#include "parser/ast.h"
-#include "parser/parser.h"
 #include "sheet.h"
 #include "test_eval_helpers.h"
 #include "utils/arena.h"
@@ -35,19 +32,7 @@ namespace formulon {
 namespace eval {
 namespace {
 
-// Parses `src`, evaluates it under `ctx`, returns the resulting `Value`.
-// Both arenas live on the caller's stack so any text / array payloads
-// remain readable for assertions.
-Value EvalUnder(std::string_view src, Arena* parse_arena, Arena* eval_arena, const EvalContext& ctx) {
-  parser::Parser p(src, *parse_arena);
-  parser::AstNode* root = p.parse();
-  EXPECT_NE(root, nullptr);
-  EXPECT_TRUE(p.errors().empty());
-  if (root == nullptr) {
-    return Value::error(ErrorCode::Name);
-  }
-  return evaluate(*root, *eval_arena, default_registry(), ctx);
-}
+using test::EvalUnder;
 
 TEST(SpillRefEval, ResolvesCommittedSpill) {
   // Pre-commit a 3x1 spill at A1 with cells [10, 20, 30]; `=A1#` should

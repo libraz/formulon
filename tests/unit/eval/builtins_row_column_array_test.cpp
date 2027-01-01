@@ -28,22 +28,8 @@ namespace formulon {
 namespace eval {
 namespace {
 
-// Parse + evaluate against an empty workbook. References resolve through
-// the bound sheet so RangeOps inside ROW / COLUMN parse correctly.
 Value EvalIn(std::string_view src, const Workbook& wb, const Sheet& current) {
-  static thread_local Arena parse_arena;
-  static thread_local Arena eval_arena;
-  parse_arena.reset();
-  eval_arena.reset();
-  parser::Parser p(src, parse_arena);
-  parser::AstNode* root = p.parse();
-  EXPECT_NE(root, nullptr) << "parse failed for: " << src;
-  if (root == nullptr) {
-    return Value::error(ErrorCode::Name);
-  }
-  EvalState state;
-  const EvalContext ctx = test::mac_context(wb, current, state);
-  return evaluate(*root, eval_arena, default_registry(), ctx);
+  return test::EvalMacIn(src, wb, current);
 }
 
 Value EvalUnbound(std::string_view src) {
