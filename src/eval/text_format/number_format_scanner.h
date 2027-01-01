@@ -48,6 +48,10 @@ char letter_run(std::string_view body) noexcept;
 // multibyte literal is never split into independent escape tokens.
 std::size_t utf8_scalar_width(std::string_view fmt, std::size_t i) noexcept;
 
+// Returns the offset just past the opaque token starting at `i` (quoted, bracketed, `\x`, `_X`, `*X`, and
+// `!x` when `bang`), or `i` when none starts there. An unfinished token runs to the end.
+std::size_t opaque_end(std::string_view fmt, std::size_t i, bool bang) noexcept;
+
 // Returns true iff the scalar at `i` is East Asian Wide or Fullwidth, excluding the
 // fullwidth sign block U+FFE0..U+FFE6. Such a scalar cannot be an `*X` fill character in TEXT().
 bool is_wide_fill_scalar(std::string_view fmt, std::size_t i) noexcept;

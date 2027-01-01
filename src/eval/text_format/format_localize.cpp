@@ -139,18 +139,6 @@ LocalizedFormat localize_format(std::string_view fmt, FormatDialect dialect, Exc
     if (c != group) {
       blank_run_groups = false;
     }
-    if (c == '"') {
-      const std::size_t end = past_closer(s, i, '"');
-      out.append(s.substr(i, end - i));
-      i = end;
-      continue;
-    }
-    if (c == '\\' || (c == '!' && facts.bang_escape) || c == '_' || c == '*') {
-      const std::size_t end = i + 1 < s.size() ? i + 1 + utf8_scalar_width(s, i + 1) : s.size();
-      out.append(s.substr(i, end - i));
-      i = end;
-      continue;
-    }
     if (c == '[') {
       const std::size_t close = s.find(']', i + 1);
       if (close == std::string_view::npos) {
@@ -163,6 +151,11 @@ LocalizedFormat localize_format(std::string_view fmt, FormatDialect dialect, Exc
       }
       out.push_back(']');
       i = close + 1;
+      continue;
+    }
+    if (const std::size_t end = opaque_end(s, i, facts.bang_escape); end != i) {
+      out.append(s.substr(i, end - i));
+      i = end;
       continue;
     }
     if (!facts.general_alias.empty() && keyword_at(s, i, facts.general_alias)) {

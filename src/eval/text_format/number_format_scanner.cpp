@@ -186,6 +186,17 @@ std::size_t utf8_scalar_width(std::string_view fmt, std::size_t i) noexcept {
   return decode_utf8(fmt, i).width;
 }
 
+std::size_t opaque_end(std::string_view fmt, std::size_t i, bool bang) noexcept {
+  const char c = fmt[i];
+  if (c == '"' || c == '[') {
+    return past_closer(fmt, i, c == '"' ? '"' : ']');
+  }
+  if (c == '\\' || (c == '!' && bang) || c == '_' || c == '*') {
+    return i + 1 < fmt.size() ? i + 1 + utf8_scalar_width(fmt, i + 1) : fmt.size();
+  }
+  return i;
+}
+
 bool is_wide_fill_scalar(std::string_view fmt, std::size_t i) noexcept {
   struct Range {
     std::uint32_t lo;

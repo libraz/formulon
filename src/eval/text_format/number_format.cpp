@@ -792,19 +792,21 @@ bool general_prefix_at(std::string_view format, std::size_t i) {
 // `format` as entry reads it: a full-width form the entry kept, other than `％`, and every `!` are literal text, where
 // TEXT() would fold the one to its ASCII syntax and read the other as an escape of the next character.
 std::string entry_reading(std::string_view format) {
-  using number_format_detail::past_closer;
+  using number_format_detail::opaque_end;
   using number_format_detail::utf8_scalar_width;
   std::string out;
   out.reserve(format.size() + 8U);
   std::size_t i = 0;
   while (i < format.size()) {
     const char c = format[i];
-    std::size_t end = i + 1U;
-    if (c == '"' || c == '[') {
-      end = past_closer(format, i, c == '"' ? '"' : ']');
-    } else if ((c == '\\' || c == '_' || c == '*') && i + 1U < format.size()) {
-      end = i + 1U + utf8_scalar_width(format, i + 1U);
-    } else if (c == '!') {
+    std::size_t end = opaque_end(format, i, /*bang=*/false);
+    if (end != i) {
+      out.append(format.substr(i, end - i));
+      i = end;
+      continue;
+    }
+    end = i + 1U;
+    if (c == '!') {
       out.push_back('\\');
     } else if (general_prefix_at(format, i)) {
       // Entry reads `General` as the keyword even when a letter follows it.
@@ -1087,15 +1089,9 @@ std::string entry_quote_reading(std::string_view format, ExcelLocale locale) {
   std::size_t i = 0;
   while (i < format.size()) {
     const char c = format[i];
-    if (c == '\\' || c == '_' || c == '*') {
-      const std::size_t next = i + 1U < format.size() ? number_format_detail::utf8_scalar_width(format, i + 1U) : 0U;
-      out.append(format.substr(i, 1U + next));
-      i += 1U + next;
-      continue;
-    }
-    if (c == '[') {
-      const std::size_t close = format.find(']', i + 1U);
-      const std::size_t end = close == std::string_view::npos ? format.size() : close + 1U;
+    // A `"` is read below with the glyph quotes.
+    const std::size_t end = c == '"' ? i : number_format_detail::opaque_end(format, i, /*bang=*/false);
+    if (end != i) {
       out.append(format.substr(i, end - i));
       i = end;
       continue;
@@ -1162,16 +1158,10 @@ EntryCurrencyReading entry_currency_reading(std::string_view format, ExcelProfil
   std::size_t i = 0;
   while (i < format.size()) {
     const char c = format[i];
-    if (c == '\\' || c == '_' || c == '*') {
-      const std::size_t next = i + 1U < format.size() ? number_format_detail::utf8_scalar_width(format, i + 1U) : 0U;
-      kept(format.substr(i, 1U + next));
-      i += 1U + next;
-    } else if (c == '"' || c == '[') {
-      const std::size_t close = format.find(c == '"' ? '"' : ']', i + 1U);
-      const std::size_t end = close == std::string_view::npos ? format.size() : close + 1U;
+    if (const std::size_t end = number_format_detail::opaque_end(format, i, /*bang=*/false); end != i) {
       const std::string_view token = format.substr(i, end - i);
-      const std::string_view inner =
-          c == '"' && close != std::string_view::npos ? token.substr(1U, token.size() - 2U) : "";
+      const bool closed_quote = c == '"' && token.size() >= 2U && token.back() == '"';
+      const std::string_view inner = closed_quote ? token.substr(1U, token.size() - 2U) : "";
       if (inner == "$" || inner == kFullwidthDollar) {
         currency();
       } else {

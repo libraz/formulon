@@ -231,12 +231,9 @@ void render_text_section(std::string_view fmt, std::string_view original, bool s
   while (i < fmt.size() && out.size() <= kMaxTextSectionBytes) {
     const char c = fmt[i];
     if (c == '"') {
-      std::size_t j = i + 1;
-      while (j < fmt.size() && fmt[j] != '"') {
-        out.push_back(fmt[j]);
-        ++j;
-      }
-      i = j < fmt.size() ? j + 1 : j;
+      const std::size_t close = fmt.find('"', i + 1);
+      out.append(fmt.substr(i + 1, close - i - 1));
+      i = past_closer(fmt, i, '"');
       continue;
     }
     if ((c == '\\' || (c == '!' && bang_escape)) && i + 1 < fmt.size()) {
@@ -246,15 +243,13 @@ void render_text_section(std::string_view fmt, std::string_view original, bool s
     }
     if (c == '[') {
       // Skip to matching `]`; a `[$JPY-411]` marker writes its symbol (locale_tokens.lcid_symbol_text_section).
-      std::size_t j = i + 1;
-      while (j < fmt.size() && fmt[j] != ']') {
-        ++j;
-      }
-      if (j > i + 1 && fmt[i + 1] == '$') {
-        const std::string_view body = fmt.substr(i + 2, j - i - 2);
+      const std::size_t close = fmt.find(']', i + 1);
+      const std::string_view inner = fmt.substr(i + 1, close - i - 1);
+      if (!inner.empty() && inner.front() == '$') {
+        const std::string_view body = inner.substr(1);
         out.append(body.substr(0, body.find('-')));
       }
-      i = j < fmt.size() ? j + 1 : j;
+      i = past_closer(fmt, i, ']');
       continue;
     }
     if (c == '@') {

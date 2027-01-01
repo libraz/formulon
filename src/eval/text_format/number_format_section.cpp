@@ -104,30 +104,13 @@ std::vector<std::string_view> split_sections(std::string_view fmt) {
   const bool bang_escape = locale_facts(eval::current_eval_profile()).bang_escape;
   std::size_t start = 0;
   for (std::size_t i = 0; i < fmt.size();) {
-    const char c = fmt[i];
-    if (c == '"') {
-      i = past_closer(fmt, i, '"');
+    // `;` inside a quoted, escaped or bracketed token does not split.
+    const std::size_t end = opaque_end(fmt, i, bang_escape);
+    if (end != i) {
+      i = end;
       continue;
     }
-    if (c == '\\' || (c == '!' && bang_escape)) {
-      i += i + 1 < fmt.size() ? 1 + utf8_scalar_width(fmt, i + 1) : 1;
-      // Skip escape + one complete UTF-8 scalar payload.
-      continue;
-    }
-    if (c == '_' && i + 1 < fmt.size()) {
-      i += 1 + utf8_scalar_width(fmt, i + 1);  // Skip the scalar payload.
-      continue;
-    }
-    if (c == '*' && i + 1 < fmt.size()) {
-      i += 1 + utf8_scalar_width(fmt, i + 1);  // Skip the scalar payload.
-      continue;
-    }
-    if (c == '[') {
-      // Skip to matching `]` so e.g. `[赤]` does not interact with `;`.
-      i = past_closer(fmt, i, ']');
-      continue;
-    }
-    if (c == ';') {
+    if (fmt[i] == ';') {
       out.emplace_back(fmt.substr(start, i - start));
       start = i + 1;
       ++i;
