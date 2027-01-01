@@ -117,13 +117,14 @@ std::optional<std::size_t> base_item_index(const PivotCache& cache, const PivotC
   return std::nullopt;
 }
 
-void store_group_cell(PivotCacheRecord& record, std::size_t field_index, std::size_t field_count, Value number) {
+void store_group_cell(const PivotCache& cache, PivotCacheRecord& record, std::size_t field_index, Value number) {
+  const std::size_t field_count = cache.fields().size();
   if (record.cells.size() < field_count) {
     record.cells.resize(field_count, Value::blank());
   }
   record.cells[field_index] = number;
   if (!record.cell_is_index.empty()) {
-    record.cell_is_index.resize(record.cells.size(), false);
+    pin_cell_encodings(cache, record);
     record.cell_is_index[field_index] = false;
   }
   if (field_index < record.cell_is_date.size()) {
@@ -307,7 +308,7 @@ void materialize_group_fields(PivotCache& cache, bool date1904) {
           number = Value::number(*n);
         }
       }
-      store_group_cell(record, fi, field_count, number);
+      store_group_cell(cache, record, fi, number);
     }
   }
   if (from_source) {
@@ -730,14 +731,7 @@ void share_base_items(PivotCache& cache, std::size_t base, bool date1904) {
   std::vector<Value> items;
   std::unordered_map<Value, std::size_t, ExactValueHash> index_of;
   for (PivotCacheRecord& record : cache.mutable_records()) {
-    if (record.cell_is_index.size() < record.cells.size()) {
-      // Pin the encodings inferred so far before the base field turns shared.
-      const std::size_t known = record.cell_is_index.size();
-      record.cell_is_index.resize(record.cells.size(), false);
-      for (std::size_t fi = known; fi < record.cells.size() && fi < fields.size(); ++fi) {
-        record.cell_is_index[fi] = !fields[fi].shared_items.empty() && record.cells[fi].is_number();
-      }
-    }
+    pin_cell_encodings(cache, record);
     if (base >= record.cells.size()) {
       continue;
     }

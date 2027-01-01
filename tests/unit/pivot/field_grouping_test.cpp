@@ -1080,6 +1080,43 @@ TEST(FieldGrouping, JapaneseCalendarGroupsYearsByEraYear) {
   EXPECT_EQ(date_group_calendar(cache, kDateField, false), CalendarSystem::Japanese);
 }
 
+TEST(FieldGrouping, JapaneseCalendarGroupKeepsTheInlineDatesOfASharedField) {
+  const std::vector<double> dates = {Day(2019, 4U, 30U), Day(2019, 5U, 1U)};
+  const double shipped = Day(2020, 2U, 3U);
+  constexpr std::size_t kShipField = 1;
+  PivotCache cache = DateCache(dates, /*as_saved=*/false);
+  cache.mutable_fields()[kShipField] = PivotCacheField{"Ship", {Value::number(Day(2021, 1U, 1U))}};
+  for (PivotCacheRecord& record : cache.mutable_records()) {
+    record.cell_is_index.clear();
+  }
+  // One record holds its own date, the other names the field's only item.
+  cache.mutable_records()[0].cells[kShipField] = Value::number(shipped);
+  cache.mutable_records()[0].cell_is_date[kShipField] = true;
+  cache.mutable_records()[1].cells[kShipField] = Value::number(0.0);
+  DateGroupSpec spec = Periods(kYears);
+  spec.calendar = CalendarSystem::Japanese;
+  ASSERT_TRUE(static_cast<bool>(group_cache_by_date(cache, kDateField, spec, false, mac_365_ja_jp_profile())));
+  EXPECT_EQ(cell_value(cache, cache.records()[0], kShipField), Value::number(shipped));
+  EXPECT_TRUE(cell_is_date_value(cache, cache.records()[0], kShipField));
+  EXPECT_EQ(cell_value(cache, cache.records()[1], kShipField), Value::number(Day(2021, 1U, 1U)));
+}
+
+TEST(FieldGrouping, GroupCellsKeepTheItemsOfAFieldAddedAfterTheRecords) {
+  PivotCache cache = DateCache(MeasuredDates(), /*as_saved=*/true);
+  const std::size_t added = cache.fields().size();
+  cache.mutable_fields().push_back(PivotCacheField{"Grade", {Value::text("A"), Value::text("B")}});
+  // The records state the encoding of their first cells only.
+  for (PivotCacheRecord& record : cache.mutable_records()) {
+    record.cells.push_back(Value::number(1.0));
+  }
+  ASSERT_EQ(cell_value(cache, cache.records()[0], added), Value::text("B"));
+  ASSERT_TRUE(
+      static_cast<bool>(group_cache_by_date(cache, kDateField, Periods(kMonths), false, mac_365_ja_jp_profile())));
+  for (std::size_t r = 0; r < cache.records().size(); ++r) {
+    EXPECT_EQ(cell_value(cache, cache.records()[r], added), Value::text("B")) << r;
+  }
+}
+
 TEST(FieldGrouping, DerivingGroupCellsKeepsARefreshedCacheRefreshed) {
   PivotCache cache = DateCache(MeasuredDates(), /*as_saved=*/true);
   ASSERT_TRUE(static_cast<bool>(

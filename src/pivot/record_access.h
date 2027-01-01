@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "pivot/pivot_cache.h"
@@ -27,6 +28,19 @@ inline bool cell_is_shared_index(const PivotCacheRecord& record, const PivotCach
   }
   return i < record.cells.size() && !field.shared_items.empty() && record.cells[i].is_number() &&
          !(i < record.cell_is_date.size() && record.cell_is_date[i]);
+}
+
+/// Fixes every cell encoding `record` leaves to inference, so a field turning
+/// shared does not reread another field's numbers as indices.
+inline void pin_cell_encodings(const PivotCache& cache, PivotCacheRecord& record) {
+  if (record.cell_is_index.size() >= record.cells.size()) {
+    return;
+  }
+  std::vector<bool> pinned(record.cells.size(), false);
+  for (std::size_t fi = 0; fi < pinned.size() && fi < cache.fields().size(); ++fi) {
+    pinned[fi] = cell_is_shared_index(record, cache.fields()[fi], fi);
+  }
+  record.cell_is_index = std::move(pinned);
 }
 
 /// The spelling `field_index`'s `<x v>` was read with, while the cell still holds what it read as (the index, or

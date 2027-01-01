@@ -344,19 +344,6 @@ void refresh_discrete_map(PivotCache& cache, FieldGroup& group, const PivotCache
   }
 }
 
-// Fixes every cell encoding `record` leaves to inference, so a field turning
-// shared does not reread another field's numbers as indices.
-void pin_cell_encodings(const PivotCache& cache, PivotCacheRecord& record) {
-  if (record.cell_is_index.size() >= record.cells.size()) {
-    return;
-  }
-  std::vector<bool> pinned(record.cells.size(), false);
-  for (std::size_t fi = 0; fi < pinned.size() && fi < cache.fields().size(); ++fi) {
-    pinned[fi] = cell_is_shared_index(record, cache.fields()[fi], fi);
-  }
-  record.cell_is_index = std::move(pinned);
-}
-
 // Points cell `field` of `record` at shared item `index`.
 void store_item_index(const PivotCache& cache, PivotCacheRecord& record, std::size_t field, std::uint32_t index) {
   if (record.cells.size() <= field) {
