@@ -17,7 +17,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <string_view>
 #include <vector>
 
@@ -195,16 +194,12 @@ void classify_fraction(Section& section, std::string_view fmt, bool any_date, in
         --num_begin;
       }
       // A raw run starting with 0 is variable only when all zeros (`/000`); `/08` is fixed.
-      int den_begin = slash_idx + 1;
+      const int den_begin = slash_idx + 1;
       int den_end = den_begin;
-      bool fixed_denominator = false;
       std::uint64_t fixed_denominator_value = 0;
-      int fixed_den_end = den_begin;
-      int raw_den_end = den_begin;
-      bool raw_den_overflow = false;
-      bool raw_den_nonzero = false;
-      while (raw_den_end < static_cast<int>(section.tokens.size())) {
-        const Token& token = section.tokens[static_cast<std::size_t>(raw_den_end)];
+      bool fixed_denominator = false;
+      while (den_end < static_cast<int>(section.tokens.size())) {
+        const Token& token = section.tokens[static_cast<std::size_t>(den_end)];
         char digit = '\0';
         if (token.kind == Tok::DigitZero) {
           digit = '0';
@@ -214,27 +209,19 @@ void classify_fraction(Section& section, std::string_view fmt, bool any_date, in
         if (digit == '\0') {
           break;
         }
-        raw_den_nonzero = raw_den_nonzero || digit != '0';
+        fixed_denominator = fixed_denominator || digit != '0';
         const std::uint64_t digit_value = static_cast<std::uint64_t>(digit - '0');
-        constexpr std::uint64_t kMax = std::numeric_limits<std::uint64_t>::max();
-        if (fixed_denominator_value > (kMax - digit_value) / 10U) {
-          section.has_invalid_bracket = true;
-          raw_den_overflow = true;
-          break;
-        }
-        fixed_denominator_value = fixed_denominator_value * 10U + digit_value;
-        ++raw_den_end;
-      }
-      if (!raw_den_overflow && raw_den_end > den_begin && raw_den_nonzero) {
-        fixed_denominator = true;
-        fixed_den_end = raw_den_end;
-        if (fixed_denominator_value > kMaxFractionDenominator) {
+        if (fixed_denominator_value > (kMaxFractionDenominator - digit_value) / 10U) {
           // Denominators wider than the renderer's uint64_t bound are malformed, not partially rendered.
           section.has_invalid_bracket = true;
-          fixed_denominator = false;
+          return;
         }
-      } else {
+        fixed_denominator_value = fixed_denominator_value * 10U + digit_value;
+        ++den_end;
+      }
+      if (!fixed_denominator) {
         // An all-zero run is a zero-placeholder denominator, as are mixed `0?` and `?0`.
+        den_end = den_begin;
         while (static_cast<std::size_t>(den_end) < section.tokens.size() &&
                is_digit_placeholder(section.tokens[static_cast<std::size_t>(den_end)].kind)) {
           ++den_end;
@@ -249,16 +236,10 @@ void classify_fraction(Section& section, std::string_view fmt, bool any_date, in
         }
       }
 
-      if (fixed_denominator) {
-        den_end = fixed_den_end;
-      }
-
       // Numerator and denominator both need to be at least one digit.
       const bool has_num =
-          num_end >= num_begin &&
-          (literal_numerator || is_digit_placeholder(section.tokens[static_cast<std::size_t>(num_begin)].kind));
-      const bool has_den = fixed_denominator ? fixed_den_end > den_begin : den_end > den_begin;
-      if (has_num && has_den) {
+          literal_numerator || is_digit_placeholder(section.tokens[static_cast<std::size_t>(num_begin)].kind);
+      if (has_num && den_end > den_begin) {
         // A group separator before the numerator is invalid (fr-FR `# ?/?`, text_format.text_fraction_with_integer).
         if (num_begin > 0 && section.tokens[static_cast<std::size_t>(num_begin) - 1].kind == Tok::Comma) {
           section.has_invalid_bracket = true;
@@ -324,10 +305,8 @@ void classify(Section& section, std::string_view fmt) noexcept {
   int frac_zero = 0;
   int frac_opt = 0;
   int frac_pad = 0;
-  bool has_percent = false;
   int percent_count = 0;
   bool saw_sci = false;
-  bool has_digit_before_comma = false;
   bool has_digit_after_comma = false;
   int trailing_commas = 0;
   int last_digit_index = -1;
@@ -361,7 +340,6 @@ void classify(Section& section, std::string_view fmt) noexcept {
       any_at = true;
     }
     if (tk.kind == Tok::Percent) {
-      has_percent = true;
       ++percent_count;
     }
     if (tk.kind == Tok::SciPlus || tk.kind == Tok::SciMinus) {
@@ -381,7 +359,6 @@ void classify(Section& section, std::string_view fmt) noexcept {
         if (tk.kind == Tok::DigitPad) {
           ++int_pad;
         }
-        has_digit_before_comma = true;
       } else if (!saw_sci) {
         // Between `.` and the optional `E+/E-` marker.
         if (tk.kind == Tok::DigitZero) {
@@ -396,6 +373,7 @@ void classify(Section& section, std::string_view fmt) noexcept {
       }
     }
   }
+  const bool has_percent = percent_count > 0;
   // In a number section a comma that opens the section or follows a quoted or escaped literal is itself a literal.
   if (!any_date && !any_at) {
     for (std::size_t i = 0; i < section.tokens.size(); ++i) {
@@ -509,7 +487,7 @@ void classify(Section& section, std::string_view fmt) noexcept {
   section.fraction_pad_digits = frac_pad;
   section.has_percent = has_percent;
   section.trailing_comma_scale = trailing_commas;
-  section.thousands_separator = has_digit_before_comma && has_digit_after_comma;
+  section.thousands_separator = has_digit_after_comma;
   section.has_scientific = saw_sci;
 
   // Excel rejects a text placeholder mixed with any numeric, date, General,
