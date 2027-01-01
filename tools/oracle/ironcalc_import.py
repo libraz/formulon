@@ -191,6 +191,21 @@ def _read_app_info(xlsx_path: Path) -> Tuple[Optional[str], Optional[str]]:
     return vals[0], vals[1]
 
 
+def _read_saved_at(xlsx_path: Path) -> str:
+    """Returns when Excel saved the book, the time its cached values date from.
+
+    docProps/core.xml states it as `modified`; a book never saved again has `created` alone.
+    """
+
+    with zipfile.ZipFile(xlsx_path) as zf:
+        xml = zf.read("docProps/core.xml").decode("utf-8", errors="replace")
+    for tag in ("modified", "created"):
+        m = re.search(rf"<dcterms:{tag}\b[^>]*>(\d{{4}}-\d\d-\d\dT\d\d:\d\d:\d\dZ)<", xml)
+        if m is not None:
+            return m.group(1)
+    raise ValueError("docProps/core.xml states no save time")
+
+
 def _is_excel_product(app: Optional[str]) -> bool:
     """True for Microsoft Excel builds (desktop, Online, Android, Mac)."""
 
@@ -654,7 +669,7 @@ def _convert_sheet(
     rel_tol: float,
     locale: str,
     commit: str,
-    now_iso: str,
+    saved_at: str,
     saved_by: Optional[str] = None,
     saved_by_version: Optional[str] = None,
     skip_map: Optional[Dict[str, str]] = None,
@@ -840,7 +855,7 @@ def _convert_sheet(
             "excel_locale": locale,
             "saved_by": saved_by,
             "saved_by_version": saved_by_version,
-            "generated_at": now_iso,
+            "generated_at": saved_at,
         },
         "tolerance": {"abs": abs_tol, "rel": rel_tol},
         "cases": cases,
@@ -890,11 +905,8 @@ def _out_filename(rel_source: str, xlsx_stem: str, sheet_title: str) -> str:
 def _write_golden_if_changed(path: Path, doc: Dict[str, Any]) -> bool:
     """Writes ``doc`` to ``path`` as JSON only when the content differs.
 
-    The ``environment.generated_at`` timestamp is excluded from the
-    comparison on both sides because it is rebuilt on every run and
-    would otherwise force a rewrite of every golden. A missing or
-    unparseable existing file counts as "different" and is rewritten
-    unconditionally.
+    A missing or unparseable existing file counts as "different" and is
+    rewritten unconditionally.
 
     Returns
     -------
@@ -909,18 +921,8 @@ def _write_golden_if_changed(path: Path, doc: Dict[str, Any]) -> bool:
             existing = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             existing = None
-        if existing is not None:
-
-            def _normalize(d: Dict[str, Any]) -> Dict[str, Any]:
-                norm = dict(d)
-                if isinstance(norm.get("environment"), dict):
-                    env = dict(norm["environment"])
-                    env.pop("generated_at", None)
-                    norm["environment"] = env
-                return norm
-
-            if _normalize(existing) == _normalize(doc):
-                return False
+        if existing == doc:
+            return False
     path.write_text(candidate_text, encoding="utf-8")
     return True
 
@@ -981,8 +983,6 @@ def main(argv: Optional[List[str]] = None) -> int:
     _configure_logging(args.log)
 
     commit = _ironcalc_commit()
-    now_iso = _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
-    now_iso = now_iso.replace("+00:00", "Z")
 
     skip_map = load_external_skips(args.divergence)
     if skip_map:
@@ -1011,7 +1011,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     # leftover files from previous runs can be pruned at the end. We
     # used to purge the directory up front, but that defeated diff-aware
     # writes -- the file would be deleted then rewritten with an
-    # otherwise-identical body and a fresh timestamp.
+    # otherwise-identical body.
     produced_names: set = set()
 
     for xlsx_path in xlsx_files:
@@ -1030,6 +1030,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             continue
 
         try:
+            saved_at = _read_saved_at(xlsx_path)
             wb_formula = _load_workbook(xlsx_path, data_only=False)
             wb_cached = _load_workbook(xlsx_path, data_only=True)
         except Exception as exc:
@@ -1063,7 +1064,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     rel_tol=rel_tol,
                     locale=locale,
                     commit=commit,
-                    now_iso=now_iso,
+                    saved_at=saved_at,
                     saved_by=saved_by,
                     saved_by_version=saved_by_version,
                     skip_map=skip_map,
