@@ -29,33 +29,28 @@ namespace eval {
 
 namespace {
 
-// Reads an optional integer trim-mode argument with a default. Validates that
-// the coerced integer lies in [0, 3]; anything else surfaces #VALUE! through
-// *out_err. Argument errors propagate verbatim.
-int read_mode_opt(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                  int default_value, Value* out_err) {
+// Reads a trim-mode argument into `*mode`. The coerced integer must lie in
+// [0, 3], else #VALUE!; false with the error in `*out_err`.
+bool read_mode(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+               int* mode, Value* out_err) {
   double mode_d = 0.0;
   if (!eval_truncated_number_arg(node, arena, registry, ctx, mode_d, *out_err)) {
-    return default_value;
+    return false;
   }
   if (mode_d < 0.0 || mode_d > 3.0) {
     *out_err = Value::error(ErrorCode::Value);
-    return default_value;
+    return false;
   }
-  return static_cast<int>(mode_d);
+  *mode = static_cast<int>(mode_d);
+  return true;
 }
 
 // The row and column trim modes of a TRIMRANGE or `_TRO_*` call; false with
-// the error in `*out_err` for a bad arity or mode argument.
+// the error in `*out_err` for a bad mode argument.
 bool read_modes(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                 int* trim_rows, int* trim_cols, Value* out_err) {
-  const std::uint32_t arity = call.as_call_arity();
   const std::string_view name = strip_future_prefix(call.as_call_name());
   if (!strings::case_insensitive_eq(name, "TRIMRANGE")) {
-    if (arity != 1U) {
-      *out_err = Value::error(ErrorCode::Value);
-      return false;
-    }
     for (const parser::TrimRefMode m :
          {parser::TrimRefMode::Leading, parser::TrimRefMode::Trailing, parser::TrimRefMode::Both}) {
       if (strings::case_insensitive_eq(name, parser::trim_ref_function_name(m))) {
@@ -64,21 +59,12 @@ bool read_modes(const parser::AstNode& call, Arena& arena, const FunctionRegistr
     }
     return true;
   }
-  if (arity < 1U || arity > 3U) {
-    *out_err = Value::error(ErrorCode::Value);
-    return false;
-  }
   *trim_rows = 3;
   *trim_cols = 3;
-  if (call_arg_supplied(call, 1U)) {
-    *trim_rows = read_mode_opt(call.as_call_arg(1), arena, registry, ctx, 3, out_err);
-    if (out_err->is_error()) {
-      return false;
-    }
-  }
-  if (call_arg_supplied(call, 2U)) {
-    *trim_cols = read_mode_opt(call.as_call_arg(2), arena, registry, ctx, 3, out_err);
-    if (out_err->is_error()) {
+  int* const modes[2] = {trim_rows, trim_cols};
+  for (std::uint32_t i = 0; i < 2U; ++i) {
+    if (call_arg_supplied(call, i + 1U) &&
+        !read_mode(call.as_call_arg(i + 1U), arena, registry, ctx, modes[i], out_err)) {
       return false;
     }
   }
@@ -119,18 +105,13 @@ Value trim_array_value(const parser::AstNode& source, const parser::AstNode& cal
   if (src.is_error()) {
     return src;
   }
-  // `eval_node_as_array` is contracted to return either an Array or a scalar
-  // Error; the is_array() check is defensive against future API drift.
-  if (!src.is_array()) {
-    return Value::error(ErrorCode::Value);
-  }
   const ArrayValue* in = src.as_array();
   // A scalar expression that errored (e.g. `1/0`) reaches us as a 1x1 array
   // with a single error cell because `eval_node_as_array` broadcasts arithmetic
   // cellwise. Surface that as a scalar error so callers see Mac Excel's
   // visible spill (`=TRIMRANGE(1/0)` shows `#DIV/0!`, not an array).
-  if (in->rows == 1U && in->cols == 1U && in->cells[0].is_error()) {
-    return in->cells[0];
+  if (const Value* lone = lone_error_cell(*in)) {
+    return *lone;
   }
 
   Value err = Value::blank();
@@ -147,12 +128,6 @@ Value trim_array_value(const parser::AstNode& source, const parser::AstNode& cal
 
   const std::uint32_t rows_in = in->rows;
   const std::uint32_t cols_in = in->cols;
-
-  // Defensive: a 0-row or 0-col input cannot be trimmed any further, and an
-  // empty array surfaces #REF! to match Mac Excel 365 (ja-JP).
-  if (rows_in == 0U || cols_in == 0U) {
-    return Value::error(ErrorCode::Ref);
-  }
 
   std::uint32_t row_start = 0;
   if (trim_leading_rows) {
@@ -240,9 +215,6 @@ void note_filled_cells_read(const Value& ref, std::string_view sheet, const RefA
 // TRIMRANGE and the trim operators: a reference source gives its trimmed
 // rectangle as a reference, anything else is trimmed by value.
 Value eval_trim(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
-  if (call.as_call_arity() < 1U) {
-    return Value::error(ErrorCode::Value);
-  }
   std::string_view sheet;
   RefArea area{};
   const parser::AstNode& source = call.as_call_arg(0);
