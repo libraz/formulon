@@ -292,7 +292,7 @@ Expected<void, Error> emit_cell(std::vector<std::uint8_t>& dst, std::vector<std:
       StructuredLog("xlsb.writer.formula_downgraded")
           .field("row", static_cast<std::int64_t>(row))
           .field("col", static_cast<std::int64_t>(col))
-          .field("reason", formula_or.error().message)
+          .field("reason", formula_or.error().message())
           .warn();
       if (downgraded_formula_count != nullptr) {
         ++*downgraded_formula_count;
@@ -348,7 +348,7 @@ Expected<void, Error> emit_array_anchor(std::vector<std::uint8_t>& dst, std::vec
     StructuredLog("xlsb.writer.array_formula_downgraded")
         .field("row", static_cast<std::int64_t>(anchor_row))
         .field("col", static_cast<std::int64_t>(col))
-        .field("reason", formula_or.error().message)
+        .field("reason", formula_or.error().message())
         .warn();
     if (downgraded_formula_count != nullptr) {
       ++*downgraded_formula_count;

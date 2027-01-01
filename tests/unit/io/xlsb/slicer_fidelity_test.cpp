@@ -68,13 +68,13 @@ Workbook BookWithRetainedCache() {
 
 std::vector<std::uint8_t> SaveXlsb(const Workbook& wb) {
   auto bytes = write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(bytes)) << (bytes ? "" : bytes.error().message);
+  EXPECT_TRUE(static_cast<bool>(bytes)) << (bytes ? "" : bytes.error().message());
   return bytes ? std::move(bytes.value()) : std::vector<std::uint8_t>{};
 }
 
 Workbook LoadXlsb(const std::vector<std::uint8_t>& bytes) {
   auto r = read_xlsb(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message);
+  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message());
   return r ? std::move(r.value().workbook) : Workbook::create_empty();
 }
 

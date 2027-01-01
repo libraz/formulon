@@ -66,7 +66,7 @@ void Set(Workbook& wb, std::uint32_t row, std::uint32_t col, const std::string& 
 
 void Recalc(Workbook& wb) {
   const Expected<void, Error> done = wb.ensure_calculated(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(done)) << done.error().message;
+  ASSERT_TRUE(static_cast<bool>(done)) << done.error().message();
 }
 
 ErrorCode ErrorAt(const Workbook& wb, std::uint32_t row, std::uint32_t col) {
@@ -914,7 +914,7 @@ TEST(ErrorDetail, CopySheetCopiesTheDetails) {
   Set(wb, 0U, kC, kEmptyFilter);
   Recalc(wb);
   const Expected<std::size_t, Error> copied = wb.copy_sheet(0U, 1U, std::nullopt);
-  ASSERT_TRUE(static_cast<bool>(copied)) << copied.error().message;
+  ASSERT_TRUE(static_cast<bool>(copied)) << copied.error().message();
   const std::optional<CellErrorDetail> detail = wb.sheet(copied.value()).error_detail_at(0U, kC);
   ASSERT_TRUE(detail.has_value());
   EXPECT_EQ(detail->sub_type, 3U);
@@ -961,7 +961,7 @@ TEST(ErrorDetail, CalculatedFieldLeavesTheEnclosingOriginAlone) {
   std::vector<pivot::FormulaRef> refs;
   const Expected<std::uint32_t, Error> id =
       host.compile("=ISERROR(1/0)", pivot::FormulaScope{&cache, std::nullopt}, &refs, nullptr);
-  ASSERT_TRUE(static_cast<bool>(id)) << id.error().message;
+  ASSERT_TRUE(static_cast<bool>(id)) << id.error().message();
 
   const eval::ErrorOriginScope cell_scope;
   eval::note_calc_sub_type(3U);

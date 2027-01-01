@@ -93,7 +93,7 @@ Expected<void, Error> Edit(Workbook& wb, std::string_view range, CellShift shift
 }
 
 void ExpectOk(const Expected<void, Error>& result) {
-  EXPECT_TRUE(result.has_value()) << (result.has_value() ? "" : result.error().message);
+  EXPECT_TRUE(result.has_value()) << (result.has_value() ? "" : result.error().message());
 }
 
 void ExpectCode(const Expected<void, Error>& result, FormulonErrorCode code) {
@@ -1189,12 +1189,12 @@ TEST(InsertDeleteCells, AnArrayFormulaRefusalNamesTheCut) {
   AddArray(straddled, "A6:B7");
   const auto split = Edit(straddled, "B3:C4", CellShift::kDown);
   ExpectRefused(split);
-  EXPECT_EQ(split.error().message, "Cannot change part of an array");
+  EXPECT_EQ(split.error().message(), "Cannot change part of an array");
   Workbook pushed = Workbook::create();
   AddArray(pushed, "A1048575:A1048576");
   const auto off = Edit(pushed, "A3:A4", CellShift::kDown);
   ExpectRefused(off);
-  EXPECT_EQ(off.error().message, "Cannot shift an array off the sheet");
+  EXPECT_EQ(off.error().message(), "Cannot shift an array off the sheet");
   EXPECT_EQ(ArrayAt(pushed, "A1048575"), "A1048575:A1048576");
 }
 

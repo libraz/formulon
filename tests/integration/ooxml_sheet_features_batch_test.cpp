@@ -111,12 +111,12 @@ std::vector<std::uint8_t> BuildPackage(std::string_view sheet_body) {
 pugi::xml_node RoundTripWorksheet(const std::vector<std::uint8_t>& source, pugi::xml_document& out_doc,
                                   std::vector<std::uint8_t>& out_bytes) {
   auto load_or = io::read_ooxml(SpanOf(source));
-  EXPECT_TRUE(static_cast<bool>(load_or)) << (load_or ? "" : load_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(load_or)) << (load_or ? "" : load_or.error().message());
   if (!load_or) {
     return {};
   }
   auto save_or = load_or.value().workbook.save();
-  EXPECT_TRUE(static_cast<bool>(save_or)) << (save_or ? "" : save_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(save_or)) << (save_or ? "" : save_or.error().message());
   if (!save_or) {
     return {};
   }
@@ -251,7 +251,7 @@ TEST(OoxmlSheetFeaturesBatch, MinimalProtectionAppliesLockByDefault) {
       "  <sheetProtection sheet=\"1\"/>\n"
       "</worksheet>\n";
   auto load_or = io::read_ooxml(SpanOf(BuildPackage(kMinimalProtection)));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message();
   const SheetProtection& p = load_or.value().workbook.sheet(0).protection();
   EXPECT_TRUE(p.enabled);
   // Lock-by-default actions read as locked despite being omitted.
@@ -391,7 +391,7 @@ TEST(OoxmlSheetFeaturesBatch, TableStyleInfoRoundTrips) {
   });
 
   auto load_or = io::read_ooxml(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message();
   ASSERT_EQ(load_or.value().workbook.tables().size(), 1U);
   EXPECT_EQ(load_or.value().workbook.tables()[0].style_info.name, "TableStyleMedium2");
   EXPECT_NE(io::auto_filter_xml(load_or.value().workbook.tables()[0].auto_filter_xml.get()).find("north"),
@@ -405,7 +405,7 @@ TEST(OoxmlSheetFeaturesBatch, TableStyleInfoRoundTrips) {
   // reverse document order, as Excel does: totalsRowDxfId 0, dataDxfId 1.
   load_or.value().workbook.mutable_styles().dxfs.resize(8);
   auto save_or = load_or.value().workbook.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
   const std::vector<std::uint8_t> out = ReadPart(zip, "xl/tables/table1.xml");

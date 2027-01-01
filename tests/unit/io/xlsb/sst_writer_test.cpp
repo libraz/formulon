@@ -53,7 +53,7 @@ std::vector<DecodedSstItem> DecodeSstItems(const std::vector<std::uint8_t>& body
   std::deque<std::string> text_storage;
   auto table = DecodeSharedStringsBin(body, {}, text_storage);
   if (!table) {
-    ADD_FAILURE() << "DecodeSharedStringsBin failed: " << table.error().message;
+    ADD_FAILURE() << "DecodeSharedStringsBin failed: " << table.error().message();
     return {};
   }
 
@@ -275,7 +275,7 @@ TEST(XlsbSstWriter, RichRunTruncationIsRejectedWithOrWithoutPhoneticTail) {
       ASSERT_FALSE(static_cast<bool>(decoded))
           << "flags=" << static_cast<unsigned int>(flags) << " remaining=" << remaining;
       EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
-      EXPECT_NE(decoded.error().message.find("rich-text run array truncated"), std::string::npos);
+      EXPECT_NE(decoded.error().message().find("rich-text run array truncated"), std::string::npos);
     }
   }
 

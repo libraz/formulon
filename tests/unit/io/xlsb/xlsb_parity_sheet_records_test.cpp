@@ -67,12 +67,12 @@ Bytes Part(const Bytes& package, const std::string& path) {
 
 Bytes FromXlsx(const std::string& stem) {
   auto loaded = read_ooxml(SpanOf(ReadFile(Fixture(stem + "_src.xlsx"))));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   if (!loaded) {
     return {};
   }
   auto written = write_xlsb_with_result(loaded.value().workbook);
-  EXPECT_TRUE(static_cast<bool>(written)) << written.error().message;
+  EXPECT_TRUE(static_cast<bool>(written)) << written.error().message();
   return written ? std::move(written.value().bytes) : Bytes{};
 }
 
@@ -133,9 +133,9 @@ TEST(XlsbParitySheetRecords, OutOfRangeFontClampsAtLoad) {
             Payloads(Part(excel_xlsb, "xl/worksheets/sheet1.bin"), kBrtPhoneticInfo));
 
   auto loaded = read_ooxml(SpanOf(ReadFile(Fixture("phon_font_out_of_range_src.xlsx"))));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   auto xlsx = write_ooxml(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const auto element = [](const std::string& xml) {
     const std::size_t at = xml.find("<phoneticPr");
     return at == std::string::npos ? std::string() : xml.substr(at, xml.find("/>", at) + 2U - at);
@@ -147,9 +147,9 @@ TEST(XlsbParitySheetRecords, OutOfRangeFontClampsAtLoad) {
   Workbook& wb = loaded.value().workbook;
   set_sheet_phonetic_properties(wb.sheet(0), PhoneticProperties{9U, 2U, 3U});
   auto xlsb = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   auto reread = read_xlsb(SpanOf(xlsb.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
   const auto props = sheet_phonetic_properties(reread.value().workbook.sheet(0));
   ASSERT_TRUE(props.has_value());
   EXPECT_EQ(props->font_id, 0U);
@@ -190,12 +190,12 @@ TEST(XlsbParitySheetRecords, ExcelXlsbRoundTrips) {
     const Bytes excel = ReadFile(Fixture(std::string(stem) + ".xlsb"));
     const Bytes excel_xlsx = ReadFile(Fixture(std::string(stem) + ".xlsx"));
     auto loaded = read_xlsb(SpanOf(excel));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     const Workbook& wb = loaded.value().workbook;
     auto xlsb = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
     auto xlsx = write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
     for (int sheet = 1; sheet <= static_cast<int>(wb.sheet_count()); ++sheet) {
       SCOPED_TRACE(sheet);
       const std::string part = "xl/worksheets/sheet" + std::to_string(sheet) + ".bin";
@@ -270,9 +270,9 @@ TEST(XlsbParitySheetRecords, DefaultRowHeightMatchesExcel) {
     EXPECT_EQ(theirs.front().second, DefaultRowTwips(excel));
 
     auto loaded = read_ooxml(SpanOf(ReadFile(PhonFontFixture(std::string(stem) + "_src.xlsx"))));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     auto ours = write_xlsb_with_result(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(ours)) << ours.error().message;
+    ASSERT_TRUE(static_cast<bool>(ours)) << ours.error().message();
     const std::uint16_t ours_default = DefaultRowTwips(ours.value().bytes);
     ASSERT_NE(ours_default, 0U);
     for (const auto& row : RowHeights(ours.value().bytes)) {
@@ -281,27 +281,27 @@ TEST(XlsbParitySheetRecords, DefaultRowHeightMatchesExcel) {
   }
   const Bytes excel = ReadFile(PhonFontFixture("pf_base_en.xlsb"));
   auto loaded = read_ooxml(SpanOf(ReadFile(PhonFontFixture("pf_base_en_src.xlsx"))));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   auto ours = write_xlsb_with_result(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(ours)) << ours.error().message;
+  ASSERT_TRUE(static_cast<bool>(ours)) << ours.error().message();
   EXPECT_EQ(RowHeights(ours.value().bytes), RowHeights(excel));
 }
 
 // The stated default is not a stored height: the row reads back without one, and an xlsx save writes no `ht`.
 TEST(XlsbParitySheetRecords, DefaultRowHeightIsNotAStoredHeight) {
   auto loaded = read_ooxml(SpanOf(ReadFile(PhonFontFixture("pf_base_en_src.xlsx"))));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   auto first = write_xlsb_with_result(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
   auto reread = read_xlsb(SpanOf(first.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
   auto second = write_xlsb_with_result(reread.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message;
+  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message();
   EXPECT_EQ(RowHeights(second.value().bytes), RowHeights(first.value().bytes));
   auto reread_again = read_xlsb(SpanOf(second.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(reread_again)) << reread_again.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread_again)) << reread_again.error().message();
   auto xlsx = write_ooxml(reread_again.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const std::string sheet = SheetXml(xlsx.value(), 1);
   EXPECT_NE(sheet.find("<row "), std::string::npos);
   EXPECT_EQ(sheet.find(" ht=\""), std::string::npos) << sheet;

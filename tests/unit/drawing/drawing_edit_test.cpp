@@ -887,9 +887,9 @@ TEST(DrawingEdit, InsertSaveAsXlsbReloadKeepsBytes) {
   const Bytes rels = Part(wb, kRelsPath)->bytes;
 
   auto bytes = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   auto read = io::xlsb::read_xlsb(io::ByteSpan{bytes.value().data(), bytes.value().size()});
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   const Workbook& reloaded = read.value().workbook;
   ASSERT_NE(Part(reloaded, kRelsPath), nullptr);
   EXPECT_EQ(Part(reloaded, kRelsPath)->bytes, rels);
@@ -1025,8 +1025,8 @@ TEST(DrawingEdit, APackageWithTooManyPartsIsAResourceLimit) {
   auto result = insert_image(wb, 0, png.data(), png.size(), ImageInsertOptions{});
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(result.error().context.rfind("part=zip_parts requested=", 0U), 0U) << result.error().context;
-  EXPECT_NE(result.error().context.find(" limit=" + std::to_string(io::kMaxParts)), std::string::npos);
+  EXPECT_EQ(result.error().context().rfind("part=zip_parts requested=", 0U), 0U) << result.error().context();
+  EXPECT_NE(result.error().context().find(" limit=" + std::to_string(io::kMaxParts)), std::string::npos);
 }
 
 TEST(DrawingEdit, RejectsInvalidInsertions) {
@@ -1057,7 +1057,7 @@ TEST(DrawingEdit, RejectsInvalidInsertions) {
   oversized.resize(kMaxImageBytes + 1);
   EXPECT_EQ(code(ImageInsertOptions{}, oversized), FormulonErrorCode::kSecurityResourceLimit);
   EXPECT_EQ(
-      insert_image(wb, 0, oversized.data(), oversized.size(), ImageInsertOptions{}).error().context,
+      insert_image(wb, 0, oversized.data(), oversized.size(), ImageInsertOptions{}).error().context(),
       "part=image_bytes requested=" + std::to_string(kMaxImageBytes + 1U) + " limit=" + std::to_string(kMaxImageBytes));
   auto bad_sheet = insert_image(wb, 3, png.data(), png.size(), ImageInsertOptions{});
   ASSERT_FALSE(static_cast<bool>(bad_sheet));

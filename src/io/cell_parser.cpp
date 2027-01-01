@@ -312,7 +312,8 @@ Expected<ParsedCell, Error> parse_cell_element(const pugi::xml_node& node, std::
     // diagnostics.
     Error e = std::move(payload_or.error());
     if (!ref.empty()) {
-      e.context.append(" ref=").append(ref);
+      e.append_context(" ref=");
+      e.append_context(ref);
     }
     return e;
   }

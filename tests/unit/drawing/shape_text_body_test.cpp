@@ -731,7 +731,7 @@ FormulonErrorCode WriteOneRun(const ShapeTextProps& props, std::uint32_t bits, s
   }
   EXPECT_EQ(Xml(sp), before) << "a refused write changed the shape";
   if (message != nullptr) {
-    *message = result.error().message;
+    *message = result.error().message();
   }
   return result.error().code;
 }

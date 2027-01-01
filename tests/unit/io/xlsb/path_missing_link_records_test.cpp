@@ -79,11 +79,11 @@ test::Bytes Fixture(const std::string& stem, const char* extension) {
 Workbook Load(const test::Bytes& package, bool xlsb) {
   if (xlsb) {
     auto result = read_xlsb(formulon::test::span_of(package));
-    EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+    EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
     return result ? std::move(result.value().workbook) : Workbook::create_empty();
   }
   auto result = read_ooxml(formulon::test::span_of(package));
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   return result ? std::move(result.value().workbook) : Workbook::create_empty();
 }
 
@@ -91,7 +91,7 @@ Workbook Load(const test::Bytes& package, bool xlsb) {
 std::vector<std::string> SaveMismatches(const Workbook& wb, const std::string& stem) {
   auto saved = write_xlsb(wb);
   if (!saved) {
-    return {"write_xlsb failed: " + saved.error().message};
+    return {"write_xlsb failed: " + saved.error().message()};
   }
   const test::Bytes excel = Fixture(stem, ".xlsb");
   test::ByteMask mask;
@@ -117,7 +117,7 @@ std::vector<std::string> AuthoredSaveMismatches(const std::string& stem) {
   Workbook wb = Load(Fixture(stem + "_input", ".xlsx"), false);
   auto recalculated = wb.recalc_full(eval::default_registry());
   if (!recalculated) {
-    return {"recalc_full failed: " + recalculated.error().message};
+    return {"recalc_full failed: " + recalculated.error().message()};
   }
   return SaveMismatches(wb, stem);
 }
@@ -150,7 +150,7 @@ TEST(PathMissingLinkRecords, QualifiedRightOperandReadsQuotedFromEitherFormat) {
     const Workbook wb = Load(test::ReadBytes(excel_dir + "unknown_qualifier_load/" + stem + ".xlsx"), false);
     EXPECT_NE(A1Text(wb).find(":'["), std::string::npos) << A1Text(wb);
     auto saved = write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(A1Text(Load(saved.value(), true)), A1Text(wb));
   }
 }

@@ -48,7 +48,7 @@ tc::Bytes Fixture(const char* name) {
 
 Workbook LoadXlsb(const tc::Bytes& bytes) {
   auto read = read_xlsb(ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(read.has_value()) << read.error().message;
+  EXPECT_TRUE(read.has_value()) << read.error().message();
   return read.has_value() ? std::move(read.value().workbook) : Workbook::create();
 }
 
@@ -66,25 +66,25 @@ Workbook NotedWorkbook() {
 
 std::vector<std::uint8_t> NotedXlsx() {
   auto bytes = write_ooxml(NotedWorkbook());
-  EXPECT_TRUE(bytes.has_value()) << bytes.error().message;
+  EXPECT_TRUE(bytes.has_value()) << bytes.error().message();
   return bytes.has_value() ? bytes.value() : std::vector<std::uint8_t>{};
 }
 
 std::vector<std::uint8_t> NotedXlsb() {
   auto bytes = write_xlsb(NotedWorkbook());
-  EXPECT_TRUE(bytes.has_value()) << bytes.error().message;
+  EXPECT_TRUE(bytes.has_value()) << bytes.error().message();
   return bytes.has_value() ? bytes.value() : std::vector<std::uint8_t>{};
 }
 
 void ExpectBothSavesCountNothing(const Workbook& wb) {
   auto xlsx = write_ooxml_with_result(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   EXPECT_EQ(xlsx.value().diagnostics.dropped_part_count, 0U);
   auto xlsb = write_xlsb_with_result(wb);
-  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message();
   EXPECT_EQ(xlsb.value().diagnostics.dropped_part_count, 0U);
   auto back = read_xlsb(ByteSpan{xlsb.value().bytes.data(), xlsb.value().bytes.size()});
-  ASSERT_TRUE(back.has_value()) << back.error().message;
+  ASSERT_TRUE(back.has_value()) << back.error().message();
   EXPECT_EQ(back.value().workbook.sheet(0).comments().size(), 1U);
 }
 
@@ -100,14 +100,14 @@ bool Listed(const std::vector<std::uint8_t>& package, const char* path) {
 TEST(NoteDrawingRetained, AnXlsxNoteDrawingIsNotCountedByEitherSave) {
   const std::vector<std::uint8_t> source = NotedXlsx();
   auto read = read_ooxml(ByteSpan{source.data(), source.size()});
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   ExpectBothSavesCountNothing(read.value().workbook);
 }
 
 TEST(NoteDrawingRetained, AnXlsbNoteDrawingIsNotCountedByEitherSave) {
   const std::vector<std::uint8_t> source = NotedXlsb();
   auto read = read_xlsb(ByteSpan{source.data(), source.size()});
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   ExpectBothSavesCountNothing(read.value().workbook);
 }
 
@@ -144,7 +144,7 @@ Workbook NotedWorkbookKeepingADrawingAtTheNotesPath() {
 /// notes' comments part and drawing take number 2, and nothing is counted.
 template <typename Result>
 void ExpectKeptDrawingAndMovedNotes(const Expected<Result, Error>& saved, const char* comments) {
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   ExpectCounts(saved.value().diagnostics, 0U);
   const tc::Bytes& package = saved.value().bytes;
   EXPECT_EQ(tc::ReadPart(package, kVml), (tc::Bytes{'<', 'x', '/', '>'}));
@@ -163,7 +163,7 @@ TEST(NoteDrawingRetained, AnXlsbSaveKeepsADrawingAtTheNotesPathAndMovesTheNotes)
   ExpectKeptDrawingAndMovedNotes(saved, "xl/comments2.bin");
   ASSERT_TRUE(saved.has_value());
   auto back = read_xlsb(ByteSpan{saved.value().bytes.data(), saved.value().bytes.size()});
-  ASSERT_TRUE(back.has_value()) << back.error().message;
+  ASSERT_TRUE(back.has_value()) << back.error().message();
   EXPECT_EQ(back.value().workbook.sheet(0).comments().size(), 1U);
 }
 
@@ -172,10 +172,10 @@ TEST(BinaryIndexRetained, AnUneditedSaveCountsNothingInEitherFormat) {
     SCOPED_TRACE(name);
     const Workbook wb = LoadXlsb(Fixture(name));
     auto xlsb = write_xlsb_with_result(wb);
-    ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+    ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message();
     ExpectCounts(xlsb.value().diagnostics, 0U);
     auto xlsx = write_ooxml_with_result(wb);
-    ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+    ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
     ExpectCounts(xlsx.value().diagnostics, 0U);
   }
 }
@@ -199,7 +199,7 @@ Workbook IndexedWorkbookKeepingFirstSheetPath(const std::string& extension) {
 
 template <typename Result>
 void ExpectKeptPartAndMovedSheets(const Expected<Result, Error>& saved, const std::string& extension) {
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   ExpectCounts(saved.value().diagnostics, 0U);
   EXPECT_EQ(tc::ReadPart(saved.value().bytes, "xl/worksheets/sheet1" + extension), (tc::Bytes{'<', 'x', '/', '>'}));
   EXPECT_TRUE(tc::ReadPart(saved.value().bytes, "xl/worksheets/sheet2" + extension).has_value());
@@ -222,7 +222,7 @@ Workbook LoadEither(const char* name) {
     return LoadXlsb(bytes);
   }
   auto read = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(read.has_value()) << read.error().message;
+  EXPECT_TRUE(read.has_value()) << read.error().message();
   return read.has_value() ? std::move(read.value().workbook) : Workbook::create();
 }
 
@@ -243,11 +243,11 @@ TEST(CalcChainLeftOut, AnUneditedSaveCountsNothingAndWritesNoChain) {
     SCOPED_TRACE(name);
     const Workbook wb = LoadEither(name);
     auto xlsx = write_ooxml_with_result(wb);
-    ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+    ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
     ExpectCounts(xlsx.value().diagnostics, 0U);
     EXPECT_FALSE(HasChain(xlsx.value().bytes, "xl/calcChain.xml", "xl/_rels/workbook.xml.rels"));
     auto xlsb = write_xlsb_with_result(wb);
-    ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+    ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message();
     ExpectCounts(xlsb.value().diagnostics, 0U);
     EXPECT_FALSE(HasChain(xlsb.value().bytes, "xl/calcChain.bin", "xl/_rels/workbook.bin.rels"));
   }
@@ -263,12 +263,12 @@ TEST(CalcChainLeftOut, ASuppliedChainIsNeitherWrittenNorCounted) {
   parts.emplace_back("xl/calcChain.bin", "application/vnd.ms-excel.calcChain", body);
   wb.set_passthrough_parts(std::move(parts));
   auto xlsx = write_ooxml_with_result(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   ExpectCounts(xlsx.value().diagnostics, 0U);
   EXPECT_FALSE(HasChain(xlsx.value().bytes, "xl/calcChain.xml", "xl/_rels/workbook.xml.rels"));
   EXPECT_FALSE(tc::ReadPart(xlsx.value().bytes, "xl/calcChain.bin").has_value());
   auto xlsb = write_xlsb_with_result(wb);
-  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message();
   ExpectCounts(xlsb.value().diagnostics, 0U);
   EXPECT_FALSE(HasChain(xlsb.value().bytes, "xl/calcChain.bin", "xl/_rels/workbook.bin.rels"));
   EXPECT_FALSE(tc::ReadPart(xlsb.value().bytes, "xl/calcChain.xml").has_value());
@@ -286,12 +286,12 @@ const char kVolatilePart[] = "xl/volatileDependencies.bin";
 TEST(VolatileDependenciesLeftOut, AnUneditedSaveCountsNothingAndWritesNone) {
   const Workbook wb = LoadXlsb(Fixture(kVolatileFixture));
   auto xlsx = write_ooxml_with_result(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   ExpectCounts(xlsx.value().diagnostics, 0U);
   EXPECT_FALSE(HasRebuiltPart(xlsx.value().bytes, "xl/volatileDependencies.xml", "xl/_rels/workbook.xml.rels",
                               "volatileDependencies"));
   auto xlsb = write_xlsb_with_result(wb);
-  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message();
   ExpectCounts(xlsb.value().diagnostics, 0U);
   EXPECT_FALSE(HasRebuiltPart(xlsb.value().bytes, kVolatilePart, "xl/_rels/workbook.bin.rels", "volatileDependencies"));
 }
@@ -336,7 +336,7 @@ TEST(VolatileDependenciesLeftOut, AnXlsxPartWithoutARelationshipIsNotListed) {
   Workbook wb = Workbook::create();
   wb.set_passthrough_parts({PassthroughPart(kStandIn, "", {'<', 'v', '/', '>'})});
   auto written = write_ooxml_with_result(wb);
-  ASSERT_TRUE(written.has_value()) << written.error().message;
+  ASSERT_TRUE(written.has_value()) << written.error().message();
   ASSERT_TRUE(Listed(written.value().bytes, kStandIn));
   const tc::Bytes renamed = Renamed(written.value().bytes, kStandIn, kPath);
   ASSERT_TRUE(tc::ReadPart(renamed, kPath).has_value());
@@ -360,10 +360,10 @@ TEST(ExcelRebuiltPartsLeftOut, SuppliedOnesAreNeitherWrittenNorCounted) {
   }
   wb.set_passthrough_parts(std::move(parts));
   auto xlsx = write_ooxml_with_result(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   ExpectCounts(xlsx.value().diagnostics, 0U);
   auto xlsb = write_xlsb_with_result(wb);
-  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message();
   ExpectCounts(xlsb.value().diagnostics, 0U);
   for (const auto& part : supplied) {
     SCOPED_TRACE(part.first);
@@ -384,11 +384,11 @@ TEST(ExternalLinkRetained, AnUneditedSaveCountsNothingAndWritesTheLink) {
     SCOPED_TRACE(name);
     const Workbook wb = LoadXlsb(Fixture(name));
     auto xlsx = write_ooxml_with_result(wb);
-    ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+    ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
     ExpectCounts(xlsx.value().diagnostics, 0U);
     EXPECT_TRUE(tc::ReadPart(xlsx.value().bytes, "xl/externalLinks/externalLink1.xml").has_value());
     auto xlsb = write_xlsb_with_result(wb);
-    ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+    ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message();
     ExpectCounts(xlsb.value().diagnostics, 0U);
     EXPECT_TRUE(tc::ReadPart(xlsb.value().bytes, kLinkPart).has_value());
   }

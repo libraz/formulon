@@ -61,7 +61,7 @@ Block DecodeBlock(const std::vector<std::uint8_t>& part, SxLineItemAxis axis) {
   const std::size_t first = pos;
   auto items = decode_line_items(records, &pos, axis);
   if (!items) {
-    ADD_FAILURE() << items.error().message;
+    ADD_FAILURE() << items.error().message();
     return block;
   }
   block.items = std::move(items.value());

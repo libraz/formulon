@@ -51,22 +51,22 @@ Workbook Load(const std::vector<std::uint8_t>& bytes, bool xlsb) {
   const io::ByteSpan span{bytes.data(), bytes.size()};
   if (xlsb) {
     auto loaded = io::xlsb::read_xlsb(span);
-    EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+    EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
     return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
   }
   auto loaded = io::read_ooxml(span);
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
 std::vector<std::uint8_t> Save(const Workbook& wb, bool xlsb) {
   if (xlsb) {
     auto saved = io::xlsb::write_xlsb(wb);
-    EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+    EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
     return saved ? std::move(saved.value()) : std::vector<std::uint8_t>{};
   }
   auto saved = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : std::vector<std::uint8_t>{};
 }
 

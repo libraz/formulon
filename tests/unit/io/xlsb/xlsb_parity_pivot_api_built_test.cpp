@@ -516,7 +516,7 @@ TEST_P(XlsbParityPivotBlocked, WritesExcelsTableRecords) {
     ExpectValid(ours);
     ExpectExcelsRichValues(ours, tc::ReadBytes(std::string(FORMULON_FIXTURES_DIR) + "/" + excel_save));
     auto back = read_xlsb(SpanOf(ours));
-    ASSERT_TRUE(back.has_value()) << back.error().message;
+    ASSERT_TRUE(back.has_value()) << back.error().message();
     const Workbook& wb = back.value().workbook;
     std::size_t blocked = 0;
     std::size_t pivots = 0;
@@ -539,7 +539,7 @@ TEST(XlsbParityPivotBlockedLost, LeftOutTableKeepsAPlainAnchor) {
   mac.profile = mac_365_en_us_profile();
   const tc::Bytes source = tc::ReadBytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/rich_errors/pivot_blocked.xlsx");
   auto loaded = read_ooxml(SpanOf(source), mac);
-  ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
+  ASSERT_TRUE(loaded.has_value()) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   pivot::PivotTable* table = nullptr;
   for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
@@ -552,7 +552,7 @@ TEST(XlsbParityPivotBlockedLost, LeftOutTableKeepsAPlainAnchor) {
   // `dataPosition` has no Excel-saved sample, so the table bridge refuses the table.
   table->mutable_passthrough_attrs().emplace_back("dataPosition", "0");
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_GT(saved.value().diagnostics.deferred_feature_count, 0U);
   const std::vector<std::string> cells = ValueMetaCells(saved.value().bytes);
   const std::string anchor =
@@ -1065,7 +1065,7 @@ TEST(XlsbParityPivotApiBuiltGroups, WritesTheNumericGroupOnItsOwnField) {
   // The group record names Amt as its own base and no parent; the bounds follow the data, and the twelve source
   // values stay shared items under the five group items.
   auto back = read_xlsb(SpanOf(saved.bytes));
-  ASSERT_TRUE(back.has_value()) << back.error().message;
+  ASSERT_TRUE(back.has_value()) << back.error().message();
   const auto& caches = back.value().workbook.pivot_caches();
   ASSERT_EQ(caches.size(), 1U);
   const auto& amt = caches[0]->fields()[3];

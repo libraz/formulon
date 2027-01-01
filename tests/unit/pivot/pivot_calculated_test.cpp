@@ -119,7 +119,7 @@ PivotResult Evaluate(const PivotTable& table, const PivotCache& cache, bool with
   PivotFilterEnv env;
   env.formulas = with_host ? &host : nullptr;
   auto result_or = evaluate(table, cache, PivotLayoutOptions{}, env);
-  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message());
   return result_or ? std::move(result_or.value()) : PivotResult{};
 }
 
@@ -167,7 +167,7 @@ class PivotCalculated : public ::testing::Test {
 TEST_F(PivotCalculated, AddedFieldAppliesItsFormulaToTheSumsOfEveryCellAndTotal) {
   PivotTable table = BuildTable();
   auto added = add_calculated_field(cache_, {&table}, "Price", "=Amt/Qty", host_);
-  ASSERT_TRUE(static_cast<bool>(added)) << added.error().message;
+  ASSERT_TRUE(static_cast<bool>(added)) << added.error().message();
   EXPECT_EQ(added.value(), 4U);
   const PivotCacheField& field = cache_.fields()[4];
   EXPECT_EQ(field.formula.value_or(""), "Amt/Qty");
@@ -455,7 +455,7 @@ TEST_F(PivotCalculated, AFieldAnotherFormulaNamesCannotBeRemoved) {
 TEST_F(PivotCalculated, ItemSumsTheNamedItemsAndTheTotalsIncludeIt) {
   PivotTable table = BuildTable();
   auto added = add_calculated_item(cache_, {&table}, kRegion, "X", "=North+South", host_);
-  ASSERT_TRUE(static_cast<bool>(added)) << added.error().message;
+  ASSERT_TRUE(static_cast<bool>(added)) << added.error().message();
   EXPECT_EQ(added.value(), 0U);
 
   const PivotCacheField& region = cache_.fields()[kRegion];

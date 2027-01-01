@@ -76,7 +76,7 @@ TEST(XlsbWriter, PassthroughPartsRoundTripVerbatim) {
   EXPECT_NE(package_rels.find("Target=\"docProps/thumbnail.jpeg\""), std::string::npos);
 
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
 
   bool found_theme = false;
   for (const PassthroughPart& part : read_or.value().workbook.passthrough_parts()) {
@@ -116,7 +116,7 @@ TEST(XlsbWriter, RootCustomXmlUsesWorkbookRelativeTargetAndSurvivesReload) {
   sheet.set_unknown_relationships({UnknownRelationship{"rId7", custom_type, sheet_custom_xml.path, false}});
 
   auto first = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
   ZipReader first_zip;
   ASSERT_TRUE(static_cast<bool>(first_zip.open(SpanOf(first.value()))));
   auto first_rels_or = first_zip.read_entry("xl/_rels/workbook.bin.rels");
@@ -131,7 +131,7 @@ TEST(XlsbWriter, RootCustomXmlUsesWorkbookRelativeTargetAndSurvivesReload) {
   EXPECT_NE(first_sheet_rels.find("Target=\"../../customXml/item2.xml\""), std::string::npos) << first_sheet_rels;
 
   auto loaded = read_xlsb(SpanOf(first.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ASSERT_EQ(loaded.value().workbook.unknown_workbook_rels().size(), 2U);
   EXPECT_EQ(loaded.value().workbook.unknown_workbook_rels()[0].target, custom_xml.path);
   EXPECT_EQ(loaded.value().workbook.unknown_workbook_rels()[1].target, "https://example.test/book.xlsx");
@@ -140,7 +140,7 @@ TEST(XlsbWriter, RootCustomXmlUsesWorkbookRelativeTargetAndSurvivesReload) {
   EXPECT_EQ(loaded.value().workbook.sheet(0).unknown_relationships()[0].target, sheet_custom_xml.path);
 
   auto second = write_xlsb(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message;
+  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message();
   ZipReader second_zip;
   ASSERT_TRUE(static_cast<bool>(second_zip.open(SpanOf(second.value()))));
   auto second_rels_or = second_zip.read_entry("xl/_rels/workbook.bin.rels");
@@ -193,7 +193,7 @@ TEST(XlsbWriter, EmitsDynamicArrayMetadataForSpillAnchors) {
   ASSERT_TRUE(sheet.commit_spill(0U, 0U, 2U, 1U, {Value::number(1.0), Value::number(2.0)}));
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   ASSERT_TRUE(zip.has_entry("xl/metadata.bin"));
@@ -539,7 +539,7 @@ TEST(XlsbWriter, RetainedMetadataPartShipsVerbatimAndIsNotRegenerated) {
   const std::vector<std::uint8_t> part = BuildMetadataPart({"XLRICHVALUE", "XLDAPR"});
   const Workbook wb = SpillWorkbookWithRetainedMetadata(part);
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto shipped_or = zip.read_entry("xl/metadata.bin");
@@ -563,7 +563,7 @@ TEST(XlsbWriter, EmitsRichValueMetadataForABlockedSpill) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto metadata_or = zip.read_entry("xl/metadata.bin");
@@ -613,7 +613,7 @@ TEST(XlsbWriter, GeneratesNoRichErrorOverARetainedMetadataPart) {
   wb.set_passthrough_parts({metadata});
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto shipped_or = zip.read_entry("xl/metadata.bin");
@@ -638,7 +638,7 @@ TEST(XlsbWriter, EmitsDynamicArrayMetadataForSingleCellArrayAnchors) {
   ASSERT_TRUE(sheet.commit_spill(0U, 0U, 1U, 1U, {Value::text("yes")}));
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   ASSERT_TRUE(zip.has_entry("xl/metadata.bin"));
@@ -677,9 +677,9 @@ TEST(XlsbWriter, DowngradedDynamicAnchorLeavesTheNextFormulaPlain) {
   EXPECT_TRUE(scan.cell_meta_indices.empty());
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   auto loaded = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Cell* plain = loaded.value().workbook.sheet(0).cell_at(1U, 0U);
   ASSERT_NE(plain, nullptr);
   EXPECT_FALSE(plain->formula_text.empty());

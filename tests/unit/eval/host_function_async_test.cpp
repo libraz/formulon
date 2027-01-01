@@ -250,7 +250,7 @@ HostFunctionSpec MakeSpec(AsyncState& state, std::string name = "HOSTTEST",
 bool Register(HostBook& book, HostFunctionMode mode = HostFunctionMode::kAsync, bool thread_safe = false) {
   HostFunctionSpec spec = MakeSpec(book.state, "HOSTTEST", mode, thread_safe);
   auto result = book.workbook->add_host_function(std::move(spec));
-  EXPECT_TRUE(result.has_value()) << (result ? "" : result.error().message);
+  EXPECT_TRUE(result.has_value()) << (result ? "" : result.error().message());
   return result.has_value();
 }
 
@@ -261,27 +261,27 @@ Value CachedAt(const Workbook& workbook, std::uint32_t row, std::uint32_t col) {
 
 void SetFormula(Workbook& workbook, std::uint32_t row, std::uint32_t col, std::string formula) {
   const auto result = workbook.set_cell_formula(0U, row, col, std::move(formula));
-  ASSERT_TRUE(result.has_value()) << (result ? "" : result.error().message);
+  ASSERT_TRUE(result.has_value()) << (result ? "" : result.error().message());
 }
 
 void SetNumber(Workbook& workbook, std::uint32_t row, std::uint32_t col, double value) {
   const auto result = workbook.set_cell_value(0U, row, col, Value::number(value));
-  ASSERT_TRUE(result.has_value()) << (result ? "" : result.error().message);
+  ASSERT_TRUE(result.has_value()) << (result ? "" : result.error().message());
 }
 
 void Recalc(Workbook& workbook) {
   const auto result = workbook.recalc(eval::default_registry());
-  ASSERT_TRUE(result.has_value()) << (result ? "" : result.error().message);
+  ASSERT_TRUE(result.has_value()) << (result ? "" : result.error().message());
 }
 
 void RecalcFull(Workbook& workbook) {
   const auto result = workbook.recalc_full(eval::default_registry());
-  ASSERT_TRUE(result.has_value()) << (result ? "" : result.error().message);
+  ASSERT_TRUE(result.has_value()) << (result ? "" : result.error().message());
 }
 
 void EnsureCalculated(Workbook& workbook) {
   const auto result = workbook.ensure_calculated(eval::default_registry());
-  ASSERT_TRUE(result.has_value()) << (result ? "" : result.error().message);
+  ASSERT_TRUE(result.has_value()) << (result ? "" : result.error().message());
 }
 
 Value ReadCell(Workbook& workbook, std::uint32_t row, std::uint32_t col) {
@@ -363,7 +363,7 @@ FormulonErrorCode RemoveHostFunction(Workbook& workbook) {
 
 void ClearCell(Workbook& workbook, std::uint32_t row, std::uint32_t col) {
   const auto result = workbook.set_cell_value(0U, row, col, Value::blank());
-  ASSERT_TRUE(result.has_value()) << (result ? "" : result.error().message);
+  ASSERT_TRUE(result.has_value()) << (result ? "" : result.error().message());
 }
 
 CallbackPlan InlinePost(bool final) {
@@ -499,7 +499,7 @@ TEST(HostFunctionAsync, DataTableSubstitutionLookupOnly) {
   ASSERT_EQ(before, 1U);
   const std::size_t tokens_before = book.state.tokens.size();
   const auto result = book.workbook->recalc_data_tables(eval::default_registry());
-  ASSERT_TRUE(result.has_value()) << (result ? "" : result.error().message);
+  ASSERT_TRUE(result.has_value()) << (result ? "" : result.error().message());
   EXPECT_EQ(book.state.call_count(), before);
   EXPECT_EQ(book.state.tokens.size(), tokens_before);
   ExpectError(CachedAt(*book.workbook, 5U, 3U), ErrorCode::Busy);
@@ -726,26 +726,26 @@ TEST(HostFunctionAsync, ManualSaveWithQueuedPostMarksStale) {
   ASSERT_TRUE(book.workbook->has_dirty_cells());
 
   auto xlsx = book.workbook->save_as(WorkbookFormat::Ooxml);
-  ASSERT_TRUE(xlsx.has_value()) << (xlsx ? "" : xlsx.error().message);
+  ASSERT_TRUE(xlsx.has_value()) << (xlsx ? "" : xlsx.error().message());
   io::ZipReader xlsx_zip;
   ASSERT_TRUE(xlsx_zip.open(io::ByteSpan{xlsx.value().data(), xlsx.value().size()}).has_value());
   auto workbook_xml = xlsx_zip.read_entry("xl/workbook.xml");
-  ASSERT_TRUE(workbook_xml.has_value()) << (workbook_xml ? "" : workbook_xml.error().message);
+  ASSERT_TRUE(workbook_xml.has_value()) << (workbook_xml ? "" : workbook_xml.error().message());
   const std::string xml(workbook_xml.value().begin(), workbook_xml.value().end());
   EXPECT_NE(xml.find("calcCompleted=\"0\""), std::string::npos);
   EXPECT_EQ(xml.find("fullCalcOnLoad"), std::string::npos);
 
   auto xlsb = book.workbook->save_as(WorkbookFormat::Xlsb);
-  ASSERT_TRUE(xlsb.has_value()) << (xlsb ? "" : xlsb.error().message);
+  ASSERT_TRUE(xlsb.has_value()) << (xlsb ? "" : xlsb.error().message());
   io::ZipReader xlsb_zip;
   ASSERT_TRUE(xlsb_zip.open(io::ByteSpan{xlsb.value().data(), xlsb.value().size()}).has_value());
   auto workbook_bin = xlsb_zip.read_entry("xl/workbook.bin");
-  ASSERT_TRUE(workbook_bin.has_value()) << (workbook_bin ? "" : workbook_bin.error().message);
+  ASSERT_TRUE(workbook_bin.has_value()) << (workbook_bin ? "" : workbook_bin.error().message());
   io::ByteSpan cursor{workbook_bin.value().data(), workbook_bin.value().size()};
   bool saw_calc = false;
   while (cursor.size != 0U) {
     auto record = io::xlsb::read_record(cursor);
-    ASSERT_TRUE(record.has_value()) << (record ? "" : record.error().message);
+    ASSERT_TRUE(record.has_value()) << (record ? "" : record.error().message());
     if (record.value().type != io::xlsb::kBrtCalcProp) {
       continue;
     }
@@ -943,9 +943,9 @@ TEST(HostFunctionAsync, FailedFinalReachesZeroAndSavesValueError) {
   Recalc(*book.workbook);
   ExpectError(CachedAt(*book.workbook, 4U, 3U), ErrorCode::Value);
   auto saved = book.workbook->save_as(WorkbookFormat::Ooxml);
-  ASSERT_TRUE(saved.has_value()) << (saved ? "" : saved.error().message);
+  ASSERT_TRUE(saved.has_value()) << (saved ? "" : saved.error().message());
   auto opened = io::read_ooxml(io::ByteSpan{saved.value().data(), saved.value().size()});
-  ASSERT_TRUE(opened.has_value()) << (opened ? "" : opened.error().message);
+  ASSERT_TRUE(opened.has_value()) << (opened ? "" : opened.error().message());
   ExpectError(CachedAt(opened.value().workbook, 4U, 3U), ErrorCode::Value);
 }
 

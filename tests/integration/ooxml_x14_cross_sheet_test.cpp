@@ -51,13 +51,13 @@ std::vector<std::uint8_t> ReadFixture(const std::string& file) {
 
 Workbook Load(const std::vector<std::uint8_t>& bytes) {
   auto r = io::read_ooxml(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message);
+  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message());
   return r ? std::move(r.value().workbook) : Workbook::create_empty();
 }
 
 std::vector<std::uint8_t> Save(const Workbook& wb) {
   auto r = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message);
+  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message());
   return r ? std::move(r.value()) : std::vector<std::uint8_t>{};
 }
 

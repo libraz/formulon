@@ -123,13 +123,13 @@ template <typename Read>
 Workbook LoadEditAndRefresh(const char* file, Read read) {
   const std::vector<std::uint8_t> bytes = ReadFixture(file);
   auto loaded = read(bytes);
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   Workbook wb = std::move(loaded.value().workbook);
   EXPECT_TRUE(static_cast<bool>(wb.set_cell_text(kSourceSheet, 1U, kRegionCol, "West")));
   EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(kSourceSheet, 2U, kAmtCol, Value::number(999.0))));
   for (const auto& cache : wb.pivot_caches()) {
     const auto refreshed = wb.refresh_pivot_cache(cache->cache_id(), eval::default_registry());
-    EXPECT_TRUE(static_cast<bool>(refreshed)) << (refreshed ? "" : refreshed.error().message);
+    EXPECT_TRUE(static_cast<bool>(refreshed)) << (refreshed ? "" : refreshed.error().message());
   }
   return wb;
 }
@@ -146,9 +146,9 @@ TEST(PivotRefreshRoundTrip, XlsxSaveReadsBackTheRefreshedCache) {
   ASSERT_TRUE(saw_west) << "the refresh did not pick up the edited source";
 
   auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto reread = io::read_ooxml(io::ByteSpan{saved.value().data(), saved.value().size()});
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
   EXPECT_EQ(CacheAndPivotLines(reread.value().workbook), refreshed);
   EXPECT_FALSE(reread.value().workbook.pivot_caches().front()->refresh_on_load());
 }
@@ -165,9 +165,9 @@ TEST(PivotRefreshRoundTrip, XlsbSaveReadsBackTheRefreshedCache) {
   ASSERT_TRUE(saw_west) << "the refresh did not pick up the edited source";
 
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto reread = io::xlsb::read_xlsb(io::ByteSpan{saved.value().data(), saved.value().size()});
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
   EXPECT_EQ(CacheAndPivotLines(reread.value().workbook), refreshed);
   const Value edited = reread.value().workbook.sheet(kSourceSheet).resolve_cell_value(1U, kRegionCol);
   ASSERT_TRUE(edited.is_text());

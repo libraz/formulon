@@ -78,7 +78,7 @@ constexpr const char* kStylesXml =
 StylesTable ParseXlsxStyles() {
   const std::string xml(kStylesXml);
   auto parsed = io::read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
-  EXPECT_TRUE(static_cast<bool>(parsed)) << (parsed ? "" : parsed.error().message);
+  EXPECT_TRUE(static_cast<bool>(parsed)) << (parsed ? "" : parsed.error().message());
   return parsed ? std::move(parsed.value()) : StylesTable{};
 }
 
@@ -153,7 +153,7 @@ TEST(XlsbStylesFidelity, XlsxModelSurvivesStylesBin) {
   ASSERT_TRUE(source.dxfs[0].font.has_condense);
   const std::vector<std::uint8_t> bin = write_styles_bin(source).value();
   auto back = read_styles_bin(SpanOf(bin));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   ExpectFidelity(source, back.value());
   // An explicit `val="0"` stays stated rather than collapsing to absent.
   EXPECT_TRUE(back.value().dxfs[0].font.has_condense);
@@ -165,7 +165,7 @@ TEST(XlsbStylesFidelity, XlsxModelSurvivesStylesBin) {
 TEST(XlsbStylesFidelity, StylesBinRewritesByteForByte) {
   const std::vector<std::uint8_t> first = write_styles_bin(ParseXlsxStyles()).value();
   auto reread = read_styles_bin(SpanOf(first));
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
   EXPECT_EQ(write_styles_bin(reread.value()).value(), first);
 }
 
@@ -179,7 +179,7 @@ TEST(XlsbStylesFidelity, NonFiniteGradientNumbersKeepTheirBitsInStylesBinAndAreL
   EXPECT_EQ(io::unwritable_gradient_numbers(source), 2U);
 
   auto bin = read_styles_bin(SpanOf(write_styles_bin(source).value()));
-  ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+  ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message();
   EXPECT_TRUE(std::isnan(bin.value().fills[2].gradient.degree));
   EXPECT_EQ(bin.value().fills[2].gradient.stops[0].position, std::numeric_limits<double>::infinity());
 
@@ -188,7 +188,7 @@ TEST(XlsbStylesFidelity, NonFiniteGradientNumbersKeepTheirBitsInStylesBinAndAreL
   EXPECT_NE(fragment.find("<stop><color"), std::string::npos) << fragment;
   const std::string xml = io::write_styles(source);
   auto xlsx = io::read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   EXPECT_EQ(xlsx.value().fills[2].gradient.degree, 0.0);
   EXPECT_EQ(xlsx.value().fills[2].gradient.stops[0].position, 0.0);
 
@@ -290,9 +290,9 @@ TEST(XlsbStylesFidelity, UnsetFillColoursStayUnsetAndLinesReadBackAutomatic) {
       R"(<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>)"
       R"(</styleSheet>)";
   auto source = io::read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
-  ASSERT_TRUE(static_cast<bool>(source)) << source.error().message;
+  ASSERT_TRUE(static_cast<bool>(source)) << source.error().message();
   auto back = read_styles_bin(SpanOf(write_styles_bin(source.value()).value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   ASSERT_EQ(back.value().fills.size(), 4U);
   for (std::size_t i = 0; i < 4U; ++i) {
     ExpectSameColor(source.value().fills[i].fg, back.value().fills[i].fg, "fill fg " + std::to_string(i));
@@ -317,7 +317,7 @@ TEST(XlsbStylesFidelity, AutomaticFontColourIsWrittenAsTheUnstatedColour) {
                           R"(<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellXfs>)"
                           R"(</styleSheet>)";
   auto source = io::read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
-  ASSERT_TRUE(static_cast<bool>(source)) << source.error().message;
+  ASSERT_TRUE(static_cast<bool>(source)) << source.error().message();
   const std::vector<std::vector<std::uint8_t>> fonts =
       Payloads(write_styles_bin(source.value()).value(), static_cast<std::uint16_t>(XlsbRecordType::BrtFont));
   ASSERT_EQ(fonts.size(), 2U);
@@ -339,12 +339,12 @@ TEST(XlsbStylesFidelity, UnnamedReadingOrderReadsAsTheContextOrder) {
   source.cell_xfs[0].reading_order = 3U;
   source.cell_xfs[0].has_reading_order = true;
   auto back = read_styles_bin(SpanOf(write_styles_bin(source).value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   EXPECT_EQ(back.value().cell_xfs[0].reading_order, 0U);
   EXPECT_FALSE(back.value().cell_xfs[0].has_reading_order);
   const std::string xml = io::write_styles(back.value());
   auto reread = io::read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
-  EXPECT_TRUE(static_cast<bool>(reread)) << (reread ? "" : reread.error().message);
+  EXPECT_TRUE(static_cast<bool>(reread)) << (reread ? "" : reread.error().message());
 }
 
 // A differential border states only its own edges; the others stay unchanged rather than cleared.
@@ -361,10 +361,10 @@ TEST(XlsbStylesFidelity, DifferentialBorderKeepsItsUnstatedEdgesAbsent) {
       R"(<dxfs count="1"><dxf><border><bottom style="thin"><color rgb="FFFF0000"/></bottom></border></dxf></dxfs>)"
       R"(</styleSheet>)";
   auto source = io::read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
-  ASSERT_TRUE(static_cast<bool>(source)) << source.error().message;
+  ASSERT_TRUE(static_cast<bool>(source)) << source.error().message();
   ASSERT_FALSE(source.value().dxfs.at(0).border.left.present);
   auto back = read_styles_bin(SpanOf(write_styles_bin(source.value()).value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   ASSERT_EQ(back.value().dxfs.size(), 1U);
   const BorderRecord& border = back.value().dxfs[0].border;
   EXPECT_TRUE(back.value().dxfs[0].has_border);
@@ -414,16 +414,16 @@ TEST(XlsbStylesFidelity, WorkbookSaveKeepsGradientsAndToggles) {
     wb.sheet(0).mutable_conditional_formats().push_back(std::move(block));
   }
   auto first = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
   auto loaded = read_xlsb(SpanOf(first.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ExpectFidelity(source, loaded.value().workbook.styles());
 
   // xlsb -> xlsb: the reloaded book saves and reloads with the same styles.
   auto second = write_xlsb(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message;
+  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message();
   auto reloaded = read_xlsb(SpanOf(second.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   ExpectFidelity(source, reloaded.value().workbook.styles());
 }
 
@@ -448,7 +448,7 @@ StylesTable WithNamedStyles() {
 TEST(XlsbStylesFidelity, NamedCellStylesRoundTripThroughStylesBin) {
   const StylesTable source = WithNamedStyles();
   auto back = read_styles_bin(SpanOf(write_styles_bin(source).value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   ASSERT_EQ(back.value().cell_styles.size(), source.cell_styles.size());
   for (std::size_t i = 0; i < source.cell_styles.size(); ++i) {
     const CellStyleRecord& a = back.value().cell_styles[i];
@@ -474,13 +474,13 @@ TEST(XlsbStylesFidelity, NamedCellStylesSurviveXlsbToXlsbAndXlsx) {
   wb.sheet(wb.add_sheet("S")).set_cell_value(0U, 0U, Value::number(1.0));
   wb.set_styles(WithNamedStyles());
   auto first = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
   auto loaded = read_xlsb(SpanOf(first.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   auto second = write_xlsb(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message;
+  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message();
   auto reloaded = read_xlsb(SpanOf(second.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   // Every style survives (Normal, a customBuiltin built-in, a custom), sorted
   // by saved name as Excel writes BrtStyle.
   const auto& styles = reloaded.value().workbook.styles().cell_styles;
@@ -491,7 +491,7 @@ TEST(XlsbStylesFidelity, NamedCellStylesSurviveXlsbToXlsbAndXlsx) {
   EXPECT_EQ(styles[2].name, "Normal");
 
   auto xlsx = write_ooxml(reloaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   std::string xml;
   ASSERT_TRUE(test::extract_part(test::span_of(xlsx.value()), "xl/styles.xml", &xml));
   EXPECT_NE(xml.find("name=\"Heading 1\""), std::string::npos) << xml;
@@ -523,9 +523,9 @@ TEST(XlsbStylesFidelity, JaProfileSaveDropsAnUnusedBuiltinAndLocalizesAUsedOne) 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_xf_index(0U, 0U, 0U, cell_xf_index)));
 
   auto saved = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto loaded = read_xlsb(SpanOf(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const StylesTable& back = loaded.value().workbook.styles();
   ASSERT_EQ(back.cell_styles.size(), 2U);
   const CellStyleRecord* good = nullptr;
@@ -548,9 +548,9 @@ TEST(XlsbStylesFidelity, ARetainedStylesPartPassesThroughUnderAnyProfile) {
   Workbook wb = Workbook::create();
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(1.0))));
   auto first = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
   auto loaded = read_xlsb(SpanOf(first.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& book = loaded.value().workbook;
 
   // Under ja-JP a regenerated part would say 標準; the retained one says Normal.
@@ -558,12 +558,12 @@ TEST(XlsbStylesFidelity, ARetainedStylesPartPassesThroughUnderAnyProfile) {
   PartNumberAllocator numbers;
   auto kept = BuildEmissionPlan(book, false, false, false, 0U, {}, claim_sheet_paths(book, numbers),
                                 left_out_pivot_parts(book, nullptr), nullptr);
-  ASSERT_TRUE(static_cast<bool>(kept)) << kept.error().message;
+  ASSERT_TRUE(static_cast<bool>(kept)) << kept.error().message();
   EXPECT_FALSE(kept.value().has_generated_styles);
   auto second = write_xlsb(book);
-  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message;
+  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message();
   auto reloaded = read_xlsb(SpanOf(second.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   const auto& names = reloaded.value().workbook.styles().cell_styles;
   ASSERT_EQ(names.size(), 1U);
   EXPECT_EQ(names[0].name, "Normal");
@@ -581,7 +581,7 @@ TEST(XlsbStylesFidelity, ExcelWrittenNamedStylesLoad) {
   }
   std::fclose(f);
   auto loaded = read_xlsb(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const auto& styles = loaded.value().workbook.styles().cell_styles;
   ASSERT_GT(styles.size(), 10U);
   bool accent = false;
@@ -664,16 +664,16 @@ TEST(XlsbStylesFidelity, PivotButtonIsTheBrtXfSxButtonBit) {
     const std::string stem(name);
     const std::vector<std::uint8_t> excel_bin = PackageEntry(stem + ".xlsb", "xl/styles.bin");
     auto xlsx = io::read_styles(PackageEntry(stem + ".xlsx", "xl/styles.xml"));
-    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
     const std::vector<std::size_t> buttons = PivotButtonXfs(xlsx.value());
     ASSERT_FALSE(buttons.empty());
     ASSERT_EQ(SxButtonXfs(excel_bin), buttons);
 
     auto from_bin = read_styles_bin(SpanOf(excel_bin));
-    ASSERT_TRUE(static_cast<bool>(from_bin)) << from_bin.error().message;
+    ASSERT_TRUE(static_cast<bool>(from_bin)) << from_bin.error().message();
     EXPECT_EQ(PivotButtonXfs(from_bin.value()), buttons);
     auto written = write_styles_bin(xlsx.value());
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     EXPECT_EQ(SxButtonXfs(written.value()), buttons);
   }
 }
@@ -688,7 +688,7 @@ std::uint32_t DeferredOnXlsbSave(const Workbook& wb) {
 // declares, and no colour list but the palette and the recently used colours; an .xlsb save counts each one left out.
 TEST(XlsbStylesFidelity, StyleSheetContentTheBinaryPartLeavesOutIsCountedAsDeferred) {
   auto loaded = read_ooxml(SpanOf(PackageEntryFile("C05_sort_asc.xlsx")));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   ASSERT_NE(wb.styles().ext_lst_xml.find("defaultSlicerStyle=\"SlicerStyleLight1\""), std::string::npos);
   EXPECT_EQ(unwritten_styles(wb.styles()), 0U);
@@ -716,7 +716,7 @@ TEST(XlsbStylesFidelity, RecentColorsAreRecordsInThePaletteBlock) {
   table.colors_xml = std::string(kRecent);
   EXPECT_EQ(unwritten_styles(table), base);
   auto bytes = write_styles_bin(table);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   std::vector<std::pair<std::uint16_t, std::vector<std::uint8_t>>> palette;
   bool inside = false;
   for (const FramedRecord& rec : split_records(bytes.value())) {
@@ -736,7 +736,7 @@ TEST(XlsbStylesFidelity, RecentColorsAreRecordsInThePaletteBlock) {
   };
   EXPECT_EQ(palette, expected);
   auto read = read_styles_bin(SpanOf(bytes.value()));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   EXPECT_EQ(read.value().colors_xml, kRecent);
 
   // Beside a palette both lists read back; a colour with no value has no record.
@@ -744,9 +744,9 @@ TEST(XlsbStylesFidelity, RecentColorsAreRecordsInThePaletteBlock) {
   table.colors_xml = "<colors><mruColors><color/><color theme=\"4\" tint=\"-0.5\"/></mruColors></colors>";
   EXPECT_EQ(unwritten_styles(table), base + 1U);
   bytes = write_styles_bin(table);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   read = read_styles_bin(SpanOf(bytes.value()));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   EXPECT_EQ(read.value().indexed_colors, table.indexed_colors);
   EXPECT_NE(read.value().colors_xml.find("<mruColors><color theme=\"4\" tint=\"-0.4"), std::string::npos)
       << read.value().colors_xml;
@@ -834,7 +834,7 @@ TEST(XlsbStylesFidelity, EveryGradientStopIsWrittenAndThoseOverTheEngineCeilingF
     // 300 stops are past the 256 a BrtFill record is documented to hold; all of them survive.
     const std::vector<std::uint8_t> wide = write_styles_bin(TableWithGradientStops(300U, in_dxf)).value();
     auto back = read_styles_bin(SpanOf(wide));
-    ASSERT_TRUE(static_cast<bool>(back)) << in_dxf << ": " << back.error().message;
+    ASSERT_TRUE(static_cast<bool>(back)) << in_dxf << ": " << back.error().message();
     const GradientFill& kept = in_dxf ? back.value().dxfs[1].fill.gradient : back.value().fills[3].gradient;
     EXPECT_EQ(kept.stops.size(), 300U);
 
@@ -843,7 +843,7 @@ TEST(XlsbStylesFidelity, EveryGradientStopIsWrittenAndThoseOverTheEngineCeilingF
     auto refused = read_styles_bin(SpanOf(over));
     ASSERT_FALSE(static_cast<bool>(refused)) << in_dxf;
     EXPECT_EQ(refused.error().code, FormulonErrorCode::kSecurityResourceLimit);
-    EXPECT_EQ(refused.error().context, "part=gradient_stops requested=1025 limit=1024");
+    EXPECT_EQ(refused.error().context(), "part=gradient_stops requested=1025 limit=1024");
   }
 }
 
@@ -1012,7 +1012,7 @@ TEST(ColorTint, TabColourTintSurvivesBothContainers) {
 TEST(ColorTint, XlsbTabColourBytesMatchExcel) {
   const std::vector<std::uint8_t> excel = ColorTintFixture("tab_indexed.xlsb");
   auto written = write_xlsb(LoadColorTint("tab_indexed.xlsx"));
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const auto tab_bytes = [](const std::vector<std::uint8_t>& package) {
     ZipReader zip;
     EXPECT_TRUE(static_cast<bool>(zip.open(SpanOf(package))));
@@ -1079,7 +1079,7 @@ TEST(ColorTint, XlsbPaletteMatchesExcel) {
     EXPECT_EQ(wb.styles().indexed_colors[10], 0xFF00FF00U) << name;
   }
   auto written = write_xlsb(LoadColorTint("palette.xlsx"));
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const auto expected = palette_records(ColorTintFixture("palette.xlsb"));
   EXPECT_EQ(expected.size(), 68U);
   EXPECT_EQ(palette_records(written.value()), expected);
@@ -1106,7 +1106,7 @@ TEST(XlsbStylesFidelity, OutOfRangeStyleIndicesFallBackToRecordZero) {
   source.cell_styles = {normal};
 
   auto back = read_styles_bin(SpanOf(write_styles_bin(source).value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   const StylesTable& t = back.value();
   ASSERT_EQ(t.cell_xfs.size(), 3U);
   EXPECT_EQ(t.cell_xfs[1].font_index, 0U);
@@ -1161,7 +1161,7 @@ TEST(XlsbStylesFidelity, StyleXfGrbitAtrSetsTheExcludedGroups) {
   ASSERT_EQ(grbits.size(), std::size(rows));
 
   auto back = read_styles_bin(SpanOf(bin));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   ASSERT_EQ(back.value().cell_style_xfs.size(), std::size(rows));
   for (std::size_t i = 0; i < std::size(rows); ++i) {
     SCOPED_TRACE(rows[i].style);
@@ -1192,11 +1192,11 @@ TEST(XlsbStylesFidelity, ExcelStyleXfFlagsSurviveLoadAndResave) {
     Workbook wb = Workbook::create_empty();
     if (binary) {
       auto loaded = read_xlsb(SpanOf(bytes));
-      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
       wb = std::move(loaded.value().workbook);
     } else {
       auto loaded = io::read_ooxml(SpanOf(bytes));
-      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
       wb = std::move(loaded.value().workbook);
     }
     ASSERT_GT(wb.styles().cell_style_xfs.size(), 1U);
@@ -1204,15 +1204,15 @@ TEST(XlsbStylesFidelity, ExcelStyleXfFlagsSurviveLoadAndResave) {
     EXPECT_EQ(ApplyLetters(wb.styles().cell_style_xfs[1]), "-F----");
 
     auto as_xlsx = write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message();
     auto from_xlsx = io::read_ooxml(SpanOf(as_xlsx.value()));
-    ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
     EXPECT_EQ(TitleStyleLetters(from_xlsx.value().workbook.styles()), "-F----");
 
     auto as_xlsb = write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message();
     auto from_xlsb = read_xlsb(SpanOf(as_xlsb.value()));
-    ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
     EXPECT_EQ(TitleStyleLetters(from_xlsb.value().workbook.styles()), "-F----");
   }
 }
@@ -1244,19 +1244,19 @@ TEST(XlsbStylesFidelity, CustomTableStyleNamedLikeABuiltInIsDiscardedOnLoad) {
   const std::vector<std::string> kept = {"Corporate"};
 
   auto as_xlsb = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message();
   auto from_xlsb = read_xlsb(SpanOf(as_xlsb.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   EXPECT_EQ(names(from_xlsb.value().workbook.styles()), kept);
 
   // The stored styles part an xlsb resave passes through holds only the kept style, and counts it.
   auto resaved = write_xlsb(from_xlsb.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message;
+  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message();
   std::string resaved_styles;
   ASSERT_TRUE(test::extract_part(test::span_of(resaved.value()), "xl/styles.bin", &resaved_styles));
   const std::vector<std::uint8_t> resaved_bin(resaved_styles.begin(), resaved_styles.end());
   auto resaved_part = read_styles_bin(SpanOf(resaved_bin));
-  ASSERT_TRUE(static_cast<bool>(resaved_part)) << resaved_part.error().message;
+  ASSERT_TRUE(static_cast<bool>(resaved_part)) << resaved_part.error().message();
   EXPECT_EQ(names(resaved_part.value()), kept);
   std::size_t begin_styles = 0;
   for (const FramedRecord& rec : split_records(resaved_bin)) {
@@ -1269,14 +1269,14 @@ TEST(XlsbStylesFidelity, CustomTableStyleNamedLikeABuiltInIsDiscardedOnLoad) {
   EXPECT_EQ(begin_styles, 1U);
 
   auto as_xlsx = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message();
   auto from_xlsx = read_ooxml(SpanOf(as_xlsx.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   EXPECT_EQ(names(from_xlsx.value().workbook.styles()), kept);
 
   const std::vector<std::uint8_t> bin = write_styles_bin(styles).value();
   auto part = read_styles_bin(SpanOf(bin));
-  ASSERT_TRUE(static_cast<bool>(part)) << part.error().message;
+  ASSERT_TRUE(static_cast<bool>(part)) << part.error().message();
   EXPECT_EQ(names(part.value()), (std::vector<std::string>{"TableStyleMedium2", "Corporate"}));
 }
 

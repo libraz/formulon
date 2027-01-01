@@ -74,7 +74,7 @@ int main(int argc, char** argv) {
   }
   auto read = formulon::io::read_ooxml(formulon::io::ByteSpan{input.data(), input.size()});
   if (!read) {
-    std::fprintf(stderr, "load failed: %s: %s\n", argv[1], read.error().message.c_str());
+    std::fprintf(stderr, "load failed: %s: %s\n", argv[1], read.error().message().c_str());
     return 1;
   }
   formulon::Workbook wb = std::move(read.value().workbook);
@@ -90,7 +90,7 @@ int main(int argc, char** argv) {
       auto refreshed = wb.refresh_pivot_cache(cache_id, formulon::eval::default_registry());
       if (!refreshed) {
         std::printf("refresh-status %u %d %s\n", static_cast<unsigned>(cache_id),
-                    static_cast<int>(refreshed.error().code), refreshed.error().message.c_str());
+                    static_cast<int>(refreshed.error().code), refreshed.error().message().c_str());
         exit_code = 3;
       }
     }

@@ -116,7 +116,7 @@ std::vector<Row> EvaluatedRows(const char* file, const char* sheet_name, const c
   const std::vector<std::uint8_t> bytes = ReadFixture(file);
   EXPECT_FALSE(bytes.empty()) << "could not read " << file;
   auto read_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message());
   if (!read_or) {
     return {};
   }
@@ -141,7 +141,7 @@ std::vector<Row> EvaluatedRows(const char* file, const char* sheet_name, const c
   const pivot::PivotLayoutOptions options =
       pivot::pivot_layout_options_for(mac_365_ja_jp_profile(), TextIndexUnit::kCodePoints);
   auto result_or = pivot::evaluate(*table, *cache, options, pivot::PivotFilterEnv{std::nullopt, wb.date1904()});
-  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message());
   if (!result_or) {
     return {};
   }
@@ -310,7 +310,7 @@ TEST(PivotDateGroupFixture, RefreshMovingYearsAndSevenDayBoundsMatchesExcel) {
     ASSERT_FALSE(wb.sheet(0).pivot_tables().empty());
     const std::uint32_t cache_id = wb.sheet(0).pivot_tables()[0]->pivot_cache_id();
     const auto refreshed = wb.refresh_pivot_cache(cache_id, eval::default_registry());
-    ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message;
+    ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message();
     // Excel renumbers its caches on save; each book's pivot names its own.
     const std::uint32_t excel_cache_id = excel.sheet(0).pivot_tables()[0]->pivot_cache_id();
     EXPECT_EQ(GroupLabels(wb, cache_id, kGroupField), GroupLabels(excel, excel_cache_id, kGroupField));

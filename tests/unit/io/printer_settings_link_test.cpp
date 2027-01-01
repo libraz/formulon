@@ -59,7 +59,7 @@ SheetPrintSettings LoadPrint(std::string_view sheet_rels, bool with_part) {
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), sheet_xml,
                               test::kOneSheetWorkbookXml, test::kOneSheetWorkbookRels, extra);
   auto loaded = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   return loaded ? loaded.value().workbook.sheet(0).print_settings() : SheetPrintSettings{};
 }
 
@@ -104,16 +104,16 @@ TEST(PrinterSettingsLink, APartNameWithAnAmpersandIsEscapedInTheSavedRelationshi
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), sheet_xml,
                               test::kOneSheetWorkbookXml, test::kOneSheetWorkbookRels, extra);
   auto loaded = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ASSERT_EQ(loaded.value().workbook.sheet(0).print_settings().printer_settings_path, "xl/printerSettings/a&b.bin");
   auto saved = write_ooxml(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string saved_rels;
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/_rels/sheet1.xml.rels", &saved_rels));
   pugi::xml_document doc;
   ASSERT_TRUE(doc.load_buffer(saved_rels.data(), saved_rels.size())) << saved_rels;
   auto back = read_ooxml(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   EXPECT_EQ(back.value().workbook.sheet(0).print_settings().printer_settings_path, "xl/printerSettings/a&b.bin");
 }
 

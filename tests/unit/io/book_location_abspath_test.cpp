@@ -105,7 +105,7 @@ std::vector<std::uint8_t> Package(const std::string& root_ns, const std::string&
 
 std::string SavedWorkbookXml(const Workbook& wb) {
   auto saved = write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   if (!saved) {
     return {};
   }
@@ -166,7 +166,7 @@ TEST(BookLocationAbsPath, LoadedAbsPathIsDroppedThenRegeneratedForEveryRoot) {
   for (const char* root : roots) {
     const std::vector<std::uint8_t> bytes = Package(root, kExcelAbsPath);
     auto loaded = read_ooxml(test::span_of(bytes));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << root << ": " << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << root << ": " << loaded.error().message();
     Workbook& wb = loaded.value().workbook;
     EXPECT_FALSE(wb.location().has_value()) << root;
     for (const WorksheetRawChild& child : wb.raw_children()) {
@@ -196,7 +196,7 @@ TEST(BookLocationAbsPath, ForeignSameShapeAlternateContentIsRetained) {
   for (const std::string& element : foreign) {
     const std::vector<std::uint8_t> bytes = Package(kExcelRootNs, element);
     auto loaded = read_ooxml(test::span_of(bytes));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     const std::string xml = SavedWorkbookXml(loaded.value().workbook);
     EXPECT_EQ(Count(xml, "url=\"/k/\""), 1U) << xml;
   }
@@ -228,7 +228,7 @@ std::string FromHex(std::string_view hex) {
 
 std::string SavedWorkbookBin(const Workbook& wb) {
   auto saved = xlsb::write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   if (!saved) {
     return {};
   }
@@ -288,7 +288,7 @@ TEST(BookLocationAbsPath, XlsbAbsPathFollowsTheLocation) {
   auto saved = xlsb::write_xlsb(wb);
   ASSERT_TRUE(static_cast<bool>(saved));
   auto loaded = xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   EXPECT_FALSE(loaded.value().workbook.location().has_value());
   for (const std::uint16_t type : RecordTypes(SavedWorkbookBin(loaded.value().workbook))) {
     EXPECT_NE(type, kAbsPath15);

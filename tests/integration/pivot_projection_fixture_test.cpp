@@ -73,7 +73,7 @@ std::unique_ptr<io::OoxmlReadResult> ReadFixture(const std::string& relative) {
   const std::vector<std::uint8_t> bytes = ReadFileBytes(path);
   EXPECT_FALSE(bytes.empty()) << "could not read " << path;
   auto read_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read_or)) << relative << ": " << (read_or ? "" : read_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(read_or)) << relative << ": " << (read_or ? "" : read_or.error().message());
   if (!read_or) {
     return nullptr;
   }
@@ -267,7 +267,7 @@ TEST(PivotProjectionFixture, EveryPivotProjectsTheCellsExcelSaved) {
           }
         }
         auto projected_or = wb.project_pivot(s, p, ReportPlacement::kBlock);
-        ASSERT_TRUE(static_cast<bool>(projected_or)) << relative << ": " << projected_or.error().message;
+        ASSERT_TRUE(static_cast<bool>(projected_or)) << relative << ": " << projected_or.error().message();
         ++pivots;
         ASSERT_TRUE(table.projected_extent().has_value()) << relative;
         const pivot::PivotRect& e = *table.projected_extent();

@@ -721,7 +721,7 @@ TEST(ChartTemplateXml, PlainTextAndFormulaSlotsKeepOoxmlSpellingsLiteral) {
   split.series.push_back(series);
 
   auto xml = build_chart_xml(wb, options, split);
-  ASSERT_TRUE(static_cast<bool>(xml)) << (xml ? "" : xml.error().message);
+  ASSERT_TRUE(static_cast<bool>(xml)) << (xml ? "" : xml.error().message());
   EXPECT_NE(xml.value().find("<a:t>literal _x0041_ _x005F_x0041_ &amp; &lt;猫&gt;&#13;</a:t>"), std::string::npos);
   EXPECT_NE(xml.value().find("<c:f>_x0041_!$B$2:$B$5</c:f>"), std::string::npos);
   EXPECT_EQ(xml.value().find("_x005F_x005F_x0041_"), std::string::npos);

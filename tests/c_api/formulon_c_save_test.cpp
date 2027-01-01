@@ -581,7 +581,7 @@ TEST(FormulonCApi, LoadRoutesXlsbBytesToXlsbReader) {
   formulon::Sheet& s = src.sheet(src.add_sheet("S"));
   s.set_cell_value(0U, 0U, formulon::Value::number(123.5));
   auto xlsb_or = formulon::io::xlsb::write_xlsb(src);
-  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message();
   const std::vector<std::uint8_t>& xlsb = xlsb_or.value();
 
   WorkbookGuard loaded;

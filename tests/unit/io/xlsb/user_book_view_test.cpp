@@ -120,9 +120,9 @@ TEST(XlsbUserBookView, XlsbSourceKeepsTheViewsAtExcelsPosition) {
     const std::vector<std::uint8_t> expected = RecordsOf(Entry(source, kWorkbookBin), kBrtUserBookView);
     ASSERT_FALSE(expected.empty());
     auto read = read_xlsb(SpanOf(source));
-    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
     auto written = write_xlsb_with_result(read.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     const std::vector<std::uint8_t> book = Entry(written.value().bytes, kWorkbookBin);
     EXPECT_EQ(RecordsOf(book, kBrtUserBookView), expected);
     const std::vector<std::uint16_t> types = TypesOf(book);
@@ -146,12 +146,12 @@ TEST(XlsbUserBookView, XlsxSourceWritesBothSidesAsExcelDoes) {
     SCOPED_TRACE(name);
     const std::vector<std::uint8_t> twin = Fixture(std::string(name) + ".xlsb");
     auto read = read_ooxml(SpanOf(Fixture(std::string(name) + ".xlsx")));
-    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
     const Workbook& wb = read.value().workbook;
     ASSERT_EQ(xml_book_view_count(wb), 1U);
     ASSERT_EQ(xml_sheet_view_count(wb.sheet(0)), 1U);
     auto written = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     const std::vector<std::uint8_t> book = Entry(written.value().bytes, kWorkbookBin);
     EXPECT_EQ(RecordsOf(book, kBrtUserBookView), RecordsOf(Entry(twin, kWorkbookBin), kBrtUserBookView));
     const std::vector<std::uint16_t> types = TypesOf(book);
@@ -192,9 +192,9 @@ TEST(XlsbUserBookView, XlsbSourceWritesBothSidesToXlsxAsExcelDoes) {
     SCOPED_TRACE(name);
     const std::vector<std::uint8_t> twin = Fixture(std::string(name) + ".xlsx");
     auto read = read_xlsb(SpanOf(Fixture(std::string(name) + ".xlsb")));
-    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
     auto written = write_ooxml_with_result(read.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     const std::string book = ElementOf(Text(Entry(written.value().bytes, "xl/workbook.xml")), "customWorkbookViews");
     ASSERT_FALSE(book.empty());
     EXPECT_EQ(book, ElementOf(Text(Entry(twin, "xl/workbook.xml")), "customWorkbookViews"));
@@ -205,7 +205,7 @@ TEST(XlsbUserBookView, XlsbSourceWritesBothSidesToXlsxAsExcelDoes) {
 
 TEST(XlsbUserBookView, XlsbViewWithoutAnXlsxFormLeavesBothSidesOut) {
   auto read = read_xlsb(SpanOf(Fixture("children_0_base.xlsb")));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   Workbook& wb = read.value().workbook;
   // An automatic page break inside the view has no `.xlsx` form: the view goes on both sides.
   XlsbSheetTail tail = wb.sheet(0).xlsb_tail();
@@ -221,10 +221,10 @@ TEST(XlsbUserBookView, XlsbViewWithoutAnXlsxFormLeavesBothSidesOut) {
   ASSERT_NE(end_view, recs.end());
   slot.insert(slot.begin() + static_cast<std::ptrdiff_t>(end_view->begin), header.begin(), header.end());
   auto baseline = write_ooxml_with_result(read.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message();
   wb.sheet(0).set_xlsb_tail(tail);
   auto written = write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   // The left-out view counts once, as on an .xlsb save.
   EXPECT_EQ(written.value().diagnostics.deferred_feature_count,
             baseline.value().diagnostics.deferred_feature_count + 1U);
@@ -235,23 +235,23 @@ TEST(XlsbUserBookView, XlsbViewWithoutAnXlsxFormLeavesBothSidesOut) {
 // A sheet view naming no workbook view is left out of an .xlsx save and counted, as on an .xlsb save.
 TEST(XlsbUserBookView, XlsbSheetViewNamingNoBookViewCountsOnAnXlsxSave) {
   auto read = read_xlsb(SpanOf(Fixture("children_0_base.xlsb")));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   Workbook& wb = read.value().workbook;
   auto baseline = write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message();
   std::vector<std::uint8_t> views = wb.xlsb_user_book_views();
   const std::vector<FramedRecord> recs = split_records(views);
   ASSERT_EQ(recs.size(), 1U);
   views[static_cast<std::size_t>(recs[0].payload.data - views.data()) + 24U] ^= 0xFFU;
   wb.set_xlsb_user_book_views(views);
   auto renamed = write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(renamed)) << renamed.error().message;
+  ASSERT_TRUE(static_cast<bool>(renamed)) << renamed.error().message();
   // The workbook view no sheet names and the sheet view naming no workbook view.
   EXPECT_EQ(renamed.value().diagnostics.deferred_feature_count,
             baseline.value().diagnostics.deferred_feature_count + 2U);
   wb.set_xlsb_user_book_views({});
   auto bare = write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(bare)) << bare.error().message;
+  ASSERT_TRUE(static_cast<bool>(bare)) << bare.error().message();
   EXPECT_EQ(bare.value().diagnostics.deferred_feature_count, baseline.value().diagnostics.deferred_feature_count + 1U);
   EXPECT_EQ(Text(Entry(bare.value().bytes, "xl/worksheets/sheet1.xml")).find("customSheetView"), std::string::npos);
 }
@@ -276,7 +276,7 @@ std::set<Guid> GuidsOf(const std::vector<std::uint8_t>& body, std::uint16_t type
 /// `expected_views` workbook views are written.
 void ExpectPairedViews(const Workbook& wb, std::size_t expected_views) {
   auto written = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const std::vector<std::uint8_t>& bytes = written.value().bytes;
   EXPECT_EQ(::formulon::test::ValidateXlsbPackage(SpanOf(bytes)), std::vector<std::string>{});
   EXPECT_EQ(GuidsOf(Entry(bytes, kWorkbookBin), kBrtUserBookView, 24U).size(), expected_views);
@@ -284,7 +284,7 @@ void ExpectPairedViews(const Workbook& wb, std::size_t expected_views) {
 
 Workbook ReadChildren(const char* name) {
   auto read = read_xlsb(SpanOf(Fixture(std::string(name) + ".xlsb")));
-  EXPECT_TRUE(static_cast<bool>(read)) << read.error().message;
+  EXPECT_TRUE(static_cast<bool>(read)) << read.error().message();
   return read ? std::move(read.value().workbook) : Workbook::create_empty();
 }
 
@@ -328,13 +328,13 @@ TEST(XlsbUserBookView, OnlyViewsASheetStillCarriesAreWritten) {
 
 TEST(XlsbUserBookView, ViewWithoutASheetSideIsLeftOut) {
   auto read = read_xlsb(SpanOf(Fixture("children_0_base.xlsb")));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   Workbook& wb = read.value().workbook;
   // The only sheet carrying the custom view goes; the workbook view goes with it.
   wb.add_sheet("Other");
   ASSERT_TRUE(static_cast<bool>(wb.remove_sheet(0U)));
   auto written = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   EXPECT_TRUE(RecordsOf(Entry(written.value().bytes, kWorkbookBin), kBrtUserBookView).empty());
   EXPECT_TRUE(RecordsOf(Entry(written.value().bytes, kSheetBin), kBrtBeginUserShView).empty());
   std::vector<std::uint8_t> book = Entry(written.value().bytes, kWorkbookBin);
@@ -347,9 +347,9 @@ std::vector<std::uint8_t> CustomViewsFixture(const std::string& name) {
 
 TEST(XlsbUserBookView, ViewMarginsAreNotTheSheetsOnLoad) {
   auto xlsb = read_xlsb(SpanOf(Fixture("children_0_base.xlsb")));
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   auto xlsx = read_ooxml(SpanOf(Fixture("children_0_base.xlsx")));
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const SheetPrintSettings& print = xlsb.value().workbook.sheet(0).print_settings();
   ASSERT_FALSE(print.page_margins_xml.empty());
   EXPECT_EQ(print.page_margins_xml, xlsx.value().workbook.sheet(0).print_settings().page_margins_xml);
@@ -360,9 +360,9 @@ TEST(XlsbUserBookView, XlsbSaveKeepsTheViewBlockAndTheSheetsPrintRecords) {
   const SplitBlock expected = SplitAtBlock(source, kBrtBeginUserShViews, kBrtEndUserShViews);
   ASSERT_FALSE(RecordsOf(expected.inside, kBrtMargins).empty());
   auto read = read_xlsb(SpanOf(Fixture("children_0_base.xlsb")));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   auto written = write_xlsb_with_result(read.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const SplitBlock actual =
       SplitAtBlock(Entry(written.value().bytes, kSheetBin), kBrtBeginUserShViews, kBrtEndUserShViews);
   EXPECT_EQ(actual.inside, expected.inside);
@@ -397,20 +397,20 @@ TEST(XlsbUserBookView, ViewAutoFilterIsNotTheSheetsAndStaysInTheView) {
   const SplitBlock expected = SplitAtBlock(Entry(package, kSheetBin), kBrtBeginUserShViews, kBrtEndUserShViews);
   ASSERT_FALSE(RecordsOf(expected.inside, kBeginAFilter).empty());
   auto read = read_xlsb(SpanOf(package));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   auto twin = read_ooxml(SpanOf(CustomViewsFixture("autofilter_view.xlsx")));
-  ASSERT_TRUE(static_cast<bool>(twin)) << twin.error().message;
+  ASSERT_TRUE(static_cast<bool>(twin)) << twin.error().message();
   EXPECT_FALSE(twin.value().workbook.sheet(0).has_auto_filter());
   EXPECT_FALSE(read.value().workbook.sheet(0).has_auto_filter());
   auto written = write_xlsb_with_result(read.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const SplitBlock actual =
       SplitAtBlock(Entry(written.value().bytes, kSheetBin), kBrtBeginUserShViews, kBrtEndUserShViews);
   EXPECT_EQ(actual.inside, expected.inside);
   EXPECT_TRUE(RecordsOf(actual.outside, kBeginAFilter).empty());
   // The view goes to an .xlsx save with its filter, apart from the sheet's own.
   auto xlsx = write_ooxml_with_result(read.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const std::string sheet_xml = Text(Entry(xlsx.value().bytes, "xl/worksheets/sheet1.xml"));
   const std::string views = ElementOf(sheet_xml, "customSheetViews");
   EXPECT_NE(views.find("<customSheetView "), std::string::npos);
@@ -425,10 +425,10 @@ TEST(XlsbUserBookView, ViewAutoFilterIsNotTheSheetsAndStaysInTheView) {
 TEST(XlsbUserBookView, ViewKeepsItsFilterOnASheetWithAFilterOfItsOwn) {
   const std::vector<std::uint8_t> package = CustomViewsFixture("filtercriteria_view.xlsb");
   auto read = read_xlsb(SpanOf(package));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   ASSERT_NE(read.value().workbook.sheet(0).auto_filter(), nullptr);
   auto written = write_xlsb_with_result(read.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const SplitBlock expected = SplitAtBlock(Entry(package, kSheetBin), kBrtBeginUserShViews, kBrtEndUserShViews);
   const SplitBlock saved =
       SplitAtBlock(Entry(written.value().bytes, kSheetBin), kBrtBeginUserShViews, kBrtEndUserShViews);
@@ -440,9 +440,9 @@ TEST(XlsbUserBookView, XlsxViewAutoFilterIsWrittenToTheXlsbViewOnly) {
   const SplitBlock expected = SplitAtBlock(Entry(CustomViewsFixture("autofilter_view.xlsb"), kSheetBin),
                                            kBrtBeginUserShViews, kBrtEndUserShViews);
   auto twin = read_ooxml(SpanOf(CustomViewsFixture("autofilter_view.xlsx")));
-  ASSERT_TRUE(static_cast<bool>(twin)) << twin.error().message;
+  ASSERT_TRUE(static_cast<bool>(twin)) << twin.error().message();
   auto written = write_xlsb_with_result(twin.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const SplitBlock actual =
       SplitAtBlock(Entry(written.value().bytes, kSheetBin), kBrtBeginUserShViews, kBrtEndUserShViews);
   ASSERT_FALSE(RecordsOf(actual.inside, kBeginAFilter).empty());
@@ -460,9 +460,9 @@ TEST(XlsbUserBookView, FilterCriteriaViewCrossesBothWaysAsExcelSavesIt) {
 
   // .xlsx to .xlsb: the view's records, and the sheet's own filter.
   auto from_xlsx = read_ooxml(SpanOf(twin_xlsx));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   auto as_xlsb = write_xlsb_with_result(from_xlsx.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message();
   const SplitBlock actual =
       SplitAtBlock(Entry(as_xlsb.value().bytes, kSheetBin), kBrtBeginUserShViews, kBrtEndUserShViews);
   EXPECT_EQ(WithoutTypes(actual.inside, {kBrtBeginUserShViews, kBrtEndUserShViews}),
@@ -471,9 +471,9 @@ TEST(XlsbUserBookView, FilterCriteriaViewCrossesBothWaysAsExcelSavesIt) {
 
   // .xlsb to .xlsx: the view element minus the filter's revision uid, and the sheet's own filter.
   auto from_xlsb = read_xlsb(SpanOf(twin_xlsb));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   auto as_xlsx = write_ooxml_with_result(from_xlsb.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message();
   const std::string saved = Text(Entry(as_xlsx.value().bytes, kSheetXml));
   std::string twin_view = ElementSpan(Text(Entry(twin_xlsx, kSheetXml)), "<customSheetView ", "</customSheetView>");
   ASSERT_FALSE(twin_view.empty());
@@ -496,9 +496,9 @@ void ExpectPrintViewCrossesBothWays(const std::string& stem, const std::vector<c
 
   // .xlsx to .xlsb: the view's records.
   auto from_xlsx = read_ooxml(SpanOf(twin_xlsx));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   auto as_xlsb = write_xlsb_with_result(from_xlsx.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message();
   const SplitBlock actual =
       SplitAtBlock(Entry(as_xlsb.value().bytes, kSheetBin), kBrtBeginUserShViews, kBrtEndUserShViews);
   EXPECT_EQ(WithoutTypes(actual.inside, {kBrtBeginUserShViews, kBrtEndUserShViews}),
@@ -506,15 +506,15 @@ void ExpectPrintViewCrossesBothWays(const std::string& stem, const std::vector<c
 
   // .xlsb keeps the view on an .xlsb save.
   auto from_xlsb = read_xlsb(SpanOf(twin_xlsb));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   auto resaved = write_xlsb_with_result(from_xlsb.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message;
+  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message();
   EXPECT_EQ(SplitAtBlock(Entry(resaved.value().bytes, kSheetBin), kBrtBeginUserShViews, kBrtEndUserShViews).inside,
             expected.inside);
 
   // .xlsb to .xlsx: the view element as Excel's .xlsx twin states it.
   auto as_xlsx = write_ooxml_with_result(from_xlsb.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message();
   const std::string saved =
       ElementSpan(Text(Entry(as_xlsx.value().bytes, kSheetXml)), "<customSheetView ", "</customSheetView>");
   const std::string twin_view =
@@ -543,9 +543,9 @@ TEST(XlsbUserBookView, PageBreakViewCrossesBothWaysAsExcelSavesIt) {
 
 TEST(XlsbUserBookView, ViewPageBreaksAreNotTheSheetsOnLoad) {
   auto xlsb = read_xlsb(SpanOf(CustomViewsFixture("pagebreaks_view.xlsb")));
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   auto xlsx = read_ooxml(SpanOf(CustomViewsFixture("pagebreaks_view.xlsx")));
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const SheetPrintSettings& got = xlsb.value().workbook.sheet(0).print_settings();
   const SheetPrintSettings& want = xlsx.value().workbook.sheet(0).print_settings();
   ASSERT_EQ(want.manual_row_breaks.size(), 1U);

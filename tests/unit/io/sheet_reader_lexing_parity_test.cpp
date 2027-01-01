@@ -724,10 +724,10 @@ TEST(SheetReaderLexingParity, EmptyTextResultSurvivesSaveAndStreamingReload) {
   sheet.set_cell_formula(0U, 0U, "=\"\"&\"\"");
   sheet.set_cell_cached_value(0U, 0U, Value::text(std::string_view{}));
   auto saved = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   for (const std::size_t threshold : {static_cast<std::size_t>(-1), std::size_t{0}}) {
     auto read = internal::ReadOoxmlWithSaxThresholdForTesting(test::span_of(saved.value()), threshold);
-    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
     const Cell* cell = read.value().workbook.sheet(0).cell_at(0U, 0U);
     ASSERT_NE(cell, nullptr) << threshold;
     EXPECT_EQ(cell->cached_value.kind(), ValueKind::Text) << threshold;

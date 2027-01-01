@@ -72,14 +72,14 @@ inline ::testing::AssertionResult extract_part(io::ByteSpan pkg, std::string_vie
   io::ZipReader zip;
   auto opened = zip.open(pkg);
   if (!opened) {
-    return ::testing::AssertionFailure() << "zip open failed: " << opened.error().message;
+    return ::testing::AssertionFailure() << "zip open failed: " << opened.error().message();
   }
   if (!zip.has_entry(name)) {
     return ::testing::AssertionFailure() << "package has no part: " << name;
   }
   auto bytes = zip.read_entry(name);
   if (!bytes) {
-    return ::testing::AssertionFailure() << "read part failed (" << name << "): " << bytes.error().message;
+    return ::testing::AssertionFailure() << "read part failed (" << name << "): " << bytes.error().message();
   }
   out->assign(bytes.value().begin(), bytes.value().end());
   return ::testing::AssertionSuccess();
@@ -141,11 +141,11 @@ inline std::vector<std::uint8_t> replace_part(io::ByteSpan pkg, std::string_view
 inline ::testing::AssertionResult load_save_cycle(io::ByteSpan pkg, std::vector<std::uint8_t>* out) {
   auto loaded = io::read_ooxml(pkg);
   if (!loaded) {
-    return ::testing::AssertionFailure() << "read_ooxml failed: " << loaded.error().message;
+    return ::testing::AssertionFailure() << "read_ooxml failed: " << loaded.error().message();
   }
   auto saved = loaded.value().workbook.save();
   if (!saved) {
-    return ::testing::AssertionFailure() << "Workbook::save failed: " << saved.error().message;
+    return ::testing::AssertionFailure() << "Workbook::save failed: " << saved.error().message();
   }
   *out = std::move(saved.value());
   return ::testing::AssertionSuccess();

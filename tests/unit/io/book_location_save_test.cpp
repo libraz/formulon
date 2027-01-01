@@ -68,7 +68,7 @@ Workbook BookWithLinks() {
 
 std::vector<std::uint8_t> SaveXlsx(const Workbook& wb) {
   auto saved = write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : std::vector<std::uint8_t>{};
 }
 
@@ -77,17 +77,17 @@ std::vector<Hyperlink> SavedLinks(const Workbook& wb, bool xlsb) {
   std::vector<std::uint8_t> bytes;
   if (xlsb) {
     auto saved = xlsb::write_xlsb(wb);
-    EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+    EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
     if (!saved) {
       return {};
     }
     auto loaded = xlsb::read_xlsb(test::span_of(saved.value()));
-    EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+    EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
     return loaded ? loaded.value().workbook.sheet(0).hyperlinks() : std::vector<Hyperlink>{};
   }
   bytes = SaveXlsx(wb);
   auto loaded = read_ooxml(test::span_of(bytes));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? loaded.value().workbook.sheet(0).hyperlinks() : std::vector<Hyperlink>{};
 }
 
@@ -428,7 +428,7 @@ TEST(BookLocationSave, LoadedAbsPathIsRegeneratedNotPassedThrough) {
   ASSERT_NE(source_xml.find("absPath"), std::string::npos);
 
   auto loaded = read_ooxml(test::span_of(source));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   // A load never sets the location from absPath.
   EXPECT_FALSE(wb.location().has_value());

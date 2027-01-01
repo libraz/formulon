@@ -94,13 +94,13 @@ TEST(XlsbPtgCodec, GenuineThreeDimensionalRangeRoundTrips) {
   SheetRangeTable sheet_ranges;
   sheet_ranges.xti = {{0U, 0, 2}};  // Sheet1 (itab 0) : Sheet3 (itab 2)
   auto encoded = encode_ptgs(*node, sheets, sheet_ranges, {}, PtgRootClass::kValue, default_excel_profile().host);
-  ASSERT_TRUE(static_cast<bool>(encoded)) << (encoded ? "" : encoded.error().message);
+  ASSERT_TRUE(static_cast<bool>(encoded)) << (encoded ? "" : encoded.error().message());
 
   Arena dec_arena;
   ByteSpan rgce{encoded.value().rgce.data(), encoded.value().rgce.size()};
   const std::vector<XlsbSheetRange> decode_ranges = {{0, 2}};
   auto decoded = decode_ptgs(rgce, ByteSpan{}, dec_arena, sheets, {}, decode_ranges, {});
-  ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message);
+  ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message());
   EXPECT_EQ(parser::format_formula(*decoded.value()), "Sheet1:Sheet3!B2");
 }
 TEST(XlsbPtgCodec, GenuineThreeDimensionalRangeTailRoundTrips) {
@@ -123,12 +123,12 @@ TEST(XlsbPtgCodec, GenuineThreeDimensionalRangeTailRoundTrips) {
   SheetRangeTable sheet_ranges;
   sheet_ranges.xti = {{0U, 0, 2}};
   auto encoded = encode_ptgs(*node, sheets, sheet_ranges, {}, PtgRootClass::kValue, default_excel_profile().host);
-  ASSERT_TRUE(static_cast<bool>(encoded)) << (encoded ? "" : encoded.error().message);
+  ASSERT_TRUE(static_cast<bool>(encoded)) << (encoded ? "" : encoded.error().message());
   Arena dec_arena;
   ByteSpan rgce{encoded.value().rgce.data(), encoded.value().rgce.size()};
   const std::vector<XlsbSheetRange> decode_ranges = {{0, 2}};
   auto decoded = decode_ptgs(rgce, ByteSpan{}, dec_arena, sheets, {}, decode_ranges, {});
-  ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message);
+  ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message());
   EXPECT_EQ(parser::format_formula(*decoded.value()), "Sheet1:Sheet3!A1:B2");
 }
 TEST(XlsbPtgCodec, SingleAndMultiSheetReferencesShareOneIxtiSpace) {

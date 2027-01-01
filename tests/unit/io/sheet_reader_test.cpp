@@ -430,7 +430,7 @@ TEST(SheetReader, SharedFormulaSlaveWithoutMasterKeepsItsValueAndIsCounted) {
   std::deque<std::string> text_storage;
   ReadDiagnostics diagnostics;
   auto rs = read_sheet_data(doc, 0U, wb, ctx, text_storage, &diagnostics);
-  ASSERT_TRUE(static_cast<bool>(rs)) << rs.error().message;
+  ASSERT_TRUE(static_cast<bool>(rs)) << rs.error().message();
   EXPECT_EQ(diagnostics.skipped_feature_count, 2U);
   for (std::uint32_t col = 0; col < 2U; ++col) {
     const Cell* cell = wb.sheet(0).cell_at(0, col);
@@ -511,10 +511,11 @@ TEST(SheetReader, RejectsCumulativeArrayAnchorsOverSheetBudget) {
   auto result = RegisterArraySpills(wb.sheet(0), ctx.array_anchors);
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_NE(result.error().context.find("format=ooxml"), std::string::npos);
-  EXPECT_NE(result.error().context.find("anchor_row=0 anchor_col=1"), std::string::npos);
-  EXPECT_NE(result.error().context.find("part=dynamic_array_cells requested=600000 limit=1048576 used=600000 context="),
-            std::string::npos);
+  EXPECT_NE(result.error().context().find("format=ooxml"), std::string::npos);
+  EXPECT_NE(result.error().context().find("anchor_row=0 anchor_col=1"), std::string::npos);
+  EXPECT_NE(
+      result.error().context().find("part=dynamic_array_cells requested=600000 limit=1048576 used=600000 context="),
+      std::string::npos);
   EXPECT_EQ(wb.sheet(0).spill_region_at_anchor(0U, 0U), nullptr);
   EXPECT_EQ(wb.sheet(0).spill_region_at_anchor(0U, 1U), nullptr);
 }
@@ -693,7 +694,7 @@ TEST(SheetReader, WideSparseStyledRowStoresOnlyWrittenCells) {
   std::deque<std::string> text_storage;
   ReadDiagnostics diagnostics;
   auto rs = read_sheet_data(doc, 0U, wb, ctx, text_storage, &diagnostics, /*max_cell_bytes=*/1000U);
-  ASSERT_TRUE(static_cast<bool>(rs)) << rs.error().message;
+  ASSERT_TRUE(static_cast<bool>(rs)) << rs.error().message();
   EXPECT_EQ(wb.sheet(0).cell_count(), 2U);
 }
 
@@ -744,8 +745,8 @@ TEST(SheetReader, RowNodeAndCellsChargeTheBudgetExactly) {
   auto rs = read_sheet_data(doc, 0U, over, over_ctx, over_storage, nullptr, exact - 1U);
   ASSERT_FALSE(static_cast<bool>(rs));
   EXPECT_EQ(rs.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(rs.error().context.rfind("part=sheet_load_bytes requested=", 0), 0U) << rs.error().context;
-  EXPECT_NE(rs.error().context.find(" context=sheet_reader row=0 col=10"), std::string::npos) << rs.error().context;
+  EXPECT_EQ(rs.error().context().rfind("part=sheet_load_bytes requested=", 0), 0U) << rs.error().context();
+  EXPECT_NE(rs.error().context().find(" context=sheet_reader row=0 col=10"), std::string::npos) << rs.error().context();
 }
 
 // An inline string's kana and formatted runs are charged with the cell that holds them, on both parse paths.
@@ -814,7 +815,7 @@ TEST(SheetReader, SharedFormulaFollowerTextIsCharged) {
     auto refused = read(over, exact - 1U);
     ASSERT_FALSE(static_cast<bool>(refused));
     EXPECT_EQ(refused.error().code, FormulonErrorCode::kSecurityResourceLimit);
-    EXPECT_NE(refused.error().context.find(" row=2 col=1"), std::string::npos) << refused.error().context;
+    EXPECT_NE(refused.error().context().find(" row=2 col=1"), std::string::npos) << refused.error().context();
   }
 }
 
@@ -845,8 +846,8 @@ TEST(SheetReader, FormattedBlanksChargeTheRowNodeAndEachRun) {
   auto rs = read_sheet_data(doc, 0U, over, over_ctx, over_storage, nullptr, exact - 1U);
   ASSERT_FALSE(static_cast<bool>(rs));
   EXPECT_EQ(rs.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(rs.error().context.rfind("part=sheet_load_bytes requested=", 0), 0U) << rs.error().context;
-  EXPECT_NE(rs.error().context.find(" context=sheet_reader row=0 col=2"), std::string::npos) << rs.error().context;
+  EXPECT_EQ(rs.error().context().rfind("part=sheet_load_bytes requested=", 0), 0U) << rs.error().context();
+  EXPECT_NE(rs.error().context().find(" context=sheet_reader row=0 col=2"), std::string::npos) << rs.error().context();
 }
 
 // Bare `<c>` elements load as explicit-default style runs, charged as one row
@@ -864,7 +865,7 @@ TEST(SheetReader, BareCellsFitTheBudgetAndLeaveNothingWithoutAnAxisFormat) {
   SheetReadContext ctx;
   std::deque<std::string> text_storage;
   auto rs = read_sheet_data(doc, 0U, wb, ctx, text_storage, /*diagnostics=*/nullptr, /*max_cell_bytes=*/1000U);
-  ASSERT_TRUE(static_cast<bool>(rs)) << rs.error().message;
+  ASSERT_TRUE(static_cast<bool>(rs)) << rs.error().message();
   wb.sheet(0).apply_blank_slot_rule();
   EXPECT_EQ(wb.sheet(0).cell_count(), 0U);
   EXPECT_TRUE(wb.sheet(0).rows().empty());

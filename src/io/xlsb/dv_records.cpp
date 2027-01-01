@@ -250,7 +250,7 @@ std::optional<DataValidation> DecodeDVal(ByteSpan p, const FeatureFormulaReadCon
     const ByteSpan at = p;
     auto text = read_feature_formula(p, base.first_row, base.first_col, ctx);
     if (!text) {
-      StructuredLog("xlsb.dv.formula_not_decoded").field("reason", text.error().message).warn();
+      StructuredLog("xlsb.dv.formula_not_decoded").field("reason", text.error().message()).warn();
       return std::nullopt;
     }
     *f = std::move(text).value();
@@ -293,7 +293,7 @@ std::optional<DataValidation> DecodeDVal14(ByteSpan p, const FeatureFormulaReadC
       const ByteSpan at = p;
       auto text = read_frt_formula(p, base.first_row, base.first_col, ctx);
       if (!text) {
-        StructuredLog("xlsb.dv14.formula_not_decoded").field("reason", text.error().message).warn();
+        StructuredLog("xlsb.dv14.formula_not_decoded").field("reason", text.error().message()).warn();
         return std::nullopt;
       }
       // An empty token list is an absent formula, as in BrtDVal.

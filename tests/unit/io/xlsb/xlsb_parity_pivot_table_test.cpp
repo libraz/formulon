@@ -217,7 +217,7 @@ std::string LineDiff(const std::vector<std::string>& got, const std::vector<std:
 bool LoadXlsb(const Bytes& bytes, Workbook* out, std::string* error) {
   auto r = read_xlsb(ByteSpan{bytes.data(), bytes.size()});
   if (!r) {
-    *error = r.error().message;
+    *error = r.error().message();
     return false;
   }
   *out = std::move(r.value().workbook);
@@ -227,7 +227,7 @@ bool LoadXlsb(const Bytes& bytes, Workbook* out, std::string* error) {
 bool LoadXlsx(const Bytes& bytes, Workbook* out, std::string* error) {
   auto r = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
   if (!r) {
-    *error = r.error().message;
+    *error = r.error().message();
     return false;
   }
   *out = std::move(r.value().workbook);
@@ -279,7 +279,7 @@ TEST(XlsbParityPivotTableTwins, XlsxSaveOfAnXlsbPivotReopensAsTheTwin) {
     ASSERT_TRUE(LoadXlsb(tc::ReadBytes(xlsb_path), &from_xlsb, &error)) << error;
     ASSERT_TRUE(LoadXlsx(tc::ReadBytes(xlsx_path), &from_xlsx, &error)) << error;
     auto saved = write_ooxml(from_xlsb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     Workbook reopened = Workbook::create_empty();
     ASSERT_TRUE(LoadXlsx(saved.value(), &reopened, &error)) << error;
     const std::vector<std::string> want = PivotLines(from_xlsx);
@@ -305,7 +305,7 @@ TEST(XlsbParityPivotTableTwins, XlsbSaveOfTheTwinWritesExcelsTableRecords) {
       const auto bytes = tc::ReadPart(excel, part);
       ASSERT_TRUE(bytes.has_value()) << part;
       auto doc = decode_pivot_table(ByteSpan{bytes->data(), bytes->size()});
-      ASSERT_TRUE(static_cast<bool>(doc)) << part << ": " << doc.error().message;
+      ASSERT_TRUE(static_cast<bool>(doc)) << part << ": " << doc.error().message();
       excel_cache_ids[pivot_twins::TwinKey(sheet, doc.value().view.name)] = doc.value().view.cache_id;
     }
     std::map<std::string, Bytes> ours;
@@ -317,7 +317,7 @@ TEST(XlsbParityPivotTableTwins, XlsbSaveOfTheTwinWritesExcelsTableRecords) {
           copy->set_pivot_cache_id(id->second);
         }
         auto bytes = pivot_table_to_xlsb(*copy, host, s);
-        ASSERT_TRUE(static_cast<bool>(bytes)) << table->name() << ": " << bytes.error().message;
+        ASSERT_TRUE(static_cast<bool>(bytes)) << table->name() << ": " << bytes.error().message();
         ours[key] = std::move(bytes.value());
       }
     }
@@ -328,7 +328,7 @@ TEST(XlsbParityPivotTableTwins, XlsbSaveOfTheTwinWritesExcelsTableRecords) {
       }
       const auto excel_part = tc::ReadPart(excel, part);
       auto doc = decode_pivot_table(ByteSpan{excel_part->data(), excel_part->size()});
-      ASSERT_TRUE(static_cast<bool>(doc)) << part << ": " << doc.error().message;
+      ASSERT_TRUE(static_cast<bool>(doc)) << part << ": " << doc.error().message();
       const auto sheet = sheets.find(part);
       const auto our_part =
           sheet == sheets.end() ? ours.end() : ours.find(pivot_twins::TwinKey(sheet->second, doc.value().view.name));

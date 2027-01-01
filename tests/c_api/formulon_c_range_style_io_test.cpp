@@ -155,7 +155,7 @@ SheetBin DecodeSheetBin(const Bytes& package) {
   while (cursor.size != 0U) {
     auto rec = formulon::io::xlsb::read_record(cursor);
     if (!rec) {
-      ADD_FAILURE() << rec.error().message;
+      ADD_FAILURE() << rec.error().message();
       break;
     }
     const std::uint16_t type = rec.value().type;
@@ -449,7 +449,7 @@ TEST(FormulonCApiRangeStyleIo, LoadedBlanksResolveTheSameOnTheDomAndSaxPaths) {
     SCOPED_TRACE(threshold == 0U ? "sax" : "dom");
     auto read = formulon::io::internal::ReadOoxmlWithSaxThresholdForTesting(ByteSpan{package.data(), package.size()},
                                                                             threshold);
-    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
     const formulon::Sheet& sheet = read.value().workbook.sheet(0);
     const auto own = [&](std::uint32_t row, std::uint32_t col) {
       const std::optional<formulon::StyleSlot> slot = sheet.cell_style_at(row, col);

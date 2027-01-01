@@ -441,16 +441,16 @@ TEST_P(SaxCorpusParity, DomAndSaxAgree) {
   SCOPED_TRACE(ctx);
 
   auto wb_a_or = build_workbook(book_id, axes);
-  ASSERT_TRUE(static_cast<bool>(wb_a_or)) << "build failed: " << wb_a_or.error().message << " [" << ctx << "]";
+  ASSERT_TRUE(static_cast<bool>(wb_a_or)) << "build failed: " << wb_a_or.error().message() << " [" << ctx << "]";
   Workbook& wb_a = wb_a_or.value();
 
   auto bytes_a_or = wb_a.save();
-  ASSERT_TRUE(static_cast<bool>(bytes_a_or)) << "save failed: " << bytes_a_or.error().message << " [" << ctx << "]";
+  ASSERT_TRUE(static_cast<bool>(bytes_a_or)) << "save failed: " << bytes_a_or.error().message() << " [" << ctx << "]";
 
   // DOM read (production reader; sheets are below the SAX threshold).
   auto read_dom_or = io::read_ooxml(span_of(bytes_a_or.value()));
   ASSERT_TRUE(static_cast<bool>(read_dom_or))
-      << "read_dom failed: " << read_dom_or.error().message << " [" << ctx << "]";
+      << "read_dom failed: " << read_dom_or.error().message() << " [" << ctx << "]";
   Workbook& wb_dom = read_dom_or.value().workbook;
   auto stats_dom_or = wb_dom.recalc(eval::default_registry());
   ASSERT_TRUE(static_cast<bool>(stats_dom_or));
@@ -458,7 +458,7 @@ TEST_P(SaxCorpusParity, DomAndSaxAgree) {
   // SAX read (forced).
   auto read_sax_or = read_via_sax(span_of(bytes_a_or.value()), wb_dom);
   ASSERT_TRUE(static_cast<bool>(read_sax_or))
-      << "read_sax failed: " << read_sax_or.error().message << " [" << ctx << "]";
+      << "read_sax failed: " << read_sax_or.error().message() << " [" << ctx << "]";
   Workbook& wb_sax = read_sax_or.value();
   auto stats_sax_or = wb_sax.recalc(eval::default_registry());
   ASSERT_TRUE(static_cast<bool>(stats_sax_or));

@@ -37,7 +37,7 @@ TEST(XlsbWriteReadSymmetry, CellStyleAndNumberFormatSurviveRoundTrip) {
   const std::vector<std::uint8_t> bytes = test::read_file_bytes(FixturePath("xlsb_fidelity_base.xlsb"));
   ASSERT_FALSE(bytes.empty());
   auto loaded = io::xlsb::read_xlsb(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << "read_xlsb failed: " << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << "read_xlsb failed: " << loaded.error().message();
   const Workbook& before = loaded.value().workbook;
 
   // Baseline: the fixture resolves the expected number formats.
@@ -49,9 +49,9 @@ TEST(XlsbWriteReadSymmetry, CellStyleAndNumberFormatSurviveRoundTrip) {
   ASSERT_NE(d3_before->xf_index, 0U) << "fixture D3 should carry a non-default style";
 
   auto saved = io::xlsb::write_xlsb(before);
-  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message();
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << "reload failed: " << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << "reload failed: " << reloaded.error().message();
   const Workbook& after = reloaded.value().workbook;
 
   // Number formats still resolve after the round-trip (index + style table).
@@ -68,15 +68,15 @@ TEST(XlsbWriteReadSymmetry, LetParameterReferencedInDifferentCaseKeepsItsBinding
   wb.add_sheet("Sheet1");
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=LET(x,10,X+1)")));  // A1
   auto before_recalc = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(before_recalc)) << before_recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(before_recalc)) << before_recalc.error().message();
   const Value a1_before = wb.sheet(0).resolve_cell_value(0U, 0U);
   ASSERT_TRUE(a1_before.is_number());
   ASSERT_EQ(a1_before.as_number(), 11.0);
 
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message();
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message();
   Workbook after = std::move(reloaded.value().workbook);
 
   // No free defined name was invented for `X`: the parameter reference was
@@ -84,7 +84,7 @@ TEST(XlsbWriteReadSymmetry, LetParameterReferencedInDifferentCaseKeepsItsBinding
   EXPECT_TRUE(after.defined_names().empty());
 
   auto after_recalc = after.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(after_recalc)) << after_recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(after_recalc)) << after_recalc.error().message();
   const Value a1_after = after.sheet(0).resolve_cell_value(0U, 0U);
   ASSERT_TRUE(a1_after.is_number());
   EXPECT_EQ(a1_after.as_number(), 11.0);
@@ -95,19 +95,19 @@ TEST(XlsbWriteReadSymmetry, SpillRefSurvivesRoundTrip) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=SEQUENCE(3)")));  // A1, spills to A1:A3
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=SUM(A1#)")));     // B1
   auto before_recalc = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(before_recalc)) << before_recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(before_recalc)) << before_recalc.error().message();
   const Value b1_before = wb.sheet(0).resolve_cell_value(0U, 1U);
   ASSERT_TRUE(b1_before.is_number());
   ASSERT_EQ(b1_before.as_number(), 6.0);
 
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message();
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message();
   Workbook after = std::move(reloaded.value().workbook);
 
   auto after_recalc = after.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(after_recalc)) << after_recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(after_recalc)) << after_recalc.error().message();
   const Value b1_after = after.sheet(0).resolve_cell_value(0U, 1U);
   ASSERT_TRUE(b1_after.is_number());
   EXPECT_EQ(b1_after.as_number(), 6.0);
@@ -124,15 +124,15 @@ TEST(XlsbWriteReadSymmetry, NamesSharingTextAcrossScopesKeepTheirOwnOrdinals) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 2U, Value::number(30.0))));  // C1
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, "=Bar+1")));           // D1
   auto before_recalc = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(before_recalc)) << before_recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(before_recalc)) << before_recalc.error().message();
   const Value d1_before = wb.sheet(0).resolve_cell_value(0U, 3U);
   ASSERT_TRUE(d1_before.is_number()) << d1_before.debug_to_string();
   ASSERT_EQ(d1_before.as_number(), 31.0);
 
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message();
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message();
   Workbook after = std::move(reloaded.value().workbook);
 
   // All three names survive with their scopes, in Excel's record order: by text, the workbook's last.
@@ -155,7 +155,7 @@ TEST(XlsbWriteReadSymmetry, NamesSharingTextAcrossScopesKeepTheirOwnOrdinals) {
   ASSERT_NE(d1, nullptr);
   EXPECT_EQ(d1->formula_text, "=Bar+1");
   auto after_recalc = after.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(after_recalc)) << after_recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(after_recalc)) << after_recalc.error().message();
   const Value d1_after = after.sheet(0).resolve_cell_value(0U, 3U);
   ASSERT_TRUE(d1_after.is_number());
   EXPECT_EQ(d1_after.as_number(), d1_before.as_number());
@@ -177,9 +177,9 @@ TEST(XlsbWriteReadSymmetry, SheetQualifiedNameKeepsItsScope) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1U, 0U, 1U, "=Local+1")));         // Sheet2!B1
 
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message();
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message();
   EXPECT_EQ(reloaded.value().undecoded_formula_count, 0U);
   Workbook after = std::move(reloaded.value().workbook);
   EXPECT_EQ(after.sheet(0).cell_at(0U, 0U)->formula_text, "=Sheet2!Local*2");
@@ -187,7 +187,7 @@ TEST(XlsbWriteReadSymmetry, SheetQualifiedNameKeepsItsScope) {
   EXPECT_EQ(after.sheet(1).cell_at(0U, 1U)->formula_text, "=Local+1");
 
   auto recalc_or = after.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc_or)) << recalc_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc_or)) << recalc_or.error().message();
   EXPECT_EQ(after.sheet(0).resolve_cell_value(0U, 0U).as_number(), 8.0);
   EXPECT_TRUE(after.sheet(0).resolve_cell_value(0U, 1U).as_boolean());
   EXPECT_EQ(after.sheet(1).resolve_cell_value(0U, 1U).as_number(), 5.0);
@@ -203,16 +203,16 @@ TEST(XlsbWriteReadSymmetry, SheetQualifiedLocalBodyScopeRoundTrips) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=Inner")));         // Sheet1!B1
 
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message();
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message();
   EXPECT_EQ(reloaded.value().undecoded_formula_count, 0U);
   Workbook after = std::move(reloaded.value().workbook);
   EXPECT_EQ(after.sheet(0).cell_at(0U, 0U)->formula_text, "=Sheet2!Outer");
   EXPECT_EQ(after.sheet(0).cell_at(0U, 1U)->formula_text, "=Inner");
 
   auto recalc_or = after.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc_or)) << recalc_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc_or)) << recalc_or.error().message();
   EXPECT_EQ(after.sheet(0).resolve_cell_value(0U, 0U).as_number(), 101.0);
   EXPECT_EQ(after.sheet(0).resolve_cell_value(0U, 1U).as_number(), 1.0);
 }
@@ -220,7 +220,7 @@ TEST(XlsbWriteReadSymmetry, ExcelSheetQualifiedLocalNameFixture) {
   const std::vector<std::uint8_t> bytes = test::read_file_bytes(FixturePath("sheet_qualified_local_name.xlsb"));
   ASSERT_FALSE(bytes.empty());
   auto loaded = io::xlsb::read_xlsb(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << "read_xlsb failed: " << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << "read_xlsb failed: " << loaded.error().message();
   EXPECT_EQ(loaded.value().undecoded_formula_count, 0U);
   Workbook wb = std::move(loaded.value().workbook);
   ASSERT_EQ(wb.sheet_count(), 2U);
@@ -229,7 +229,7 @@ TEST(XlsbWriteReadSymmetry, ExcelSheetQualifiedLocalNameFixture) {
   EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 0U).as_number(), 20.0);
 
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message();
   std::string sheet1;
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.bin", &sheet1));
   // Value-class PtgNameX, ixti 1 (after Local's own Sheet2 entry), ilbl 1:
@@ -238,7 +238,7 @@ TEST(XlsbWriteReadSymmetry, ExcelSheetQualifiedLocalNameFixture) {
   EXPECT_NE(sheet1.find(name_x), std::string::npos);
 
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message();
   EXPECT_EQ(reloaded.value().undecoded_formula_count, 0U);
   Workbook after = std::move(reloaded.value().workbook);
   EXPECT_EQ(after.sheet(0).cell_at(0U, 0U)->formula_text, "=Sheet2!Local");
@@ -249,7 +249,7 @@ TEST(XlsbWriteReadSymmetry, ExcelLambdaNameFixture) {
   const std::vector<std::uint8_t> bytes = test::read_file_bytes(FixturePath("lambda_name.xlsb"));
   ASSERT_FALSE(bytes.empty());
   auto loaded = io::xlsb::read_xlsb(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << "read_xlsb failed: " << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << "read_xlsb failed: " << loaded.error().message();
   EXPECT_EQ(loaded.value().undecoded_formula_count, 0U);
   Workbook wb = std::move(loaded.value().workbook);
 
@@ -274,7 +274,7 @@ TEST(XlsbWriteReadSymmetry, ExcelLambdaNameFixture) {
   expect_workbook(wb);
 
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message();
   std::string workbook_bin;
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/workbook.bin", &workbook_bin));
   // BrtName for Fn: flags 0x10 (fCalcExp), chKey 0, workbook scope, "Fn".
@@ -287,7 +287,7 @@ TEST(XlsbWriteReadSymmetry, ExcelLambdaNameFixture) {
   EXPECT_NE(sheet1.find(fn_call), std::string::npos);
 
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message();
   EXPECT_EQ(reloaded.value().undecoded_formula_count, 0U);
   Workbook after = std::move(reloaded.value().workbook);
   expect_workbook(after);
@@ -305,9 +305,9 @@ TEST(XlsbWriteReadSymmetry, LambdaNamesAndCallsRoundTrip) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1U, 1U, 0U, "=Local(2)")));  // Sheet2!A2
 
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message();
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message();
   EXPECT_EQ(reloaded.value().undecoded_formula_count, 0U);
   Workbook after = std::move(reloaded.value().workbook);
   EXPECT_EQ(after.sheet(0).cell_at(0U, 0U)->formula_text, "=Twice(3)");
@@ -336,9 +336,9 @@ TEST(XlsbWriteReadSymmetry, CallToAnotherSheetsLocalLambdaStaysUnresolved) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=Fn(3)")));
 
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message();
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message();
   Workbook after = std::move(reloaded.value().workbook);
   EXPECT_EQ(after.sheet(0).cell_at(0U, 0U)->formula_text, "=Fn(3)");
   ASSERT_TRUE(static_cast<bool>(after.recalc(eval::default_registry())));
@@ -348,9 +348,9 @@ TEST(XlsbWriteReadSymmetry, CallToAnotherSheetsLocalLambdaStaysUnresolved) {
 }
 TEST(XlsbWriteReadSymmetry, ExcelSelfBookNameFixtures) {
   auto from_xlsx = io::read_ooxml(test::span_of(test::read_file_bytes(FixturePath("self_book_name.xlsx"))));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   auto from_xlsb = io::xlsb::read_xlsb(test::span_of(test::read_file_bytes(FixturePath("self_book_name.xlsb"))));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   EXPECT_EQ(from_xlsb.value().undecoded_formula_count, 0U);
   Workbook xlsx = std::move(from_xlsx.value().workbook);
   Workbook xlsb = std::move(from_xlsb.value().workbook);
@@ -359,16 +359,16 @@ TEST(XlsbWriteReadSymmetry, ExcelSelfBookNameFixtures) {
 
   for (Workbook* source : {&xlsx, &xlsb}) {
     auto saved_xlsb = io::xlsb::write_xlsb(*source);
-    ASSERT_TRUE(static_cast<bool>(saved_xlsb)) << saved_xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved_xlsb)) << saved_xlsb.error().message();
     auto reread_xlsb = io::xlsb::read_xlsb(test::span_of(saved_xlsb.value()));
-    ASSERT_TRUE(static_cast<bool>(reread_xlsb)) << reread_xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(reread_xlsb)) << reread_xlsb.error().message();
     EXPECT_EQ(reread_xlsb.value().undecoded_formula_count, 0U);
     ExpectSelfBookFixture(reread_xlsb.value().workbook, "xlsb round trip");
 
     auto saved_xlsx = io::write_ooxml(*source);
-    ASSERT_TRUE(static_cast<bool>(saved_xlsx)) << saved_xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved_xlsx)) << saved_xlsx.error().message();
     auto reread_xlsx = io::read_ooxml(test::span_of(saved_xlsx.value()));
-    ASSERT_TRUE(static_cast<bool>(reread_xlsx)) << reread_xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(reread_xlsx)) << reread_xlsx.error().message();
     ExpectSelfBookFixture(reread_xlsx.value().workbook, "xlsx round trip");
   }
 }
@@ -377,9 +377,9 @@ TEST(XlsbWriteReadSymmetry, SheetQualifiedWorkbookNameReadsBackAsSelfBook) {
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("G", "5")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=Sheet1!G")));
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   Workbook after = std::move(reloaded.value().workbook);
   EXPECT_EQ(after.sheet(0).cell_at(0U, 0U)->formula_text, "=[0]!G");
   ASSERT_TRUE(static_cast<bool>(after.recalc(eval::default_registry())));
@@ -450,19 +450,19 @@ TEST(XlsbWriteReadSymmetry, RefErrorSitesRoundTrip) {
   }
 
   auto saved = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.downgraded_formula_count, 0U);
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   EXPECT_EQ(reloaded.value().undecoded_formula_count, 0U);
   const Workbook after = std::move(reloaded.value().workbook);
   ExpectRefErrorSites(after, /*storage=*/false, "xlsb round trip");
 
   // A deleted sheet's address does not survive xlsx: its text is bare `#REF!`.
   auto saved_xlsx = io::write_ooxml(after);
-  ASSERT_TRUE(static_cast<bool>(saved_xlsx)) << saved_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved_xlsx)) << saved_xlsx.error().message();
   auto reread_xlsx = io::read_ooxml(test::span_of(saved_xlsx.value()));
-  ASSERT_TRUE(static_cast<bool>(reread_xlsx)) << reread_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread_xlsx)) << reread_xlsx.error().message();
   ExpectRefErrorSites(reread_xlsx.value().workbook, /*storage=*/true, "xlsx re-save");
 }
 
@@ -494,16 +494,16 @@ TEST(XlsbRoundTripDefinedNames, BracketNameWithoutBangRoundTripsAsAnUndefinedNam
   ExpectBracketNames(wb, "entered");
 
   auto saved_xlsb = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved_xlsb)) << saved_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved_xlsb)) << saved_xlsb.error().message();
   auto from_xlsb = io::xlsb::read_xlsb(test::span_of(saved_xlsb.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   EXPECT_EQ(from_xlsb.value().undecoded_formula_count, 0U);
   ExpectBracketNames(from_xlsb.value().workbook, "xlsb round trip");
 
   auto saved_xlsx = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved_xlsx)) << saved_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved_xlsx)) << saved_xlsx.error().message();
   auto from_xlsx = io::read_ooxml(test::span_of(saved_xlsx.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   ExpectBracketNames(from_xlsx.value().workbook, "xlsx round trip");
 }
 
@@ -540,9 +540,9 @@ void ExpectFeatureFormula(const Workbook& wb, const std::string& expected, const
 TEST(FeatureFormulaSpelling, XlsxLoadRespellsNamesConditionalFormatsAndValidations) {
   const Workbook wb = BookWithFeatureFormula("SUM( +1.50 , 1E3 )-0+ +5");
   auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto loaded = io::read_ooxml(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ExpectFeatureFormula(loaded.value().workbook, "SUM( 1.5, 1000 )-0+ 5", "xlsx");
 }
 
@@ -559,12 +559,12 @@ Workbook BookWithNameAttrs(std::string attrs) {
 TEST(XlsbDefinedNameAttrs, RecordFieldsSurviveRoundTrip) {
   const std::string attrs = " functionGroupId=\"3\" shortcutKey=\"k\" publishToServer=\"1\" workbookParameter=\"1\"";
   auto saved = io::xlsb::write_xlsb_with_result(BookWithNameAttrs(attrs));
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto plain = io::xlsb::write_xlsb_with_result(BookWithNameAttrs(""));
-  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message;
+  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, plain.value().diagnostics.deferred_feature_count);
   auto loaded = io::xlsb::read_xlsb(test::span_of(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ASSERT_EQ(loaded.value().workbook.defined_names().size(), 1U);
   EXPECT_EQ(loaded.value().workbook.defined_names()[0].extra_attrs, attrs);
 }
@@ -572,9 +572,9 @@ TEST(XlsbDefinedNameAttrs, RecordFieldsSurviveRoundTrip) {
 // A chKey byte outside ASCII has no one-character shortcutKey spelling: the load drops it and counts it as skipped.
 TEST(XlsbDefinedNameAttrs, NonAsciiShortcutKeyIsCountedAsSkipped) {
   auto saved = io::xlsb::write_xlsb_with_result(BookWithNameAttrs(" shortcutKey=\"k\""));
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto plain = io::xlsb::read_xlsb(test::span_of(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message;
+  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message();
   std::string bin;
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value().bytes), "xl/workbook.bin", &bin));
   // The BrtName record of Rate: grbit 0, chKey 'k', workbook scope, cch 4, "Rate".
@@ -592,7 +592,7 @@ TEST(XlsbDefinedNameAttrs, NonAsciiShortcutKeyIsCountedAsSkipped) {
       test::replace_part(test::span_of(saved.value().bytes), "xl/workbook.bin", bin);
   ASSERT_FALSE(patched.empty());
   auto loaded = io::xlsb::read_xlsb(test::span_of(patched));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   EXPECT_EQ(loaded.value().skipped_feature_count, plain.value().skipped_feature_count + 1U);
   ASSERT_EQ(loaded.value().workbook.defined_names().size(), 1U);
   EXPECT_EQ(loaded.value().workbook.defined_names()[0].extra_attrs, "");
@@ -600,9 +600,9 @@ TEST(XlsbDefinedNameAttrs, NonAsciiShortcutKeyIsCountedAsSkipped) {
 
 TEST(XlsbDefinedNameAttrs, AttributeWithoutARecordFieldIsCountedAsDeferred) {
   auto saved = io::xlsb::write_xlsb_with_result(BookWithNameAttrs(" description=\"d\""));
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto plain = io::xlsb::write_xlsb_with_result(BookWithNameAttrs(""));
-  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message;
+  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, plain.value().diagnostics.deferred_feature_count + 1U);
 }
 
@@ -610,9 +610,9 @@ TEST(FeatureFormulaSpelling, XlsbLoadKeepsTheRenderedSigns) {
   // A sign Excel kept against a literal is not absorbed again on load.
   const Workbook wb = BookWithFeatureFormula("-0+1");
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto loaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ExpectFeatureFormula(loaded.value().workbook, "-0+1", "xlsb");
 }
 
@@ -679,7 +679,7 @@ TEST(XlsbWriteReadSymmetry, ExcelMacroNamesKeepTheirKindInXlsbAndLeaveXlsx) {
     const std::vector<std::uint8_t> bytes = test::read_file_bytes(FixturePath(c.fixture));
     ASSERT_FALSE(bytes.empty());
     auto loaded = io::xlsb::read_xlsb(test::span_of(bytes));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     EXPECT_EQ(loaded.value().skipped_feature_count, 0U);
     Workbook wb = std::move(loaded.value().workbook);
     ASSERT_EQ(wb.defined_names().size(), 2U);
@@ -693,17 +693,17 @@ TEST(XlsbWriteReadSymmetry, ExcelMacroNamesKeepTheirKindInXlsbAndLeaveXlsx) {
     EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 25U).as_number(), 9.0);
 
     auto saved = io::xlsb::write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     const auto excel = NamePayloads(bytes);
     const auto ours = NamePayloads(saved.value());
     EXPECT_EQ(PayloadOf(ours, "Foo"), PayloadOf(excel, "Foo"));
     EXPECT_EQ(PayloadOf(ours, "Bar"), PayloadOf(excel, "Bar"));
     auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-    ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
     EXPECT_EQ(NamedDefinedName(reloaded.value().workbook, "Foo").macro_kind, c.kind);
 
     auto xlsx = io::write_ooxml_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
     EXPECT_EQ(xlsx.value().diagnostics.deferred_feature_count, 1U);
     std::string workbook_xml;
     ASSERT_TRUE(test::extract_part(test::span_of(xlsx.value().bytes), "xl/workbook.xml", &workbook_xml));
@@ -718,7 +718,7 @@ TEST(XlsbWriteReadSymmetry, MacroNameEditsKeepItsKindAndRemoveThenSetLeavesAPlai
   const std::vector<std::uint8_t> bytes = test::read_file_bytes(FixturePath("macro_name_command.xlsb"));
   ASSERT_FALSE(bytes.empty());
   auto loaded = io::xlsb::read_xlsb(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook wb = std::move(loaded.value().workbook);
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_hidden("Foo", -1, false)));
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_comment("Foo", -1, "note")));
@@ -728,25 +728,25 @@ TEST(XlsbWriteReadSymmetry, MacroNameEditsKeepItsKindAndRemoveThenSetLeavesAPlai
   EXPECT_EQ(NamedDefinedName(wb, "Foo").comment, "note");
   // Excel's save after that edit writes fHidden off, fProc and fGrp 14: 0x388.
   auto edited = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(edited)) << edited.error().message;
+  ASSERT_TRUE(static_cast<bool>(edited)) << edited.error().message();
   const std::string edited_record = PayloadOf(NamePayloads(edited.value()), "Foo");
   ASSERT_GE(edited_record.size(), 4U);
   EXPECT_EQ(edited_record.substr(0, 4), std::string("\x88\x03\x00\x00", 4));
   auto kept = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(kept)) << kept.error().message;
+  ASSERT_TRUE(static_cast<bool>(kept)) << kept.error().message();
   EXPECT_EQ(kept.value().diagnostics.deferred_feature_count, 1U);
 
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Foo", "")));
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Foo", "Sheet1!$B$1")));
   EXPECT_EQ(NamedDefinedName(wb, "Foo").macro_kind, NameMacroKind::kNone);
   auto xlsb = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   const std::string record = PayloadOf(NamePayloads(xlsb.value()), "Foo");
   ASSERT_GE(record.size(), 4U);
   EXPECT_EQ(record.substr(0, 4), std::string("\x00\x00\x00\x00", 4));
   EXPECT_EQ(record.size(), PayloadOf(NamePayloads(bytes), "Bar").size());
   auto xlsx = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   EXPECT_EQ(xlsx.value().diagnostics.deferred_feature_count, 0U);
   std::string workbook_xml;
   ASSERT_TRUE(test::extract_part(test::span_of(xlsx.value().bytes), "xl/workbook.xml", &workbook_xml));
@@ -760,7 +760,7 @@ TEST(XlsbWriteReadSymmetry, FunctionFlagWithoutAMacroIsDroppedAndCounted) {
   Workbook wb = Workbook::create();
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Foo", "Sheet1!$A$1")));
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::vector<std::uint8_t> patched = saved.value();
   std::string bin;
   ASSERT_TRUE(test::extract_part(test::span_of(patched), "xl/workbook.bin", &bin));
@@ -775,7 +775,7 @@ TEST(XlsbWriteReadSymmetry, FunctionFlagWithoutAMacroIsDroppedAndCounted) {
   patched = test::replace_part(test::span_of(patched), "xl/workbook.bin", bin);
   ASSERT_FALSE(patched.empty());
   auto loaded = io::xlsb::read_xlsb(test::span_of(patched));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   EXPECT_EQ(loaded.value().skipped_feature_count, 1U);
   ASSERT_EQ(loaded.value().workbook.defined_names().size(), 1U);
   EXPECT_EQ(loaded.value().workbook.defined_names()[0].macro_kind, NameMacroKind::kNone);
@@ -814,7 +814,7 @@ TEST(XlsbWriteReadSymmetry, MacroNameStringsAreDroppedAndCounted) {
       test::replace_part(test::span_of(bytes), "xl/workbook.bin", std::string(rebuilt.begin(), rebuilt.end()));
   ASSERT_FALSE(package.empty());
   auto loaded = io::xlsb::read_xlsb(test::span_of(package));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   EXPECT_EQ(loaded.value().skipped_feature_count, 1U);
   EXPECT_EQ(NamedDefinedName(loaded.value().workbook, "Foo").macro_kind, NameMacroKind::kCommand);
 }
@@ -835,13 +835,13 @@ Workbook LoadXlsbFixture(const char* name, const io::ReadOptions& options = {}) 
   const std::vector<std::uint8_t> bytes = test::read_file_bytes(FixturePath(name));
   EXPECT_FALSE(bytes.empty()) << name;
   auto loaded = io::xlsb::read_xlsb(test::span_of(bytes), options);
-  EXPECT_TRUE(static_cast<bool>(loaded)) << name << ": " << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << name << ": " << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
 Workbook LoadXlsxFixture(const char* name, const io::ReadOptions& options = {}) {
   auto loaded = io::read_ooxml(test::span_of(test::read_file_bytes(FixturePath(name))), options);
-  EXPECT_TRUE(static_cast<bool>(loaded)) << name << ": " << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << name << ": " << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
@@ -867,14 +867,14 @@ TEST(XlsbBuiltinName, BuiltinFlagMakesTheEnglishTextTheBuiltin) {
   EXPECT_EQ(xlsb.sheet(0).cell_at(0U, 4U)->formula_text, xlsx.sheet(0).cell_at(0U, 4U)->formula_text);
 
   auto saved = io::xlsb::write_xlsb(xlsb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const auto excel = NamePayloads(test::read_file_bytes(FixturePath("xlsb_builtin_name/builtin.xlsb")));
   const auto ours = NamePayloads(saved.value());
   EXPECT_EQ(NameFlags(PayloadOf(ours, "Print_Area")), 0x20U);
   EXPECT_EQ(PayloadOf(ours, "Print_Area"), PayloadOf(excel, "Print_Area"));
   EXPECT_EQ(PayloadOf(ours, "Ctl_8"), PayloadOf(excel, "Ctl_8"));
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   EXPECT_EQ(DefinedNameTexts(reloaded.value().workbook), names);
 }
 
@@ -898,7 +898,7 @@ TEST(XlsbBuiltinName, EnglishTextWithoutTheFlagIsAnOrdinaryNameInGerman) {
   EXPECT_EQ(xlsb.sheet(0).cell_at(0U, 4U)->formula_text, xlsx.sheet(0).cell_at(0U, 4U)->formula_text);
 
   auto saved = io::xlsb::write_xlsb(xlsb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const auto excel = NamePayloads(test::read_file_bytes(FixturePath("xlsb_builtin_name/ordinary.xlsb")));
   EXPECT_EQ(PayloadOf(NamePayloads(saved.value()), "Print_Area"), PayloadOf(excel, "Print_Area"));
 }
@@ -920,7 +920,7 @@ TEST(XlsbBuiltinName, EnglishTextWithoutTheFlagIsThePrintAreaInEnglish) {
   EXPECT_EQ(ours.sheet(0).cell_at(0U, 4U)->formula_text, excel.sheet(0).cell_at(0U, 4U)->formula_text);
 
   auto saved = io::xlsb::write_xlsb(ours);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const auto excel_xlsb = NamePayloads(test::read_file_bytes(FixturePath("xlsb_builtin_name/ordinary_en_saved.xlsb")));
   EXPECT_EQ(NameFlags(PayloadOf(NamePayloads(saved.value()), "Print_Area")), 0x20U);
   EXPECT_EQ(PayloadOf(NamePayloads(saved.value()), "Print_Area"), PayloadOf(excel_xlsb, "Print_Area"));
@@ -932,7 +932,7 @@ TEST(XlsbBuiltinName, FlagOnAnotherNameIsDropped) {
   const Workbook wb = LoadXlsbFixture("xlsb_builtin_name/flag_on_other_name.xlsb");
   EXPECT_EQ(DefinedNameTexts(wb), (std::vector<std::string>{"Ctl_8", "_xlnm.Print_Area"}));
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const auto excel =
       NamePayloads(test::read_file_bytes(FixturePath("xlsb_builtin_name/flag_on_other_name_saved.xlsb")));
   EXPECT_EQ(PayloadOf(NamePayloads(saved.value()), "Ctl_8"), PayloadOf(excel, "Ctl_8"));
@@ -946,7 +946,7 @@ TEST(XlsbBuiltinName, FilterDatabaseLoadsAsTheAutoFilterName) {
   ASSERT_EQ(DefinedNameTexts(wb), (std::vector<std::string>{"_xlnm._FilterDatabase"}));
   EXPECT_TRUE(wb.defined_names()[0].hidden);
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const auto excel = NamePayloads(test::read_file_bytes(FixturePath(fixture)));
   EXPECT_EQ(NameFlags(PayloadOf(NamePayloads(saved.value()), "_FilterDatabase")), 0x21U);
   EXPECT_EQ(PayloadOf(NamePayloads(saved.value()), "_FilterDatabase"), PayloadOf(excel, "_FilterDatabase"));
@@ -986,7 +986,7 @@ TEST(XlsbBuiltinName, PrefixedTextWithoutTheFlagLoadsAsTheBuiltin) {
     EXPECT_NE(std::find(ours.begin(), ours.end(), stored), ours.end());
 
     auto saved = io::xlsb::write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(NameFlags(PayloadOf(NamePayloads(saved.value()), c.builtin)), c.our_flags);
     EXPECT_EQ(NameFlags(PayloadOf(NamePayloads(test::read_file_bytes(FixturePath(c.excel_xlsb))), stored)),
               c.excel_flags);
@@ -999,11 +999,11 @@ TEST(XlsbBuiltinName, EnginePrintAreaIsWrittenAsABuiltin) {
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Print_Area", "Sheet1!$A$1:$B$2")));
   ASSERT_EQ(DefinedNameTexts(wb), (std::vector<std::string>{"_xlnm.Print_Area"}));
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::string record = PayloadOf(NamePayloads(saved.value()), "Print_Area");
   EXPECT_EQ(NameFlags(record), 0x20U);
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   const Workbook& after = reloaded.value().workbook;
   ASSERT_EQ(DefinedNameTexts(after), (std::vector<std::string>{"_xlnm.Print_Area"}));
   EXPECT_EQ(after.defined_names()[0].local_sheet_id, 0);
@@ -1034,14 +1034,14 @@ TEST(XlsbWriteReadSymmetry, UnionNameBodiesKeepTheirSpelling) {
     EXPECT_EQ(seen, 3U) << format;
   };
   auto saved_xlsb = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved_xlsb)) << saved_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved_xlsb)) << saved_xlsb.error().message();
   auto from_xlsb = io::xlsb::read_xlsb(test::span_of(saved_xlsb.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   check(from_xlsb.value().workbook, "xlsb");
   auto saved_xlsx = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved_xlsx)) << saved_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved_xlsx)) << saved_xlsx.error().message();
   auto from_xlsx = io::read_ooxml(test::span_of(saved_xlsx.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   check(from_xlsx.value().workbook, "xlsx");
 }
 

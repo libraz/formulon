@@ -451,12 +451,12 @@ std::string SavedSheetXml(std::string_view sheet) {
   });
 
   auto load_or = io::read_ooxml(SpanOf(source));
-  EXPECT_TRUE(static_cast<bool>(load_or)) << load_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(load_or)) << load_or.error().message();
   if (!load_or) {
     return {};
   }
   auto save_or = load_or.value().workbook.save();
-  EXPECT_TRUE(static_cast<bool>(save_or)) << save_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(save_or)) << save_or.error().message();
   if (!save_or) {
     return {};
   }

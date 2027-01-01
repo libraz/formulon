@@ -114,7 +114,7 @@ TEST(XlsbPivotCacheDefinitionRecords, RoundTripsEveryCorpusPart) {
     for (const auto& [name, bytes] : package_parts) {
       ++parts;
       auto doc = decode_pivot_cache_definition(SpanOf(bytes));
-      ASSERT_TRUE(doc) << path << " " << name << ": " << doc.error().message << " " << doc.error().context;
+      ASSERT_TRUE(doc) << path << " " << name << ": " << doc.error().message() << " " << doc.error().context();
       EXPECT_EQ(encode_pivot_cache_definition(doc.value()), bytes) << path << " " << name;
     }
   }
@@ -131,7 +131,7 @@ TEST(XlsbPivotCacheDefinitionRecords, ReadsPastTheUnsetTailAndWritesWithoutIt) {
   for (const char* name : {"t_a2", "t_b", "t_cut"}) {
     const std::vector<std::uint8_t> bytes = PartNamed(Fixture(root + name + ".xlsb"), part);
     auto doc = decode_pivot_cache_definition(SpanOf(bytes));
-    ASSERT_TRUE(doc) << name << ": " << doc.error().message;
+    ASSERT_TRUE(doc) << name << ": " << doc.error().message();
     EXPECT_FALSE(doc.value().refreshed_by.has_value()) << name;
     EXPECT_EQ(doc.value().refreshed_date, 0.0) << name;
     const std::vector<std::uint8_t> written = encode_pivot_cache_definition(doc.value());
@@ -212,7 +212,7 @@ TEST(XlsbPivotCacheDefinitionRecords, SourceNamesARangeANameOrATable) {
     const std::string part = "xl/pivotCache/pivotCacheDefinition1.bin";
     const std::vector<std::uint8_t> bytes = PartNamed(path, part);
     auto doc = decode_pivot_cache_definition(SpanOf(bytes));
-    ASSERT_TRUE(doc) << doc.error().message;
+    ASSERT_TRUE(doc) << doc.error().message();
     const std::string source = StartTag(TwinXml(path, part), "worksheetSource");
     EXPECT_EQ(doc.value().source.sheet, c.sheet);
     EXPECT_EQ(doc.value().source.name, c.name);
@@ -238,7 +238,7 @@ TEST(XlsbPivotCacheDefinitionRecords, CalculatedFieldsCarryFormulaAndNames) {
     const std::string part = "xl/pivotCache/pivotCacheDefinition1.bin";
     const std::vector<std::uint8_t> bytes = PartNamed(path, part);
     auto doc = decode_pivot_cache_definition(SpanOf(bytes));
-    ASSERT_TRUE(doc) << doc.error().message;
+    ASSERT_TRUE(doc) << doc.error().message();
     const std::string xml = TwinXml(path, part);
     std::size_t formulas = 0;
     for (std::size_t at = xml.find(" formula=\""); at != std::string::npos; at = xml.find(" formula=\"", at + 1U)) {
@@ -319,7 +319,7 @@ TEST(XlsbPivotCacheDefinitionRecords, UnusedNumberItemsAreAttributedNumbers) {
   const auto bytes =
       PartNamed(Fixture("xlsb_pivot_twins/g2_numgroup_auto_widen.xlsb"), "xl/pivotCache/pivotCacheDefinition1.bin");
   auto decoded = decode_pivot_cache_definition(SpanOf(bytes));
-  ASSERT_TRUE(decoded) << decoded.error().message;
+  ASSERT_TRUE(decoded) << decoded.error().message();
   const pcd::Document& doc = decoded.value();
   ASSERT_EQ(doc.fields.size(), 5U);
   const pcd::Field& amt = doc.fields[3];
@@ -449,7 +449,7 @@ TEST(XlsbPivotCacheDefinitionRecords, LoneItemRecordsRoundTrip) {
       const std::string package = Fixture(std::string("xlsb_parity/pivot/") + stem + save);
       const auto bytes = PartNamed(package, "xl/pivotCache/pivotCacheDefinition1.bin");
       auto decoded = decode_pivot_cache_definition(SpanOf(bytes));
-      ASSERT_TRUE(decoded) << package << ": " << decoded.error().message;
+      ASSERT_TRUE(decoded) << package << ": " << decoded.error().message();
       EXPECT_EQ(encode_pivot_cache_definition(decoded.value()), bytes) << package;
     }
   }
@@ -465,7 +465,7 @@ TEST(XlsbPivotCacheDefinitionRecords, RichCacheRoundTripsAndMatchesItsTwin) {
     const std::string package = Fixture(std::string("pivot_rich_records/") + stem + ".xlsb");
     const auto bytes = PartNamed(package, name);
     auto doc = decode_pivot_cache_definition(SpanOf(bytes));
-    ASSERT_TRUE(doc) << package << ": " << doc.error().message;
+    ASSERT_TRUE(doc) << package << ": " << doc.error().message();
     EXPECT_EQ(encode_pivot_cache_definition(doc.value()), bytes) << package;
     const std::string xml = TwinXml(package, name);
     EXPECT_EQ(Attr(StartTag(xml, "pivotCacheDefinition"), "invalid"), "1") << package;
@@ -481,13 +481,13 @@ TEST(XlsbPivotCacheDefinitionRecords, RichCacheRoundTripsAndMatchesItsTwin) {
 TEST(XlsbPivotCacheDefinitionRecords, RichInfoNeedsTheInvalidFlag) {
   const std::string name = std::string(kPartPrefix) + "1.bin";
   auto rich = decode_pivot_cache_definition(SpanOf(PartNamed(Fixture("pivot_rich_records/one_picture.xlsb"), name)));
-  ASSERT_TRUE(rich) << rich.error().message;
+  ASSERT_TRUE(rich) << rich.error().message();
   pcd::Document without_flag = rich.value();
   without_flag.flags = static_cast<std::uint8_t>(without_flag.flags & ~pcd::kCacheInvalid);
   without_flag.records_rel_id = "rId1";
   auto decoded = decode_pivot_cache_definition(SpanOf(encode_pivot_cache_definition(without_flag)));
   ASSERT_FALSE(decoded);
-  EXPECT_EQ(decoded.error().message.rfind("unmeasured", 0), 0U) << decoded.error().message;
+  EXPECT_EQ(decoded.error().message().rfind("unmeasured", 0), 0U) << decoded.error().message();
 }
 
 // Without richInfo the flag marks the records invalid; Excel names the records part or not (Mac Excel 16.118).
@@ -497,7 +497,7 @@ TEST(XlsbPivotCacheDefinitionRecords, InvalidFlagWithoutRichInfoRoundTrips) {
        {"pivot_cache_index/invalid_short_last.xlsb", "pivot_cache_index/invalid_no_records.xlsb"}) {
     const auto bytes = PartNamed(Fixture(fixture), name);
     auto doc = decode_pivot_cache_definition(SpanOf(bytes));
-    ASSERT_TRUE(doc) << fixture << ": " << doc.error().message;
+    ASSERT_TRUE(doc) << fixture << ": " << doc.error().message();
     EXPECT_NE(doc.value().flags & pcd::kCacheInvalid, 0U) << fixture;
     EXPECT_FALSE(doc.value().rich.has_value()) << fixture;
     EXPECT_EQ(doc.value().last_refresh_features, std::vector<std::string>{"Autorefresh"}) << fixture;
@@ -510,7 +510,7 @@ TEST(XlsbPivotCacheDefinitionRecords, SeveralRefreshFeaturesRoundTrip) {
   const std::string name = std::string(kPartPrefix) + "1.bin";
   const auto bytes = PartNamed(Fixture("pivot_rich_records/one_picture_autorefresh.xlsb"), name);
   auto doc = decode_pivot_cache_definition(SpanOf(bytes));
-  ASSERT_TRUE(doc) << doc.error().message;
+  ASSERT_TRUE(doc) << doc.error().message();
   EXPECT_EQ(doc.value().last_refresh_features, (std::vector<std::string>{"RichData", "Autorefresh"}));
   EXPECT_EQ(encode_pivot_cache_definition(doc.value()), bytes);
 }
@@ -520,13 +520,13 @@ TEST(XlsbPivotCacheDefinitionRecords, AnyRefreshFeatureRoundTrips) {
   const std::string name = std::string(kPartPrefix) + "1.bin";
   auto doc =
       decode_pivot_cache_definition(SpanOf(PartNamed(Fixture("pivot_cache_index/invalid_no_records.xlsb"), name)));
-  ASSERT_TRUE(doc) << doc.error().message;
+  ASSERT_TRUE(doc) << doc.error().message();
   for (const char* text : {"Future & <Next>", ""}) {
     pcd::Document other = doc.value();
     other.last_refresh_features = {text};
     const std::vector<std::uint8_t> bytes = encode_pivot_cache_definition(other);
     auto decoded = decode_pivot_cache_definition(SpanOf(bytes));
-    ASSERT_TRUE(decoded) << text << ": " << decoded.error().message;
+    ASSERT_TRUE(decoded) << text << ": " << decoded.error().message();
     EXPECT_EQ(decoded.value().last_refresh_features, std::vector<std::string>{text});
     EXPECT_EQ(encode_pivot_cache_definition(decoded.value()), bytes) << text;
   }
@@ -538,7 +538,7 @@ TEST(XlsbPivotCacheDefinitionRecords, UnknownRecordInsideAFieldIsRefused) {
     auto decoded = decode_pivot_cache_definition(SpanOf(InsertAfterFirst(base, after, 999)));
     ASSERT_FALSE(decoded) << after;
     EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbUnknownRecord) << after;
-    EXPECT_NE(decoded.error().message.rfind("unmeasured", 0), 0U) << decoded.error().message;
+    EXPECT_NE(decoded.error().message().rfind("unmeasured", 0), 0U) << decoded.error().message();
   }
 }
 
@@ -593,7 +593,7 @@ TEST(XlsbPivotCacheDefinitionRecords, AShortFixedLayoutGivesItsFirstCutFieldsErr
         auto decoded = decode_pivot_cache_definition(SpanOf(CutFirst(days, c.type, size)));
         ASSERT_FALSE(decoded);
         EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
-        EXPECT_EQ(decoded.error().message, FieldReadMessage(width));
+        EXPECT_EQ(decoded.error().message(), FieldReadMessage(width));
       }
       end += width;
     }

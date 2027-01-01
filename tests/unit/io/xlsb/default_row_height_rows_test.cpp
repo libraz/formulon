@@ -62,9 +62,9 @@ void ExpectRowStatesSheetDefault(double invalid_height) {
   sheet.mutable_format_defaults().default_row_height = invalid_height;
   sheet.mutable_format_defaults().has_default_row_height = true;
   auto saved = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto loaded = read_xlsb(Span(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const SheetFormatDefaults& defaults = loaded.value().workbook.sheet(0).format_defaults();
   const auto twips = static_cast<std::uint16_t>(defaults.default_row_height * kTwipsPerPoint);
   const std::vector<std::uint16_t> heights = RowHeights(saved.value());

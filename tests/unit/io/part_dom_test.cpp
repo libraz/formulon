@@ -79,8 +79,8 @@ TEST(PartDom, MalformedPartIsXmlParseError) {
   auto loaded = load_part_dom(wb, kPath, "test", doc);
   ASSERT_FALSE(static_cast<bool>(loaded));
   EXPECT_EQ(loaded.error().code, FormulonErrorCode::kIoXmlParse);
-  EXPECT_NE(loaded.error().context.find("context=test"), std::string::npos);
-  EXPECT_NE(loaded.error().context.find(kPath), std::string::npos);
+  EXPECT_NE(loaded.error().context().find("context=test"), std::string::npos);
+  EXPECT_NE(loaded.error().context().find(kPath), std::string::npos);
 }
 
 }  // namespace

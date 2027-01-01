@@ -101,7 +101,7 @@ date_time::CivilTime CfCaptureClock() {
   }
   const auto captured = ::formulon::tests::oracle::capture_clock(parsed.value());
   if (!captured.has_value()) {
-    ADD_FAILURE() << path << ": " << captured.error().message;
+    ADD_FAILURE() << path << ": " << captured.error().message();
     return {};
   }
   return captured.value();

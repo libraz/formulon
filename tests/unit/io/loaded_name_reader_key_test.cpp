@@ -107,7 +107,7 @@ io::ReadOptions Under(ExcelProfile profile) {
 
 Workbook LoadXlsx(const std::vector<std::uint8_t>& bytes, ExcelProfile profile = mac_365_en_us_profile()) {
   auto loaded = io::read_ooxml(test::span_of(bytes), Under(profile));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
@@ -115,12 +115,12 @@ Workbook LoadXlsx(const std::vector<std::uint8_t>& bytes, ExcelProfile profile =
 Workbook LoadAsXlsb(const std::vector<std::uint8_t>& xlsx) {
   const Workbook unfolded = LoadXlsx(xlsx, ExcelProfile{ExcelHost::kMac365, ExcelLocale::kDeDE});
   auto saved = io::xlsb::write_xlsb(unfolded);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   if (!saved) {
     return Workbook::create_empty();
   }
   auto loaded = io::xlsb::read_xlsb(test::span_of(saved.value()), Under(mac_365_en_us_profile()));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 

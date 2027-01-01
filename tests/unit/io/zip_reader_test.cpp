@@ -88,7 +88,7 @@ TEST(ZipReader, OpenSucceedsOnWriterOutput) {
   const std::vector<std::uint8_t> bytes = MakeMinimalXlsx();
   ZipReader zip;
   auto result = zip.open(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result)) << "open failed: " << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << "open failed: " << result.error().message();
 }
 
 TEST(ZipReader, EntryCountMatchesWriterParts) {
@@ -126,7 +126,7 @@ TEST(ZipReader, ReadEntryReturnsDecompressedBytes) {
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes))));
 
   auto wb_or = zip.read_entry("xl/workbook.xml");
-  ASSERT_TRUE(static_cast<bool>(wb_or)) << "read_entry failed: " << wb_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(wb_or)) << "read_entry failed: " << wb_or.error().message();
   const std::vector<std::uint8_t>& wb = wb_or.value();
   EXPECT_GT(wb.size(), 0U);
   // The body must be a valid XML document (we do not parse here, just
@@ -158,7 +158,7 @@ TEST(ZipReader, ReadEntryReportsEncryptedPartDistinctly) {
   auto result = zip.read_entry("xl/workbook.xml");
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kIoZipEncrypted);
-  EXPECT_NE(result.error().context.find("entry=xl/workbook.xml"), std::string::npos);
+  EXPECT_NE(result.error().context().find("entry=xl/workbook.xml"), std::string::npos);
 }
 
 TEST(ZipReader, OpenRejectsNonZipBuffer) {
@@ -490,7 +490,7 @@ TEST(ZipReader, EmbeddedNulDoesNotAliasEntryNameOrSpendExtractionBudget) {
   }
 
   auto known = zip.read_entry("known");
-  ASSERT_TRUE(static_cast<bool>(known)) << known.error().message;
+  ASSERT_TRUE(static_cast<bool>(known)) << known.error().message();
   EXPECT_EQ(known.value(), (std::vector<std::uint8_t>{'x'}));
 }
 
@@ -542,7 +542,7 @@ TEST(ZipReader, ReadEntryRejectsZipBombSizedEntry) {
   EXPECT_EQ(result.error().code, FormulonErrorCode::kSecurityResourceLimit);
   // Context must mention the offending entry so callers can attribute
   // the rejection in logs.
-  EXPECT_NE(result.error().context.find("entry=huge.bin"), std::string::npos);
+  EXPECT_NE(result.error().context().find("entry=huge.bin"), std::string::npos);
 }
 
 TEST(ZipReader, ReadEntryAcceptsBelowCapEntry) {
@@ -555,7 +555,7 @@ TEST(ZipReader, ReadEntryAcceptsBelowCapEntry) {
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes))));
 
   auto result = zip.read_entry("ok.bin");
-  ASSERT_TRUE(static_cast<bool>(result)) << "read_entry failed: " << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << "read_entry failed: " << result.error().message();
   EXPECT_EQ(result.value().size(), kPayloadBytes);
 }
 
@@ -568,8 +568,8 @@ TEST(ZipReader, OpenRejectsTooManyParts) {
   auto result = zip.open(SpanOf(bytes));
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(result.error().context, "part=zip_parts requested=" + std::to_string(kMaxParts + 1) +
-                                        " limit=" + std::to_string(kMaxParts) + " context=zip_reader");
+  EXPECT_EQ(result.error().context(), "part=zip_parts requested=" + std::to_string(kMaxParts + 1) +
+                                          " limit=" + std::to_string(kMaxParts) + " context=zip_reader");
   // The reader must surface as not-open after a refused open(); subsequent
   // reads return a not-open / not-found error rather than aliasing into a
   // half-initialised miniz handle.
@@ -582,7 +582,7 @@ TEST(ZipReader, OpenRejectsDuplicateNonDirectoryNames) {
   auto result = zip.open(SpanOf(bytes));
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kIoZipCorrupt);
-  EXPECT_NE(result.error().context.find("duplicate_entry=duplicate.bin"), std::string::npos);
+  EXPECT_NE(result.error().context().find("duplicate_entry=duplicate.bin"), std::string::npos);
   EXPECT_EQ(zip.entry_count(), 0U);
 }
 
@@ -603,9 +603,10 @@ TEST(ZipReader, ReadEntryRejectsHighRatioEntry) {
   auto result = zip.read_entry("zeros.bin");
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kIoZipBomb);
-  EXPECT_EQ(result.error().context.rfind("part=zip_entry_ratio requested=", 0U), 0U) << result.error().context;
-  EXPECT_NE(result.error().context.find(" limit=" + std::to_string(kMaxRatio) + " entry=zeros.bin"), std::string::npos);
-  EXPECT_NE(result.error().context.find("entry=zeros.bin"), std::string::npos);
+  EXPECT_EQ(result.error().context().rfind("part=zip_entry_ratio requested=", 0U), 0U) << result.error().context();
+  EXPECT_NE(result.error().context().find(" limit=" + std::to_string(kMaxRatio) + " entry=zeros.bin"),
+            std::string::npos);
+  EXPECT_NE(result.error().context().find("entry=zeros.bin"), std::string::npos);
 }
 
 TEST(ZipReader, ReadEntryRejectsCumulativeTotal) {
@@ -621,20 +622,20 @@ TEST(ZipReader, ReadEntryRejectsCumulativeTotal) {
   for (int i = 0; i < 4; ++i) {
     const std::string name = "blob_" + std::to_string(i) + ".bin";
     auto ok = zip.read_entry(name);
-    ASSERT_TRUE(static_cast<bool>(ok)) << "read_entry failed at i=" << i << ": " << ok.error().message;
+    ASSERT_TRUE(static_cast<bool>(ok)) << "read_entry failed at i=" << i << ": " << ok.error().message();
     EXPECT_EQ(ok.value().size(), kCumulativeChunkBytes);
   }
 
   auto reread = zip.read_entry("blob_0.bin");
   ASSERT_FALSE(static_cast<bool>(reread));
   EXPECT_EQ(reread.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(reread.error().context,
+  EXPECT_EQ(reread.error().context(),
             CumulativeOverflowContext("blob_0.bin", kCumulativeCeilingBytes, kCumulativeChunkBytes));
 
   auto over = zip.read_entry("one.bin");
   ASSERT_FALSE(static_cast<bool>(over));
   EXPECT_EQ(over.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(over.error().context, CumulativeOverflowContext("one.bin", kCumulativeCeilingBytes, 1U));
+  EXPECT_EQ(over.error().context(), CumulativeOverflowContext("one.bin", kCumulativeCeilingBytes, 1U));
 
   // A miniz validation failure after the budget charge must also consume the
   // advertised bytes. The corrupted first entry plus three valid entries
@@ -650,17 +651,17 @@ TEST(ZipReader, ReadEntryRejectsCumulativeTotal) {
   for (int i = 1; i < 4; ++i) {
     const std::string name = "blob_" + std::to_string(i) + ".bin";
     auto ok = corrupt_zip.read_entry(name);
-    ASSERT_TRUE(static_cast<bool>(ok)) << "read_entry failed at i=" << i << ": " << ok.error().message;
+    ASSERT_TRUE(static_cast<bool>(ok)) << "read_entry failed at i=" << i << ": " << ok.error().message();
     EXPECT_EQ(ok.value().size(), kCumulativeChunkBytes);
   }
   auto charged_failure_over = corrupt_zip.read_entry("one.bin");
   ASSERT_FALSE(static_cast<bool>(charged_failure_over));
   EXPECT_EQ(charged_failure_over.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(charged_failure_over.error().context, CumulativeOverflowContext("one.bin", kCumulativeCeilingBytes, 1U));
+  EXPECT_EQ(charged_failure_over.error().context(), CumulativeOverflowContext("one.bin", kCumulativeCeilingBytes, 1U));
 
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes), kCumulativeCeilingBytes)));
   auto reopened = zip.read_entry("one.bin");
-  ASSERT_TRUE(static_cast<bool>(reopened)) << "post-reopen read_entry failed: " << reopened.error().message;
+  ASSERT_TRUE(static_cast<bool>(reopened)) << "post-reopen read_entry failed: " << reopened.error().message();
   ASSERT_EQ(reopened.value().size(), 1U);
   EXPECT_EQ(reopened.value()[0], 0xA5u);
 }
@@ -678,13 +679,13 @@ TEST(ZipReader, OpenCeilingOnlyTightensTheCumulativeBudget) {
   auto over = zip.read_entry("blob_2.bin");
   ASSERT_FALSE(static_cast<bool>(over));
   EXPECT_EQ(over.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_NE(over.error().context.find("limit=" + std::to_string(2U * kCumulativeChunkBytes)), std::string::npos);
+  EXPECT_NE(over.error().context().find("limit=" + std::to_string(2U * kCumulativeChunkBytes)), std::string::npos);
 
   // A request above the default cannot raise it: the open is refused.
   auto raised = zip.open(SpanOf(bytes), std::numeric_limits<std::size_t>::max());
   ASSERT_FALSE(static_cast<bool>(raised));
   EXPECT_EQ(raised.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(raised.error().context.rfind("part=zip_total_bytes requested=", 0), 0U) << raised.error().context;
+  EXPECT_EQ(raised.error().context().rfind("part=zip_total_bytes requested=", 0), 0U) << raised.error().context();
 }
 
 TEST(ZipReader, CumulativeBudgetSurvivesMoveConstructionAndAssignment) {
@@ -700,20 +701,20 @@ TEST(ZipReader, CumulativeBudgetSurvivesMoveConstructionAndAssignment) {
   for (int i = 1; i < 4; ++i) {
     const std::string name = "blob_" + std::to_string(i) + ".bin";
     auto ok = move_constructed.read_entry(name);
-    ASSERT_TRUE(static_cast<bool>(ok)) << "move-construction read failed at i=" << i << ": " << ok.error().message;
+    ASSERT_TRUE(static_cast<bool>(ok)) << "move-construction read failed at i=" << i << ": " << ok.error().message();
     EXPECT_EQ(ok.value().size(), kCumulativeChunkBytes);
   }
   auto construct_over = move_constructed.read_entry("one.bin");
   ASSERT_FALSE(static_cast<bool>(construct_over));
   EXPECT_EQ(construct_over.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(construct_over.error().context, CumulativeOverflowContext("one.bin", kCumulativeCeilingBytes, 1U));
+  EXPECT_EQ(construct_over.error().context(), CumulativeOverflowContext("one.bin", kCumulativeCeilingBytes, 1U));
 
   ZipReader move_assigned;
   move_assigned = std::move(move_constructed);
   auto assignment_over = move_assigned.read_entry("one.bin");
   ASSERT_FALSE(static_cast<bool>(assignment_over));
   EXPECT_EQ(assignment_over.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(assignment_over.error().context, CumulativeOverflowContext("one.bin", kCumulativeCeilingBytes, 1U));
+  EXPECT_EQ(assignment_over.error().context(), CumulativeOverflowContext("one.bin", kCumulativeCeilingBytes, 1U));
 }
 
 TEST(ZipReader, PolicyRejectionsDoNotConsumeCumulativeBudget) {
@@ -746,19 +747,19 @@ TEST(ZipReader, PolicyRejectionsDoNotConsumeCumulativeBudget) {
     auto rejected = zip.read_entry(rejected_name);
     ASSERT_FALSE(static_cast<bool>(rejected));
     EXPECT_EQ(rejected.error().code, expected_code);
-    EXPECT_NE(rejected.error().context.find(expected_limit), std::string::npos);
+    EXPECT_NE(rejected.error().context().find(expected_limit), std::string::npos);
 
     for (int i = 0; i < 4; ++i) {
       const std::string name = "blob_" + std::to_string(i) + ".bin";
       auto ok = zip.read_entry(name);
       ASSERT_TRUE(static_cast<bool>(ok)) << "read after " << rejected_name << " failed at i=" << i << ": "
-                                         << ok.error().message;
+                                         << ok.error().message();
       EXPECT_EQ(ok.value().size(), kCumulativeChunkBytes);
     }
     auto over = zip.read_entry("one.bin");
     ASSERT_FALSE(static_cast<bool>(over));
     EXPECT_EQ(over.error().code, FormulonErrorCode::kSecurityResourceLimit);
-    EXPECT_EQ(over.error().context, CumulativeOverflowContext("one.bin", kCumulativeCeilingBytes, 1U));
+    EXPECT_EQ(over.error().context(), CumulativeOverflowContext("one.bin", kCumulativeCeilingBytes, 1U));
   };
 
   assert_boundary_after_rejection("encrypted.bin", FormulonErrorCode::kIoZipEncrypted, "entry=encrypted.bin");

@@ -105,7 +105,7 @@ TEST(PtgCodecUdfCall, AlwaysCalcCombinesRegisteredAndOtherCauses) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
 
   auto xlsx = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   EXPECT_EQ(xlsx.value().diagnostics.downgraded_formula_count, 0U);
   for (std::uint32_t row = 0U; row < formulas.size(); ++row) {
     const std::string cell = "A" + std::to_string(row + 1U);
@@ -143,7 +143,7 @@ TEST(PtgCodecUdfCall, StaleRegisteredHostCellStaysUnmarkedUnderAutomaticCalculat
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=SUM(1,2)")));
 
   auto xlsx = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const auto host_ca = XlsxFormulaHasCa(xlsx.value().bytes, "A1", __LINE__);
   const auto sum_ca = XlsxFormulaHasCa(xlsx.value().bytes, "A2", __LINE__);
   ASSERT_TRUE(host_ca.has_value());
@@ -152,7 +152,7 @@ TEST(PtgCodecUdfCall, StaleRegisteredHostCellStaysUnmarkedUnderAutomaticCalculat
   EXPECT_TRUE(*sum_ca);
 
   auto xlsb = WriteWithoutFormulaDowngradeLog(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   const auto formulas = FormulaCells(ReadPart(xlsb.value().bytes, "xl/worksheets/sheet1.bin"), __LINE__);
   ASSERT_NE(formulas.count(CellKey{0U, 0U}), 0U);
   ASSERT_NE(formulas.count(CellKey{1U, 0U}), 0U);
@@ -170,7 +170,7 @@ TEST(PtgCodecUdfCall, BlockedDynamicArrayKeepsAlwaysCalcWithRegisteredManualHost
   ASSERT_TRUE(wb.sheet(0U).blocked_spill_footprint_at(0U, 0U).has_value());
 
   auto xlsx = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const auto xlsx_ca = XlsxFormulaHasCa(xlsx.value().bytes, "A1", __LINE__);
   ASSERT_TRUE(xlsx_ca.has_value());
   EXPECT_TRUE(*xlsx_ca);
@@ -203,7 +203,7 @@ TEST(PtgCodecUdfCall, DynamicArrayAlwaysCalcMatchesBetweenContainers) {
   wb.sheet(0U).set_cell_cached_value(1U, 0U, Value::number(1.0));
 
   auto xlsx = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   for (const auto& [cell_ref, expected] : {std::pair{"A1", true}, std::pair{"A2", false}}) {
     const auto has_aca = XlsxFormulaHasAca(xlsx.value().bytes, cell_ref, __LINE__);
     ASSERT_TRUE(has_aca.has_value()) << cell_ref;
@@ -238,7 +238,7 @@ TEST(PtgCodecUdfCall, RegisteredHostInDefinedNameBodySetsAlwaysCalcAndSuppresses
   ASSERT_TRUE(wb.saves_stale_formulas());
 
   auto xlsx = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const auto always_ca = XlsxFormulaHasCa(xlsx.value().bytes, "A1", __LINE__);
   const auto manual_ca = XlsxFormulaHasCa(xlsx.value().bytes, "A2", __LINE__);
   ASSERT_TRUE(always_ca.has_value());
@@ -247,7 +247,7 @@ TEST(PtgCodecUdfCall, RegisteredHostInDefinedNameBodySetsAlwaysCalcAndSuppresses
   EXPECT_FALSE(*manual_ca);
 
   auto xlsb = WriteWithoutFormulaDowngradeLog(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   const auto cells = FormulaCells(ReadPart(xlsb.value().bytes, "xl/worksheets/sheet1.bin"), __LINE__);
   ASSERT_NE(cells.count(CellKey{0U, 0U}), 0U);
   ASSERT_NE(cells.count(CellKey{1U, 0U}), 0U);
@@ -267,13 +267,13 @@ TEST(PtgCodecUdfCall, RegisteredManualFunctionOverridesLoadedAlwaysCalcMark) {
 
     if (extension == ".xlsx") {
       auto saved = io::write_ooxml_with_result(wb);
-      ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+      ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
       const auto has_ca = XlsxFormulaHasCa(saved.value().bytes, "F2", __LINE__);
       ASSERT_TRUE(has_ca.has_value());
       EXPECT_FALSE(*has_ca);
     } else {
       auto saved = WriteWithoutFormulaDowngradeLog(wb);
-      ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+      ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
       const auto cells = FormulaCells(ReadPart(saved.value().bytes, "xl/worksheets/sheet1.bin"), __LINE__);
       ASSERT_NE(cells.count(CellKey{1U, 5U}), 0U);
       EXPECT_EQ(cells.at(CellKey{1U, 5U}).flags & kFormulaAlwaysCalc, 0U);

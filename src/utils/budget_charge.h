@@ -36,8 +36,8 @@ inline Expected<void, Error> charge(ResourceBudget& budget, std::uint64_t count,
   }
   Error error = std::move(charged.error());
   if (!context.empty()) {
-    error.context.push_back(' ');
-    error.context.append(context);
+    error.append_context(" ");
+    error.append_context(context);
   }
   return error;
 }

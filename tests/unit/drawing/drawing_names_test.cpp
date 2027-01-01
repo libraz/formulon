@@ -80,7 +80,7 @@ class Book {
       return 0U;
     }
     auto pasted = restore_drawing(wb_, to_sheet, snap.value().data(), snap.value().size(), kDrawingRestoreNewId);
-    EXPECT_TRUE(static_cast<bool>(pasted)) << (pasted ? "" : pasted.error().message);
+    EXPECT_TRUE(static_cast<bool>(pasted)) << (pasted ? "" : pasted.error().message());
     return pasted ? pasted.value() : 0U;
   }
 
@@ -140,7 +140,7 @@ TEST(DrawingNames, JapaneseSessionNumbersLikeExcel) {
   EXPECT_EQ(book.Items(1), (Items{{2, "グラフ 1"}, {3, "グラフ 2"}, {4, "グラフ 3"}}));
 
   auto copy = book.wb().copy_sheet(0, 2, std::nullopt);
-  ASSERT_TRUE(static_cast<bool>(copy)) << copy.error().message;
+  ASSERT_TRUE(static_cast<bool>(copy)) << copy.error().message();
   EXPECT_EQ(book.Items(copy.value()),
             (Items{{2, "Sales"}, {3, "グラフ 2"}, {4, "グラフ 3"}, {5, "Sales"}, {6, "グラフ 5"}}));
 }

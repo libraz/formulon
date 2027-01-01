@@ -97,7 +97,7 @@ Workbook LoadFixture() {
     return Workbook::create_empty();
   }
   auto result_or = io::xlsb::read_xlsb(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(result_or)) << "read_xlsb failed: " << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << "read_xlsb failed: " << (result_or ? "" : result_or.error().message());
   if (!result_or) {
     return Workbook::create_empty();
   }
@@ -107,7 +107,7 @@ Workbook LoadFixture() {
 Workbook LoadAndRecalcFixture() {
   Workbook wb = LoadFixture();
   auto recalc_or = wb.recalc(eval::default_registry());
-  EXPECT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << (recalc_or ? "" : recalc_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << (recalc_or ? "" : recalc_or.error().message());
   return wb;
 }
 
@@ -340,7 +340,7 @@ TEST(XlsbFidelity, DefinedNameRateIsPresentAndUsedByH6) {
   EXPECT_TRUE(found) << "defined name 'Rate' not found";
 
   auto recalc_or = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << recalc_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << recalc_or.error().message();
   const Value h6 = wb.sheet(0).resolve_cell_value(5U, 7U);  // H6 == B1*Rate == 10*0.1
   ASSERT_TRUE(h6.is_number());
   EXPECT_EQ(h6.as_number(), 1.0);
@@ -407,7 +407,7 @@ Workbook LoadXlsxTwin() {
     return Workbook::create_empty();
   }
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << (result_or ? "" : result_or.error().message());
   if (!result_or) {
     return Workbook::create_empty();
   }
@@ -501,8 +501,8 @@ TEST(XlsbFidelity, SystemBackgroundIsStatedOnlyBesideATint) {
   const std::vector<std::uint8_t> xml_bytes = ReadFileBytes(stem + ".xlsx");
   auto from_binary = io::xlsb::read_xlsb(SpanOf(binary_bytes));
   auto from_xml = io::read_ooxml(SpanOf(xml_bytes));
-  ASSERT_TRUE(static_cast<bool>(from_binary)) << from_binary.error().message;
-  ASSERT_TRUE(static_cast<bool>(from_xml)) << from_xml.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_binary)) << from_binary.error().message();
+  ASSERT_TRUE(static_cast<bool>(from_xml)) << from_xml.error().message();
   const std::vector<FillRecord>& binary = from_binary.value().workbook.styles().fills;
   const std::vector<FillRecord>& xml = from_xml.value().workbook.styles().fills;
   ASSERT_EQ(binary.size(), xml.size());
@@ -546,7 +546,7 @@ TEST(XlsbFidelity, SpillFootprintDoesNotCountAsUndecodedFormulas) {
   const std::vector<std::uint8_t> bytes = ReadFileBytes(FixturePath());
   ASSERT_FALSE(bytes.empty());
   auto result_or = io::xlsb::read_xlsb(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   EXPECT_EQ(result_or.value().undecoded_formula_count, 0U);
 
   // F6 = SEQUENCE(3): the anchor keeps its formula and the footprint is
@@ -587,16 +587,16 @@ TEST(XlsbFidelity, SaveReloadPreservesFormulaTextAndValues) {
   ASSERT_EQ(wb.sheet_count(), 2U);
 
   auto saved_or = wb.save_as(WorkbookFormat::Xlsb);
-  ASSERT_TRUE(static_cast<bool>(saved_or)) << "save_as(Xlsb) failed: " << saved_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved_or)) << "save_as(Xlsb) failed: " << saved_or.error().message();
 
   const std::vector<std::uint8_t>& saved = saved_or.value();
   EXPECT_EQ(io::detect_workbook_format(SpanOf(saved)), WorkbookFormat::Xlsb);
 
   auto reloaded_or = io::xlsb::read_xlsb(SpanOf(saved));
-  ASSERT_TRUE(static_cast<bool>(reloaded_or)) << "reload after save_as failed: " << reloaded_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded_or)) << "reload after save_as failed: " << reloaded_or.error().message();
   Workbook reloaded = std::move(reloaded_or.value().workbook);
   auto recalc_or = reloaded.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc after reload failed: " << recalc_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc after reload failed: " << recalc_or.error().message();
 
   ASSERT_EQ(reloaded.sheet_count(), 2U);
   const Sheet& data = reloaded.sheet(0);

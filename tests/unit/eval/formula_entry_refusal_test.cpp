@@ -139,15 +139,15 @@ TEST(EntryRefusalCallee, AFileKeepsARefusedCallee) {
   const std::vector<std::uint8_t> bytes =
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), kSheet);
   auto loaded = io::read_ooxml(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   auto recalc = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message();
   for (std::uint32_t col = 1; col < 3U; ++col) {
     EXPECT_TRUE(wb.sheet(0).resolve_cell_value(0U, col).is_error()) << col;
   }
   auto saved = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string sheet;
   const ::testing::AssertionResult got_sheet =
       test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet);
@@ -169,13 +169,13 @@ TEST(EntryRefusalCallee, ACalledBuiltInNameSavesInTheFormExcelResaves) {
     const std::vector<std::uint8_t> bytes =
         test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), sheet_xml);
     auto loaded = io::read_ooxml(test::span_of(bytes));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << stored << ": " << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << stored << ": " << loaded.error().message();
     Workbook& wb = loaded.value().workbook;
     const Cell* cell = wb.sheet(0).cell_at(0U, 0U);
     ASSERT_NE(cell, nullptr) << stored;
     EXPECT_EQ(cell->formula_text, "=@(SUM)(1)") << stored;
     auto saved = wb.save();
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     std::string sheet;
     const ::testing::AssertionResult got_sheet =
         test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet);
@@ -253,7 +253,7 @@ TEST(EntryRefusalEndpoint, AnUndefinedNameEndpointKeepsItsTextAndReadsName) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 9, 6, "=A1:SUM")));
   wb.set_defined_names({});
   auto recalc = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message();
   for (std::uint32_t col = 5; col < 7U; ++col) {
     EXPECT_EQ(wb.sheet(0).resolve_cell_value(9U, col), Value::error(ErrorCode::Name)) << col;
   }
@@ -333,13 +333,13 @@ TEST(EntryRefusalLet, AFileKeepsANameBoundTwice) {
   const std::vector<std::uint8_t> bytes =
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), kSheet);
   auto loaded = io::read_ooxml(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   auto recalc = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message();
   EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 0U), Value::number(2.0));
   auto saved = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string sheet;
   const ::testing::AssertionResult got_sheet =
       test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet);
@@ -382,7 +382,7 @@ TEST(EntryRefusalNumber, AStoredFormulaKeepsAFiniteNumberPastTheEntryRange) {
   ASSERT_TRUE(
       static_cast<bool>(wb.set_cell_formula(0, 9, 5, "=1.79769313486231E+308", Workbook::FormulaSource::kRendered)));
   auto recalc = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message();
   ASSERT_TRUE(wb.sheet(0).resolve_cell_value(9U, 3U).is_number());
   EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(9U, 3U).as_number(), 1.5e308);
   ASSERT_TRUE(wb.sheet(0).resolve_cell_value(9U, 4U).is_number());

@@ -52,7 +52,7 @@ TEST(PivotCacheReader, DefinitionMinimalSingleField) {
   xml.append("</pivotCacheDefinition>");
 
   auto cache_or = read_pivot_cache_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << "read failed: " << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << "read failed: " << cache_or.error().message();
   const pivot::PivotCache& cache = cache_or.value();
   ASSERT_EQ(cache.fields().size(), 1U);
   EXPECT_EQ(cache.fields()[0].name, "Region");
@@ -184,7 +184,7 @@ TEST(PivotCacheReader, DefinitionExternalCacheSourceIsKeptAsRead) {
   xml.append("</pivotCacheDefinition>");
 
   auto cache_or = read_pivot_cache_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   const pivot::PivotCache& cache = cache_or.value();
   EXPECT_FALSE(cache.worksheet_source().present);
   ASSERT_EQ(cache.cache_source_attrs().size(), 2U);
@@ -240,7 +240,7 @@ TEST(PivotCacheReader, RecordsIndexedLookupResolvesSharedItems) {
   rec_xml.append("  <r><x v=\"0\"/><x v=\"0\"/></r>");
   rec_xml.append("</pivotCacheRecords>");
   auto status = read_pivot_cache_records(Bytes(rec_xml), cache);
-  ASSERT_TRUE(static_cast<bool>(status)) << "records read failed: " << status.error().message;
+  ASSERT_TRUE(static_cast<bool>(status)) << "records read failed: " << status.error().message();
 
   ASSERT_EQ(cache.records().size(), 3U);
   ASSERT_EQ(cache.records()[0].cells.size(), 2U);
@@ -309,7 +309,7 @@ pivot::PivotCache ReadIndexSpellings(const std::vector<std::string>& x_elements)
   }
   rec_xml.append("</pivotCacheRecords>");
   const auto status = read_pivot_cache_records(Bytes(rec_xml), cache);
-  EXPECT_TRUE(static_cast<bool>(status)) << (status ? "" : status.error().message);
+  EXPECT_TRUE(static_cast<bool>(status)) << (status ? "" : status.error().message());
   return cache;
 }
 
@@ -455,7 +455,7 @@ TEST(PivotCacheReader, DefinitionDateSharedItemResolvesToSerial) {
   xml.append("</pivotCacheDefinition>");
 
   auto cache_or = read_pivot_cache_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   const pivot::PivotCache& cache = cache_or.value();
   ASSERT_EQ(cache.fields().size(), 1U);
   ASSERT_EQ(cache.fields()[0].shared_items.size(), 1U);
@@ -485,7 +485,7 @@ TEST(PivotCacheReader, RecordsDateItemConsumesFieldSlotKeepingAlignment) {
   rec_xml.append("  <r><d v=\"2024-03-15T00:00:00\"/><n v=\"250.5\"/><s v=\"East\"/></r>");
   rec_xml.append("</pivotCacheRecords>");
   auto status = read_pivot_cache_records(Bytes(rec_xml), cache);
-  ASSERT_TRUE(static_cast<bool>(status)) << status.error().message;
+  ASSERT_TRUE(static_cast<bool>(status)) << status.error().message();
 
   ASSERT_EQ(cache.records().size(), 1U);
   const pivot::PivotCacheRecord& r = cache.records()[0];
@@ -516,7 +516,7 @@ TEST(PivotCacheReader, UnmodelledCacheContentSurvivesRoundTrip) {
   xml.append("</pivotCacheDefinition>");
 
   auto cache_or = read_pivot_cache_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   const std::string out = write_pivot_cache_definition(cache_or.value());
   for (const char* kept :
        {"pivotCacheId=\"7\"", "<cacheSource type=\"consolidation\"><consolidation autoPage=\"0\"/></cacheSource>",
@@ -545,7 +545,7 @@ TEST(PivotCacheReader, WorksheetSourceAndSharedItemsHintsSurviveRoundTrip) {
   xml.append("</pivotCacheDefinition>");
 
   auto cache_or = read_pivot_cache_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   const pivot::PivotCache& cache = cache_or.value();
 
   // Read-side assertions.
@@ -565,7 +565,7 @@ TEST(PivotCacheReader, WorksheetSourceAndSharedItemsHintsSurviveRoundTrip) {
   // Write -> read again: the attributes must survive verbatim.
   const std::string def_xml = write_pivot_cache_definition(cache);
   auto reparsed_or = read_pivot_cache_definition(Bytes(def_xml));
-  ASSERT_TRUE(static_cast<bool>(reparsed_or)) << reparsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(reparsed_or)) << reparsed_or.error().message();
   const pivot::PivotCache& reparsed = reparsed_or.value();
   ASSERT_TRUE(reparsed.worksheet_source().present);
   EXPECT_EQ(reparsed.worksheet_source().ref, "$A$1:$C$9");
@@ -606,7 +606,7 @@ TEST(PivotCacheCalculated, CalculatedFieldFormulaIsModelled) {
                "<cacheField name=\"Price\" numFmtId=\"0\" formula=\"Amt/Qty\" databaseField=\"0\"/>",
                "");
   auto cache_or = read_pivot_cache_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   const pivot::PivotCacheField& calc = cache_or.value().fields()[1];
   ASSERT_TRUE(calc.formula.has_value());
   EXPECT_EQ(*calc.formula, "Amt/Qty");
@@ -617,7 +617,7 @@ TEST(PivotCacheCalculated, CalculatedFieldFormulaIsModelled) {
 
 TEST(PivotCacheCalculated, CalculatedSharedItemFlagIsModelled) {
   auto cache_or = read_pivot_cache_definition(Bytes(CacheXml("", kCalcItemFields, "")));
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   const pivot::PivotCacheField& region = cache_or.value().fields()[0];
   ASSERT_EQ(region.shared_items.size(), 4U);
   ASSERT_EQ(region.shared_item_is_calculated.size(), 4U);
@@ -636,7 +636,7 @@ TEST(PivotCacheCalculated, CalculatedItemsAreStructuredAndSplitTheTrailingChildr
       "<calculatedItem field=\"0\" formula=\"Region[-1]\"><pivotArea dataOnly=\"0\" outline=\"0\"/></calculatedItem>"
       "</calculatedItems><extLst><ext uri=\"{u}\"/></extLst>");
   auto cache_or = read_pivot_cache_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   const pivot::PivotCache& cache = cache_or.value();
   ASSERT_EQ(cache.calculated_items().size(), 2U);
 
@@ -665,7 +665,7 @@ TEST(PivotCacheCalculated, CalculatedItemsAreStructuredAndSplitTheTrailingChildr
 TEST(PivotCacheOptions, SaveDataMissingItemsLimitAndRefreshOnLoadAreModelled) {
   auto cache_or = read_pivot_cache_definition(
       Bytes(CacheXml(" saveData=\"0\" missingItemsLimit=\"32500\" refreshOnLoad=\"1\" refreshedBy=\"x\"", "", "")));
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   const pivot::PivotCache& cache = cache_or.value();
   EXPECT_FALSE(cache.save_data());
   EXPECT_EQ(cache.missing_items_limit(), std::optional<std::uint32_t>(32500U));
@@ -676,7 +676,7 @@ TEST(PivotCacheOptions, SaveDataMissingItemsLimitAndRefreshOnLoadAreModelled) {
 
 TEST(PivotCacheOptions, AbsentOptionsTakeTheSchemaDefaults) {
   auto cache_or = read_pivot_cache_definition(Bytes(CacheXml(" refreshedBy=\"x\"", "", "")));
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   const pivot::PivotCache& cache = cache_or.value();
   EXPECT_TRUE(cache.save_data());
   EXPECT_FALSE(cache.missing_items_limit().has_value());
@@ -686,7 +686,7 @@ TEST(PivotCacheOptions, AbsentOptionsTakeTheSchemaDefaults) {
 
 TEST(PivotCacheOptions, MissingItemsLimitZeroIsDistinctFromAbsent) {
   auto cache_or = read_pivot_cache_definition(Bytes(CacheXml(" missingItemsLimit=\"0\"", "", "")));
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   EXPECT_EQ(cache_or.value().missing_items_limit(), std::optional<std::uint32_t>(0U));
 }
 
@@ -712,7 +712,7 @@ std::string DateItemsDefinition(const std::vector<DateSpelling>& spellings) {
 
 void ExpectDateItems(const std::vector<DateSpelling>& spellings, bool date1904) {
   auto cache_or = read_pivot_cache_definition(Bytes(DateItemsDefinition(spellings)), date1904);
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   const pivot::PivotCacheField& field = cache_or.value().fields()[0];
   ASSERT_EQ(field.shared_items.size(), spellings.size());
   for (std::size_t i = 0; i < spellings.size(); ++i) {
@@ -753,14 +753,14 @@ TEST(PivotCacheReader, RecordAndGroupItemDatesFollowTheDateSystem) {
   rec.append("</pivotCacheRecords>");
 
   auto cache_or = read_pivot_cache_definition(Bytes(def), /*date1904=*/true);
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   pivot::PivotCache cache = std::move(cache_or.value());
   const pivot::FieldGroup& group = *cache.fields()[1].field_group;
   ASSERT_EQ(group.group_items.size(), 1U);
   EXPECT_EQ(group.group_items[0].as_number(), 1.0);
   EXPECT_EQ(group.group_item_is_date, (std::vector<bool>{true}));
   const auto status = read_pivot_cache_records(Bytes(rec), cache, kMaxPivotCacheRecordCells, /*date1904=*/true);
-  ASSERT_TRUE(static_cast<bool>(status)) << status.error().message;
+  ASSERT_TRUE(static_cast<bool>(status)) << status.error().message();
   EXPECT_EQ(cache.records()[0].cells[0].as_number(), 43830.0);
   EXPECT_EQ(cache.records()[0].cell_is_date, (std::vector<bool>{true, false}));
 }
@@ -792,7 +792,7 @@ TEST(PivotCacheReader, DateGroupWithNoUsableBoundIsRefused) {
     auto cache_or = read_pivot_cache_definition(Bytes(DateGroupDefinition(attrs)));
     ASSERT_FALSE(static_cast<bool>(cache_or)) << attrs;
     EXPECT_EQ(cache_or.error().code, FormulonErrorCode::kIoSheetCorrupt) << attrs;
-    EXPECT_EQ(cache_or.error().message, "date group has no usable bounds") << attrs;
+    EXPECT_EQ(cache_or.error().message(), "date group has no usable bounds") << attrs;
   }
 }
 
@@ -815,7 +815,7 @@ TEST(PivotCacheReader, DefinitionUnusedSharedItemsKeepTheirMark) {
   xml.append("<m u=\"1\"/><s v=\"South\" u=\"1\"/></sharedItems></cacheField></cacheFields></pivotCacheDefinition>");
 
   auto cache_or = read_pivot_cache_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << "read failed: " << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << "read failed: " << cache_or.error().message();
   const pivot::PivotCacheField& field = cache_or.value().fields()[0];
   ASSERT_EQ(field.shared_items.size(), 5U);
   EXPECT_EQ(field.shared_item_is_missing, (std::vector<bool>{false, false, true, true, true}));

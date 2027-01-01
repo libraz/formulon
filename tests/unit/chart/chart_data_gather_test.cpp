@@ -35,7 +35,7 @@ ChartModel OneSeries(const std::string& values, const std::string& categories = 
 
 ChartData Resolve(const Workbook& wb, const ChartModel& model) {
   auto data = resolve_chart_data(wb, 0, model);
-  EXPECT_TRUE(static_cast<bool>(data)) << (data ? "" : data.error().message);
+  EXPECT_TRUE(static_cast<bool>(data)) << (data ? "" : data.error().message());
   return data ? std::move(data.value()) : ChartData{};
 }
 

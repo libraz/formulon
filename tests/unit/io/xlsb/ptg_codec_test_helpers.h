@@ -38,7 +38,7 @@ inline std::string RoundTrip(std::string_view formula, const std::vector<std::st
 
   auto encoded = encode_ptgs(*root, sheet_names, sheet_ranges, {}, PtgRootClass::kValue, default_excel_profile().host);
   EXPECT_TRUE(static_cast<bool>(encoded))
-      << "encode failed for: " << formula << " | " << (encoded ? "" : encoded.error().message);
+      << "encode failed for: " << formula << " | " << (encoded ? "" : encoded.error().message());
   if (!encoded) {
     return "<encode-failed>";
   }
@@ -54,7 +54,7 @@ inline std::string RoundTrip(std::string_view formula, const std::vector<std::st
   ByteSpan rgcb{encoded.value().rgcb.data(), encoded.value().rgcb.size()};
   auto decoded = decode_ptgs(rgce, rgcb, dec_arena, sheet_names, {}, decode_ranges, {});
   EXPECT_TRUE(static_cast<bool>(decoded))
-      << "decode failed for: " << formula << " | " << (decoded ? "" : decoded.error().message);
+      << "decode failed for: " << formula << " | " << (decoded ? "" : decoded.error().message());
   if (!decoded) {
     return "<decode-failed>";
   }
@@ -83,7 +83,7 @@ inline EncodedFormula EncodeOnSheet1(std::string_view formula, PtgRootClass root
           : PtgEvaluation::kLegacy;
   auto encoded =
       encode_ptgs(*root, sheets, ranges, {}, root_class, default_excel_profile().host, std::nullopt, evaluation);
-  EXPECT_TRUE(static_cast<bool>(encoded)) << formula << " | " << (encoded ? "" : encoded.error().message);
+  EXPECT_TRUE(static_cast<bool>(encoded)) << formula << " | " << (encoded ? "" : encoded.error().message());
   return encoded ? encoded.value() : EncodedFormula{};
 }
 

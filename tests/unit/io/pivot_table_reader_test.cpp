@@ -35,7 +35,7 @@ TEST(PivotTableReader, MinimalHappyPath) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const pivot::PivotTable& table = table_or.value();
   EXPECT_EQ(table.name(), "P1");
   EXPECT_EQ(table.pivot_cache_id(), 3U);
@@ -58,7 +58,7 @@ TEST(PivotTableReader, MultipleFieldsAxisDecoding) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const pivot::PivotTable& table = table_or.value();
   ASSERT_EQ(table.fields().size(), 3U);
   EXPECT_EQ(table.fields()[0].axis, pivot::PivotAxis::Row);
@@ -86,7 +86,7 @@ TEST(PivotTableReader, ItemsDecodingSkipsSubtotalMarkers) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const pivot::PivotTable& table = table_or.value();
   ASSERT_EQ(table.fields().size(), 1U);
   const auto& items = table.fields()[0].items;
@@ -107,7 +107,7 @@ TEST(PivotTableReader, ItemWithMalformedCacheIndexIsRejected) {
   auto table_or = read_pivot_table_definition(Bytes(xml));
   ASSERT_FALSE(static_cast<bool>(table_or));
   EXPECT_EQ(table_or.error().code, FormulonErrorCode::kIoSheetCorrupt);
-  EXPECT_NE(table_or.error().message.find("invalid x attribute"), std::string::npos);
+  EXPECT_NE(table_or.error().message().find("invalid x attribute"), std::string::npos);
 }
 TEST(PivotTableReader, RowAndColFieldOrder) {
   std::string xml(kXmlDecl);
@@ -129,7 +129,7 @@ TEST(PivotTableReader, RowAndColFieldOrder) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const pivot::PivotTable& table = table_or.value();
   ASSERT_EQ(table.row_field_order().size(), 2U);
   EXPECT_EQ(table.row_field_order()[0], 0U);
@@ -147,7 +147,7 @@ TEST(PivotTableReader, SortTypeDescendingReversesTheField) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const pivot::PivotTable& table = table_or.value();
   ASSERT_EQ(table.fields().size(), 1U);
   EXPECT_FALSE(table.fields()[0].sort.ascending);
@@ -163,7 +163,7 @@ TEST(PivotTableReader, SortTypeManualDefersToItemOrder) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const pivot::PivotTable& table = table_or.value();
   ASSERT_EQ(table.fields().size(), 1U);
   EXPECT_TRUE(table.fields()[0].sort.manual);
@@ -178,7 +178,7 @@ TEST(PivotTableReader, MissingSortTypeKeepsAscendingDefault) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const pivot::PivotTable& table = table_or.value();
   ASSERT_EQ(table.fields().size(), 1U);
   EXPECT_TRUE(table.fields()[0].sort.manual);
@@ -193,7 +193,7 @@ TEST(PivotTableReader, ExplicitAscendingSortTypeIsLabelOrder) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   EXPECT_TRUE(table_or.value().fields()[0].sort.ascending);
   EXPECT_FALSE(table_or.value().fields()[0].sort.manual);
 }
@@ -212,7 +212,7 @@ TEST(PivotTableReader, ValuesFieldMarkerIsKeptOutOfFieldOrder) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const pivot::PivotTable& table = table_or.value();
   ASSERT_EQ(table.col_field_order().size(), 1U);
   EXPECT_EQ(table.col_field_order()[0], 0U);
@@ -240,7 +240,7 @@ TEST(PivotTableReader, MultipleDataFieldsOnSameSourceField) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const pivot::PivotTable& table = table_or.value();
   ASSERT_EQ(table.data_fields().size(), 2U);
   EXPECT_EQ(table.data_fields()[0].name, "Sum of Amount");
@@ -262,7 +262,7 @@ TEST(PivotTableReader, DataFieldWithEmptyOrMissingNameKeepsEmptyName) {
     xml.append("</pivotTableDefinition>");
 
     auto table_or = read_pivot_table_definition(Bytes(xml));
-    ASSERT_TRUE(static_cast<bool>(table_or)) << "attr=[" << attr << "] read failed: " << table_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(table_or)) << "attr=[" << attr << "] read failed: " << table_or.error().message();
     ASSERT_EQ(table_or.value().data_fields().size(), 1U);
     EXPECT_TRUE(table_or.value().data_fields()[0].name.empty()) << "attr=[" << attr << "]";
     const std::string round = write_pivot_table_definition(table_or.value());
@@ -303,7 +303,7 @@ TEST(PivotTableReader, DataFieldAggregationMappingExhaustive) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const pivot::PivotTable& table = table_or.value();
   ASSERT_EQ(table.data_fields().size(), sizeof(cases) / sizeof(cases[0]));
   for (std::size_t i = 0; i < table.data_fields().size(); ++i) {
@@ -320,7 +320,7 @@ TEST(PivotTableReader, UnknownSubtotalFallsBackToSum) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   ASSERT_EQ(table_or.value().data_fields().size(), 1U);
   EXPECT_EQ(table_or.value().data_fields()[0].aggregation, pivot::Aggregation::Sum);
 }
@@ -335,7 +335,7 @@ TEST(PivotTableReader, PageFieldsCarryTheSelectedItem) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const pivot::PivotTable& table = table_or.value();
   EXPECT_EQ(table.name(), "P");
   EXPECT_EQ(table.pivot_cache_id(), 7U);
@@ -360,7 +360,7 @@ TEST(PivotTableReader, PageFieldWithoutASelectionLeavesTheItemAbsent) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   ASSERT_EQ(table_or.value().page_fields().size(), 1U);
   EXPECT_FALSE(table_or.value().page_fields()[0].item_index.has_value());
 }
@@ -380,7 +380,7 @@ TEST(PivotTableReader, PageFieldExtensionsSurviveASave) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   ASSERT_EQ(table_or.value().page_fields().size(), 1U);
   EXPECT_EQ(table_or.value().page_fields()[0].raw_ext_xml, ext);
   const std::string written = write_pivot_table_definition(table_or.value());
@@ -399,7 +399,7 @@ TEST(PivotTableReader, ItemsWithoutACacheIndexAreSavedWithTheirPosition) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const auto& items = table_or.value().fields()[0].items;
   ASSERT_EQ(items.size(), 2U);
   EXPECT_FALSE(items[0].has_cache_index);
@@ -421,7 +421,7 @@ TEST(PivotTableReader, PageFieldWithoutAFieldIndexIsSkipped) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   ASSERT_EQ(table_or.value().page_fields().size(), 1U);
   EXPECT_EQ(table_or.value().page_fields()[0].field_index, 0U);
 }
@@ -434,7 +434,7 @@ TEST(PivotTableReader, PageFieldOrderOverridesDocumentOrder) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   EXPECT_EQ(table_or.value().page_field_order(), (std::vector<std::uint32_t>{1, 0}));
 }
 TEST(PivotTableReader, PageAxisWithoutAPageFieldsBlockFallsBackToDocumentOrder) {
@@ -447,7 +447,7 @@ TEST(PivotTableReader, PageAxisWithoutAPageFieldsBlockFallsBackToDocumentOrder) 
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   EXPECT_TRUE(table_or.value().page_fields().empty());
   EXPECT_EQ(table_or.value().page_field_order(), (std::vector<std::uint32_t>{1, 2}));
 }
@@ -492,7 +492,7 @@ std::vector<std::uint8_t> PivotBlockedSample() {
 
 TEST(PivotTableReader, BlockedAnchorRestoresTheBlockedState) {
   auto loaded = read_ooxml(test::span_of(PivotBlockedSample()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   const Sheet* sheet = wb.sheet_by_name("Sheet2");
   ASSERT_NE(sheet, nullptr);
@@ -528,7 +528,7 @@ TEST(PivotTableReader, AOneCellReportWithoutARichErrorIsNotBlocked) {
   sheet_xml.replace(at, anchor.size(), "<c r=\"A3\" s=\"1\"/>");
   auto loaded =
       read_ooxml(test::span_of(test::replace_part(test::span_of(sample), "xl/worksheets/sheet1.xml", sheet_xml)));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Sheet* sheet = loaded.value().workbook.sheet_by_name("Sheet2");
   ASSERT_NE(sheet, nullptr);
   ASSERT_EQ(sheet->pivot_tables().size(), 1U);

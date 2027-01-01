@@ -58,7 +58,7 @@ Workbook LoadFixture() {
     return Workbook::create_empty();
   }
   auto result_or = io::read_ooxml(test::span_of(bytes));
-  EXPECT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << (result_or ? "" : result_or.error().message());
   if (!result_or) {
     return Workbook::create_empty();
   }
@@ -287,7 +287,7 @@ TEST(FormulaCorpusFixtureSmoke, CachedValuesMatchRecalcAcrossFunctionFamilies) {
   }
 
   auto recalc_or = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << recalc_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << recalc_or.error().message();
 
   const Sheet& sheet = wb.sheet(0);
   for (std::size_t i = 0; i < FormulaCases().size(); ++i) {
@@ -303,7 +303,7 @@ TEST(FormulaCorpusFixtureSmoke, E4InvariantJisIsTheNameErrorExcelCached) {
   Workbook wb = LoadFixture();
   ASSERT_EQ(wb.sheet_count(), 1U);
   auto recalc_or = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << recalc_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << recalc_or.error().message();
 
   const Value e4 = wb.sheet(0).resolve_cell_value(kRowE4, kColE);
   ASSERT_TRUE(e4.is_error());
@@ -318,7 +318,7 @@ TEST(FormulaCorpusFixtureSmoke, SpillFamiliesResolveWithCorrectShape) {
   Workbook wb = LoadFixture();
   ASSERT_EQ(wb.sheet_count(), 1U);
   auto recalc_or = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << recalc_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << recalc_or.error().message();
   ExpectSpillShapesMatch(wb.sheet(0));
 }
 
@@ -331,7 +331,7 @@ TEST(FormulaCorpusFixtureSmoke, SaveReloadPreservesRecalculatedValues) {
   Workbook wb = LoadFixture();
   ASSERT_EQ(wb.sheet_count(), 1U);
   auto recalc_or = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << recalc_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << recalc_or.error().message();
 
   // Snapshot Formulon's own recalculated values as the post-reload ground
   // truth (independent of whether they matched Excel's cache -- that is
@@ -344,15 +344,15 @@ TEST(FormulaCorpusFixtureSmoke, SaveReloadPreservesRecalculatedValues) {
   }
 
   auto saved_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved_or)) << "save failed: " << saved_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved_or)) << "save failed: " << saved_or.error().message();
 
   auto reloaded_or = io::read_ooxml(test::span_of(saved_or.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded_or)) << "reload after save failed: " << reloaded_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded_or)) << "reload after save failed: " << reloaded_or.error().message();
   Workbook reloaded = std::move(reloaded_or.value().workbook);
   reloaded.set_excel_profile(mac_365_ja_jp_profile());
   auto reload_recalc_or = reloaded.recalc(eval::default_registry());
   ASSERT_TRUE(static_cast<bool>(reload_recalc_or))
-      << "recalc after reload failed: " << reload_recalc_or.error().message;
+      << "recalc after reload failed: " << reload_recalc_or.error().message();
 
   ASSERT_EQ(reloaded.sheet_count(), 1U);
   const Sheet& sheet = reloaded.sheet(0);
@@ -388,9 +388,9 @@ TEST(FormulaCorpusFixtureSmoke, SavedFormulaTextUsesExcelStorageSpellingForEvery
   Workbook wb = LoadFixture();
   ASSERT_EQ(wb.sheet_count(), 1U);
   auto recalc_or = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << recalc_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << recalc_or.error().message();
   auto saved_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved_or)) << "save failed: " << saved_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved_or)) << "save failed: " << saved_or.error().message();
 
   std::string saved_part;
   const ::testing::AssertionResult extracted =

@@ -450,7 +450,7 @@ TEST_P(WorkbookOracleTest, Matches) {
   }
 
   const auto captured = capture_clock(param.environment);
-  ASSERT_TRUE(static_cast<bool>(captured)) << param.source_file << ": " << captured.error().message;
+  ASSERT_TRUE(static_cast<bool>(captured)) << param.source_file << ": " << captured.error().message();
 
   // --- round-trip path -----------------------------------------------------
   // Author the same fixture the capture authored, save it, read those bytes
@@ -463,7 +463,7 @@ TEST_P(WorkbookOracleTest, Matches) {
     ASSERT_NE(authored, nullptr) << "case spec has no 'roundtrip' block";
     auto observed_or = observe_roundtrip_from_spec(param.spec);
     ASSERT_TRUE(static_cast<bool>(observed_or))
-        << "observe_roundtrip_from_spec failed: " << observed_or.error().message;
+        << "observe_roundtrip_from_spec failed: " << observed_or.error().message();
     verify_roundtrip(observed_or.value(), *expect, *authored);
 
     if (!has_pivot && !has_print) {
@@ -476,11 +476,11 @@ TEST_P(WorkbookOracleTest, Matches) {
   // sheet, and diff the `PaginationResult` against `expect.print`.
   if (has_print) {
     auto built_or = build_print_from_spec(param.spec, profile, captured.value());
-    ASSERT_TRUE(static_cast<bool>(built_or)) << "build_print_from_spec failed: " << built_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(built_or)) << "build_print_from_spec failed: " << built_or.error().message();
     const BuiltPrint& built = built_or.value();
 
     auto pag_or = print::paginate(*built.workbook, built.sheet_index);
-    ASSERT_TRUE(static_cast<bool>(pag_or)) << "print::paginate failed: " << pag_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(pag_or)) << "print::paginate failed: " << pag_or.error().message();
     const print::PaginationResult& pag = pag_or.value();
 
     const JsonValue* print_expect = param.expect.find("print");
@@ -511,7 +511,7 @@ TEST_P(WorkbookOracleTest, Matches) {
   // Rebuild the pivot from the declarative spec, evaluate + layout it, and
   // diff the rendered grid (anchor-relative) against `expect.pivot.grid`.
   auto built_or = build_pivot_from_spec(param.spec, profile, captured.value());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << "build_pivot_from_spec failed: " << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << "build_pivot_from_spec failed: " << built_or.error().message();
   BuiltPivot built = std::move(built_or.value());
 
   // `blank_item_label` names an axis item, so it has to reach `evaluate`,
@@ -523,10 +523,10 @@ TEST_P(WorkbookOracleTest, Matches) {
       pivot::pivot_layout_options_for(built.workbook->excel_profile(), built.workbook->text_index_unit());
   auto result_or =
       pivot::evaluate(built.table, built.cache, layout_options, pivot::PivotFilterEnv{built.workbook->pinned_now()});
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "pivot::evaluate failed: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "pivot::evaluate failed: " << result_or.error().message();
 
   auto cells_or = pivot::layout(built.table, result_or.value(), layout_options);
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << "pivot::layout failed: " << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << "pivot::layout failed: " << cells_or.error().message();
   const pivot::PivotCells& cells = cells_or.value();
 
   // Flatten the projected cells into an anchor-relative {(r,c) -> value}
@@ -578,7 +578,7 @@ TEST_P(WorkbookOracleTest, Matches) {
   if (probes_v != nullptr) {
     auto probe_results_or = evaluate_pivot_formula_probes(&built, param.spec);
     ASSERT_TRUE(static_cast<bool>(probe_results_or))
-        << "evaluate_pivot_formula_probes failed: " << probe_results_or.error().message;
+        << "evaluate_pivot_formula_probes failed: " << probe_results_or.error().message();
     const JsonValue* expected_probes = param.expect.find("formula_probes");
     ASSERT_NE(expected_probes, nullptr) << "golden 'expect' has no 'formula_probes' block";
     ASSERT_TRUE(expected_probes->is_array()) << "golden 'expect.formula_probes' is not an array";
@@ -695,7 +695,7 @@ TEST(JsonObjectOrder, MemberNamesFollowTheDocumentNotTheAlphabet) {
 // tools/oracle/print_roundtrip_test.py.
 TEST(RoundtripSheetIndices, FollowDeclarationOrderNotSheetName) {
   auto indices = roundtrip_sheet_indices(parse_or_empty(R"json({"sheets": {"Report": {}, "Data": {}}})json"));
-  ASSERT_TRUE(static_cast<bool>(indices)) << indices.error().message;
+  ASSERT_TRUE(static_cast<bool>(indices)) << indices.error().message();
   EXPECT_EQ(indices.value(), (std::map<std::string, std::uint32_t>{{"Report", 0}, {"Data", 1}}));
 }
 
@@ -703,19 +703,19 @@ TEST(RoundtripSheetIndices, ReverseDeclarationOrderIsHonouredToo) {
   // The same two names the other way round: an implementation that sorts by
   // name returns the same map for both, and only this pair tells them apart.
   auto indices = roundtrip_sheet_indices(parse_or_empty(R"json({"sheets": {"Data": {}, "Report": {}}})json"));
-  ASSERT_TRUE(static_cast<bool>(indices)) << indices.error().message;
+  ASSERT_TRUE(static_cast<bool>(indices)) << indices.error().message();
   EXPECT_EQ(indices.value(), (std::map<std::string, std::uint32_t>{{"Data", 0}, {"Report", 1}}));
 }
 
 TEST(RoundtripSheetIndices, EmptySheetsBlockFallsBackToTheDefaultSheet) {
   auto indices = roundtrip_sheet_indices(parse_or_empty(R"json({"sheets": {}})json"));
-  ASSERT_TRUE(static_cast<bool>(indices)) << indices.error().message;
+  ASSERT_TRUE(static_cast<bool>(indices)) << indices.error().message();
   EXPECT_EQ(indices.value(), (std::map<std::string, std::uint32_t>{{"Sheet1", 0}}));
 }
 
 TEST(RoundtripSheetIndices, AbsentSheetsBlockFallsBackToTheDefaultSheet) {
   auto indices = roundtrip_sheet_indices(parse_or_empty(R"json({})json"));
-  ASSERT_TRUE(static_cast<bool>(indices)) << indices.error().message;
+  ASSERT_TRUE(static_cast<bool>(indices)) << indices.error().message();
   EXPECT_EQ(indices.value(), (std::map<std::string, std::uint32_t>{{"Sheet1", 0}}));
 }
 

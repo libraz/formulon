@@ -34,7 +34,7 @@ io::ByteSpan SpanOf(const std::vector<std::uint8_t>& bytes) {
 
 std::vector<std::uint8_t> SaveOrDie(const Workbook& wb) {
   auto save_or = wb.save();
-  EXPECT_TRUE(static_cast<bool>(save_or)) << "save() failed: " << save_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(save_or)) << "save() failed: " << save_or.error().message();
   return save_or.value();
 }
 
@@ -43,7 +43,7 @@ TEST(OoxmlRoundTrip, SingleSheet) {
   const std::vector<std::uint8_t> bytes = SaveOrDie(src);
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << result_or.error().message();
 
   ASSERT_EQ(result_or.value().workbook.sheet_count(), 1U);
   EXPECT_EQ(result_or.value().workbook.sheet(0).name(), "Sheet1");
@@ -135,7 +135,7 @@ TEST(OoxmlRoundTrip, NumericLiteralAndFormulaRecalcMatches) {
 
   const std::vector<std::uint8_t> bytes = SaveOrDie(src);
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
 
   Workbook& dst = result_or.value().workbook;
   ASSERT_EQ(dst.sheet_count(), 1U);
@@ -201,7 +201,7 @@ TEST(OoxmlRoundTrip, WhitespaceInTextCellsPreserved) {
 
   const std::vector<std::uint8_t> bytes = SaveOrDie(src);
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << result_or.error().message();
 
   const Workbook& dst = result_or.value().workbook;
   const Sheet& sheet = dst.sheet(0);
@@ -337,7 +337,7 @@ TEST(OoxmlRoundTrip, SstResolutionEndToEnd) {
   const std::vector<std::uint8_t> bytes = BuildXlsxWithSst();
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const io::OoxmlReadResult& result = result_or.value();
 
   // Three SST-typed cells -> three resolutions.

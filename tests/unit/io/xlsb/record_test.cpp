@@ -27,7 +27,7 @@ TEST(XlsbRecord, ReadsOneByteRecordType) {
   const std::vector<std::uint8_t> bytes = {0x05, 0x00};
   ByteSpan cursor = SpanOf(bytes);
   auto rec = read_record(cursor);
-  ASSERT_TRUE(static_cast<bool>(rec)) << rec.error().message;
+  ASSERT_TRUE(static_cast<bool>(rec)) << rec.error().message();
   EXPECT_EQ(rec.value().type, 5U);
   EXPECT_EQ(rec.value().payload.size, 0U);
   // Cursor consumed both bytes.
@@ -41,7 +41,7 @@ TEST(XlsbRecord, ReadsTwoByteRecordType) {
   const std::vector<std::uint8_t> bytes = {0x82, 0x01, 0x00};
   ByteSpan cursor = SpanOf(bytes);
   auto rec = read_record(cursor);
-  ASSERT_TRUE(static_cast<bool>(rec)) << rec.error().message;
+  ASSERT_TRUE(static_cast<bool>(rec)) << rec.error().message();
   EXPECT_EQ(rec.value().type, 130U);
   EXPECT_EQ(rec.value().payload.size, 0U);
   EXPECT_EQ(cursor.size, 0U);
@@ -52,7 +52,7 @@ TEST(XlsbRecord, ReadsOneByteSize) {
   const std::vector<std::uint8_t> bytes = {0x01, 0x05, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE};
   ByteSpan cursor = SpanOf(bytes);
   auto rec = read_record(cursor);
-  ASSERT_TRUE(static_cast<bool>(rec)) << rec.error().message;
+  ASSERT_TRUE(static_cast<bool>(rec)) << rec.error().message();
   EXPECT_EQ(rec.value().type, 1U);
   ASSERT_EQ(rec.value().payload.size, 5U);
   EXPECT_EQ(rec.value().payload.data[0], 0xAA);
@@ -69,7 +69,7 @@ TEST(XlsbRecord, ReadsTwoByteSize) {
   bytes.resize(bytes.size() + 128, 0xCC);
   ByteSpan cursor = SpanOf(bytes);
   auto rec = read_record(cursor);
-  ASSERT_TRUE(static_cast<bool>(rec)) << rec.error().message;
+  ASSERT_TRUE(static_cast<bool>(rec)) << rec.error().message();
   EXPECT_EQ(rec.value().payload.size, 128U);
   EXPECT_EQ(cursor.size, 0U);
 }
@@ -84,7 +84,7 @@ TEST(XlsbRecord, ReadsThreeByteSize) {
   bytes.resize(bytes.size() + 16384, 0xDE);
   ByteSpan cursor = SpanOf(bytes);
   auto rec = read_record(cursor);
-  ASSERT_TRUE(static_cast<bool>(rec)) << rec.error().message;
+  ASSERT_TRUE(static_cast<bool>(rec)) << rec.error().message();
   EXPECT_EQ(rec.value().payload.size, 16384U);
   EXPECT_EQ(cursor.size, 0U);
 }
@@ -100,7 +100,7 @@ TEST(XlsbRecord, ReadsFourByteSize) {
   bytes.resize(bytes.size() + 0x200000, 0xEE);
   ByteSpan cursor = SpanOf(bytes);
   auto rec = read_record(cursor);
-  ASSERT_TRUE(static_cast<bool>(rec)) << rec.error().message;
+  ASSERT_TRUE(static_cast<bool>(rec)) << rec.error().message();
   EXPECT_EQ(rec.value().payload.size, 0x200000U);
 }
 
@@ -146,7 +146,7 @@ TEST(XlsbRecord, ReadRfxReadsFourU32sAndAShortOneGivesTheFirstCutFieldsError) {
   const std::vector<std::uint8_t> bytes = {2, 0, 0, 0, 8, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0xAA};
   ByteSpan cursor = SpanOf(bytes);
   auto rfx = read_rfx(cursor);
-  ASSERT_TRUE(static_cast<bool>(rfx)) << rfx.error().message;
+  ASSERT_TRUE(static_cast<bool>(rfx)) << rfx.error().message();
   EXPECT_EQ(rfx.value(), (MergeRange{2U, 1U, 8U, 3U}));
   EXPECT_EQ(cursor.size, 1U);
   EXPECT_EQ(cursor.data, bytes.data() + 16);
@@ -156,7 +156,7 @@ TEST(XlsbRecord, ReadRfxReadsFourU32sAndAShortOneGivesTheFirstCutFieldsError) {
     auto short_rfx = read_rfx(cut);
     ASSERT_FALSE(static_cast<bool>(short_rfx));
     EXPECT_EQ(short_rfx.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
-    EXPECT_EQ(short_rfx.error().message, CutFieldMessage({4, 4, 4, 4}, size));
+    EXPECT_EQ(short_rfx.error().message(), CutFieldMessage({4, 4, 4, 4}, size));
   }
 }
 
@@ -224,7 +224,7 @@ TEST(XlsbRecord, XLWideStringDecodesAsciiPayload) {
   };
   ByteSpan cursor = SpanOf(bytes);
   auto s = read_xlwidestring(cursor);
-  ASSERT_TRUE(static_cast<bool>(s)) << s.error().message;
+  ASSERT_TRUE(static_cast<bool>(s)) << s.error().message();
   EXPECT_EQ(s.value(), "hello");
   EXPECT_EQ(cursor.size, 0U);
 }

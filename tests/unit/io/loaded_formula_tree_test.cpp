@@ -73,18 +73,18 @@ std::size_t ExpectKeptTreesMatchText(const Workbook& wb) {
 TEST(LoadedFormulaTree, XlsxLoadKeepsOnlyTreesOfTheStoredText) {
   const Workbook source = FormulaBook();
   auto bytes = source.save();
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   auto loaded = io::read_ooxml(test::span_of(bytes.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   EXPECT_GT(ExpectKeptTreesMatchText(loaded.value().workbook), 0U);
 }
 
 TEST(LoadedFormulaTree, XlsbLoadKeepsOnlyTreesOfTheStoredText) {
   const Workbook source = FormulaBook();
   auto bytes = io::xlsb::write_xlsb(source);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   auto loaded = io::xlsb::read_xlsb(test::span_of(bytes.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   EXPECT_GT(ExpectKeptTreesMatchText(loaded.value().workbook), 0U);
 }
 
@@ -96,9 +96,9 @@ TEST(LoadedFormulaTree, LegacyIntersectionRewriteKeepsTheRewrittenTree) {
   ASSERT_TRUE(static_cast<bool>(source.set_cell_formula(0U, 8U, 2U, "=A1:A3+1")));
   sheet.set_cell_dynamic_array(8U, 2U, false);
   auto bytes = source.save();
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   auto loaded = io::read_ooxml(test::span_of(bytes.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& wb = loaded.value().workbook;
   const Cell* cell = wb.sheet(0).cell_at(8U, 2U);
   ASSERT_NE(cell, nullptr);
@@ -112,11 +112,11 @@ TEST(LoadedFormulaTree, LegacyIntersectionRewriteKeepsTheRewrittenTree) {
 Workbook LoadAs(WorkbookFormat format, const std::vector<std::uint8_t>& bytes) {
   if (format == WorkbookFormat::Xlsb) {
     auto loaded = io::xlsb::read_xlsb(test::span_of(bytes));
-    EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     return loaded ? std::move(loaded.value().workbook) : Workbook::create();
   }
   auto loaded = io::read_ooxml(test::span_of(bytes));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   return loaded ? std::move(loaded.value().workbook) : Workbook::create();
 }
 
@@ -132,7 +132,7 @@ TEST(LoadedFormulaTree, LegacyIntersectionPassOverKeptTreesMatchesAParseOfTheTex
       source.sheet(0).set_cell_dynamic_array(row++, 2U, false);
     }
     auto bytes = source.save_as(format);
-    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
     const Workbook wb = LoadAs(format, bytes.value());
     row = 8U;
     for (const char* formula : legacy) {
@@ -143,14 +143,14 @@ TEST(LoadedFormulaTree, LegacyIntersectionPassOverKeptTreesMatchesAParseOfTheTex
     EXPECT_EQ(wb.sheet(0).cell_at(8U, 2U)->formula_text, "=@A1:A3+1");
     EXPECT_GT(ExpectKeptTreesMatchText(wb), 0U);
     auto resaved = wb.save_as(format);
-    ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message;
+    ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message();
     const Workbook again = LoadAs(format, resaved.value());
     row = 8U;
     for (std::size_t i = 0; i < sizeof(legacy) / sizeof(legacy[0]); ++i, ++row) {
       EXPECT_EQ(again.sheet(0).cell_at(row, 2U)->formula_text, wb.sheet(0).cell_at(row, 2U)->formula_text);
     }
     auto twice = again.save_as(format);
-    ASSERT_TRUE(static_cast<bool>(twice)) << twice.error().message;
+    ASSERT_TRUE(static_cast<bool>(twice)) << twice.error().message();
     EXPECT_EQ(twice.value(), resaved.value());
   }
 }
@@ -177,15 +177,15 @@ TEST(LoadedFormulaTree, DynamicArrayMarkComesFromTheFile) {
     source.sheet(0).set_cell_dynamic_array(0U, 2U, false);
     ASSERT_TRUE(static_cast<bool>(source.set_cell_formula(0U, 0U, 4U, "=1+1")));
     auto bytes = source.save_as(format);
-    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
     Workbook wb = Workbook::create();
     if (format == WorkbookFormat::Xlsb) {
       auto loaded = io::xlsb::read_xlsb(test::span_of(bytes.value()));
-      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
       wb = std::move(loaded.value().workbook);
     } else {
       auto loaded = io::read_ooxml(test::span_of(bytes.value()));
-      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
       wb = std::move(loaded.value().workbook);
     }
     const auto dynamic = [&](std::uint32_t col) {

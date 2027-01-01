@@ -59,7 +59,7 @@ TEST(PaginationDetail, OverThenDownOrdersPages) {
   Workbook wb = MakeGridWorkbook();
   wb.sheet(0).mutable_print_settings().page_setup.page_order = PageOrder::kOverThenDown;
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const PaginationResult& r = result.value();
   EXPECT_EQ(r.page_order, PageOrder::kOverThenDown);
   ASSERT_EQ(r.pages.size(), 8U);
@@ -74,7 +74,7 @@ TEST(PaginationDetail, OverThenDownOrdersPages) {
 TEST(PaginationDetail, DownThenOverIsTheDefaultOrder) {
   Workbook wb = MakeGridWorkbook();
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const PaginationResult& r = result.value();
   EXPECT_EQ(r.page_order, PageOrder::kDownThenOver);
   ASSERT_EQ(r.pages.size(), 8U);
@@ -87,7 +87,7 @@ TEST(PaginationDetail, DownThenOverIsTheDefaultOrder) {
 TEST(PaginationDetail, PagesAgreeWithBreaks) {
   Workbook wb = MakeGridWorkbook();
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const PaginationResult& r = result.value();
   ASSERT_EQ(r.pages.size(), r.page_count);
 
@@ -120,7 +120,7 @@ TEST(PaginationDetail, PagesAgreeWithBreaks) {
 TEST(PaginationDetail, PageRectanglesStartAtTheMargins) {
   Workbook wb = MakeGridWorkbook();
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const PaginationResult& r = result.value();
   const PageLayout& first = r.pages.front();
   // Default margins: 0.7 in left, 0.75 in top.
@@ -137,7 +137,7 @@ TEST(PaginationDetail, ReportsPaperMarginsPrintableAndScale) {
   setup.orientation = Orientation::kLandscape;
   setup.scale = 50;
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const PaginationResult& r = result.value();
 
   EXPECT_TRUE(r.paper.landscape);
@@ -158,7 +158,7 @@ TEST(PaginationDetail, UnknownPaperCodeIsFlagged) {
   Workbook wb = MakeGridWorkbook();
   SetPageSetup(wb.sheet(0), "<pageSetup paperSize=\"9999\"/>");
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_FALSE(result.value().paper.known);
   EXPECT_NEAR(result.value().paper.width_pt, 210.0 * kPointsPerMm, 1e-9);
 }
@@ -170,7 +170,7 @@ PaginationResult PaginateOnPaper(std::uint32_t paper) {
   wb.set_defined_names({SheetName("_xlnm.Print_Area", "Sheet1!$A$1:$AD$200")});
   SetPageSetup(wb.sheet(0), ("<pageSetup paperSize=\"" + std::to_string(paper) + "\"/>").c_str());
   auto result = paginate(wb, 0);
-  EXPECT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_TRUE(static_cast<bool>(result)) << result.error().message();
   return result ? std::move(result.value()) : PaginationResult{};
 }
 
@@ -228,7 +228,7 @@ PaginationResult PaginateFilled(std::uint32_t paper, std::uint32_t rows, std::ui
   }
   SetPageSetup(wb.sheet(0), ("<pageSetup paperSize=\"" + std::to_string(paper) + "\"/>").c_str());
   auto result = paginate(wb, 0);
-  EXPECT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_TRUE(static_cast<bool>(result)) << result.error().message();
   return result ? std::move(result.value()) : PaginationResult{};
 }
 
@@ -289,7 +289,7 @@ TEST(PaginationDetail, ManualBreaksAreFlaggedPerBreak) {
   brk.manual = true;
   wb.sheet(0).mutable_print_settings().manual_row_breaks.push_back(brk);
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const PaginationResult& r = result.value();
   ASSERT_EQ(r.h_break_manual.size(), r.h_breaks.size());
   ASSERT_EQ(r.v_break_manual.size(), r.v_breaks.size());
@@ -323,7 +323,7 @@ TEST(PaginationDetail, UnsortedDuplicateManualBreaksIgnoreAutomaticEntries) {
   breaks.push_back(before_row_three);  // Duplicate user entry.
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const PaginationResult& r = result.value();
   EXPECT_EQ(r.h_breaks, (std::vector<std::uint32_t>{1U, 2U}));
   EXPECT_EQ(r.h_break_manual, (std::vector<bool>{true, true}));
@@ -334,7 +334,7 @@ TEST(PaginationDetail, PrintTitlesAndRepeatedOffsetsAreReported) {
   wb.set_defined_names({SheetName("_xlnm.Print_Area", "Sheet1!$A$1:$D$4"),
                         SheetName("_xlnm.Print_Titles", "Sheet1!$A:$A,Sheet1!$1:$1")});
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const PaginationResult& r = result.value();
   EXPECT_TRUE(r.print_titles.has_rows);
   EXPECT_EQ(r.print_titles.first_row, 0U);

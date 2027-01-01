@@ -180,13 +180,13 @@ void ExpectSamePart(const std::vector<std::uint8_t>& expected, const std::vector
 
 Workbook Load(const std::vector<std::uint8_t>& bytes) {
   auto loaded = read_ooxml(test::span_of(bytes));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
 std::vector<std::uint8_t> Save(const Workbook& wb) {
   auto saved = write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : std::vector<std::uint8_t>();
 }
 
@@ -297,7 +297,7 @@ void ExpectWriterGolden(const WriterCase& c) {
   Workbook loaded = Load(excel);
   Workbook wb = c.rebuild ? Rebuild(loaded, c.skip, c.staged) : std::move(loaded);
   auto recalc = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message();
   const std::vector<std::uint8_t> saved = Save(wb);
   ASSERT_FALSE(saved.empty());
   for (const char* cell : c.cells) {

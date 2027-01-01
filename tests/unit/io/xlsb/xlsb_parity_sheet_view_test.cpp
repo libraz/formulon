@@ -51,19 +51,19 @@ std::string Fixture(const std::string& name) {
 
 Workbook ReadXlsx(const std::string& name) {
   auto read = read_ooxml(reader_test_support::SpanOf(test::ReadBytes(Fixture(name))));
-  EXPECT_TRUE(static_cast<bool>(read)) << name << ": " << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << name << ": " << (read ? "" : read.error().message());
   return std::move(read.value().workbook);
 }
 
 XlsbReadResult ReadXlsb(const Bytes& bytes) {
   auto read = read_xlsb(reader_test_support::SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return std::move(read.value());
 }
 
 Bytes WriteXlsb(const Workbook& workbook) {
   auto written = write_xlsb_with_result(workbook);
-  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message());
   return written ? written.value().bytes : Bytes{};
 }
 
@@ -186,7 +186,7 @@ TEST(XlsbParitySheetView, NormaliseExtraViewPivotSelectionIsNotRead) {
       "activeCell=\"B4\" sqref=\"B4\"/></sheetView>";
   const Workbook book = ReadXlsx("extra_view_children_src.xlsx");
   auto saved = write_ooxml(book);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string views;
   for (std::size_t i = 1;; ++i) {
     const std::optional<Bytes> part = test::ReadPart(saved.value(), "xl/worksheets/sheet" + std::to_string(i) + ".xml");
@@ -243,13 +243,13 @@ TEST(XlsbParitySheetView, WindowZeroViewIsTheMainViewWhereverItStands) {
   };
   auto loaded = read_ooxml(formulon::test::span_of(
       formulon::test::replace_part(formulon::test::span_of(created.value()), "xl/worksheets/sheet1.xml", sheet)));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& book = loaded.value().workbook;
   expect_main(book, "xlsx");
   auto saved = write_ooxml(book);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto reloaded = read_ooxml(formulon::test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   expect_main(reloaded.value().workbook, "xlsx save");
   expect_main(ReadXlsb(WriteXlsb(book)).workbook, "xlsb save");
 }
@@ -434,7 +434,7 @@ TEST(XlsbParitySheetView, FirstSaveSelectsTheActiveTabAsAReloadDoes) {
   EXPECT_EQ(SelectedFlags(WriteXlsb(ReadXlsb(first).workbook)), SelectedFlags(first));
 
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const std::optional<Bytes> sheet1 = test::ReadPart(xlsx.value(), "xl/worksheets/sheet1.xml");
   const std::optional<Bytes> sheet2 = test::ReadPart(xlsx.value(), "xl/worksheets/sheet2.xml");
   ASSERT_TRUE(sheet1.has_value());

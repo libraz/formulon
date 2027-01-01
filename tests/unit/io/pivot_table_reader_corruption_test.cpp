@@ -62,7 +62,7 @@ TEST(PivotTableReader, UnmodelledChildrenCapturedAsPassthrough) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   const std::string& passthrough = table_or.value().raw_passthrough_xml();
   // The unrecognised element survives verbatim.
   EXPECT_NE(passthrough.find("<calculatedItems"), std::string::npos);

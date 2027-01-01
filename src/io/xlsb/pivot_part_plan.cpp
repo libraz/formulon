@@ -290,7 +290,7 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, const NameTable& names, Pa
             pivot_table_to_xlsb(*group[m].table, wb.excel_profile().host, group[m].sheet, projection.span, &write_plan,
                                 projection.items ? &*projection.items : nullptr, projection.leaves);
         if (!bytes) {
-          StructuredLog("xlsb.writer.pivot_deferred").field("reason", bytes.error().message).warn();
+          StructuredLog("xlsb.writer.pivot_deferred").field("reason", bytes.error().message()).warn();
           ++lost[group[m].sheet];
           tables.emplace_back(std::nullopt);
           continue;
@@ -298,7 +298,7 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, const NameTable& names, Pa
         tables.emplace_back(std::move(bytes.value()));
       }
       if (!parts) {
-        StructuredLog("xlsb.writer.pivot_deferred").field("reason", parts.error().message).warn();
+        StructuredLog("xlsb.writer.pivot_deferred").field("reason", parts.error().message()).warn();
         for (const Member& member : group) {
           ++lost[member.sheet];
         }

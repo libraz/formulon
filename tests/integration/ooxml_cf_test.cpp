@@ -143,7 +143,7 @@ TEST(OoxmlCF, PackageWithConditionalFormattingLoads) {
   });
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const Workbook& wb = result_or.value().workbook;
   ASSERT_GT(wb.sheet_count(), 0U);
   ASSERT_EQ(wb.styles().dxfs.size(), 1U);
@@ -248,7 +248,7 @@ TEST(OoxmlCF, AbsoluteSqrefAndMalformedBlockDoNotAbortLoad) {
   });
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const Workbook& wb = result_or.value().workbook;
   ASSERT_GT(wb.sheet_count(), 0U);
   const auto& cfs = wb.sheet(0).conditional_formats();
@@ -299,9 +299,9 @@ TEST(OoxmlCF, RoundTripThroughWriterPreservesConditionalFormats) {
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(block2));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const Workbook& reloaded = read_or.value().workbook;
   ASSERT_EQ(reloaded.sheet_count(), 1U);
@@ -373,7 +373,7 @@ TEST(OoxmlCF, EmptyWorkbookHasNoConditionalFormats) {
   });
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   EXPECT_TRUE(result_or.value().workbook.sheet(0).conditional_formats().empty());
 }
 
@@ -398,9 +398,9 @@ TEST(OoxmlCF, RoundTripPreservesDataBarRule) {
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(block));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const auto& cfs = read_or.value().workbook.sheet(0).conditional_formats();
   ASSERT_EQ(cfs.size(), 1U);
@@ -453,9 +453,9 @@ TEST(OoxmlCF, RoundTripPreservesDataBarExtensionSettings) {
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(block));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const auto& cfs = read_or.value().workbook.sheet(0).conditional_formats();
   ASSERT_EQ(cfs.size(), 1U);
@@ -498,9 +498,9 @@ TEST(OoxmlCF, RoundTripPreservesIconSetRule) {
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(block));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const auto& cfs = read_or.value().workbook.sheet(0).conditional_formats();
   ASSERT_EQ(cfs.size(), 1U);
@@ -543,9 +543,9 @@ TEST(OoxmlCF, RoundTripPreservesTop10Rule) {
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(block));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const auto& cfs = read_or.value().workbook.sheet(0).conditional_formats();
   ASSERT_EQ(cfs.size(), 1U);
@@ -574,9 +574,9 @@ TEST(OoxmlCF, RoundTripPreservesAboveAverageRule) {
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(block));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const auto& cfs = read_or.value().workbook.sheet(0).conditional_formats();
   ASSERT_EQ(cfs.size(), 1U);
@@ -618,9 +618,9 @@ TEST(OoxmlCF, RoundTripPreservesTextRules) {
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(block));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const auto& cfs = read_or.value().workbook.sheet(0).conditional_formats();
   ASSERT_EQ(cfs.size(), 1U);
@@ -664,9 +664,9 @@ TEST(OoxmlCF, RoundTripPreservesBlanksAndErrorsRules) {
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(block));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const auto& cfs = read_or.value().workbook.sheet(0).conditional_formats();
   ASSERT_EQ(cfs.size(), 1U);
@@ -691,9 +691,9 @@ TEST(OoxmlCF, RoundTripPreservesTimePeriodRule) {
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(block));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const auto& cfs = read_or.value().workbook.sheet(0).conditional_formats();
   ASSERT_EQ(cfs.size(), 1U);
@@ -721,9 +721,9 @@ TEST(OoxmlCF, RoundTripPreservesDuplicateAndUniqueRules) {
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(block));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const auto& cfs = read_or.value().workbook.sheet(0).conditional_formats();
   ASSERT_EQ(cfs.size(), 1U);
@@ -748,9 +748,9 @@ TEST(OoxmlCF, RoundTripPreservesExpressionRule) {
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(block));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const auto& cfs = read_or.value().workbook.sheet(0).conditional_formats();
   ASSERT_EQ(cfs.size(), 1U);
@@ -844,7 +844,7 @@ TEST(OoxmlCF, SelfSheetQualifierIsDroppedOnLoad) {
       {"xl/worksheets/sheet3.xml", sheet3_xml},
   });
   auto read_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
   Workbook& wb = read_or.value().workbook;
   ASSERT_EQ(wb.sheet_count(), 3U);
 
@@ -860,7 +860,7 @@ TEST(OoxmlCF, SelfSheetQualifierIsDroppedOnLoad) {
   EXPECT_EQ(formula1(2, 1), "#REF!>0");
 
   auto written = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << "write_ooxml: " << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << "write_ooxml: " << written.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(written.value()))));
   auto entry = zip.read_entry("xl/worksheets/sheet3.xml");
@@ -940,7 +940,7 @@ Workbook LoadWithSheet3Body(const std::string& sheet3_body) {
       {"xl/worksheets/sheet3.xml", sheet3_xml},
   });
   auto read_or = io::read_ooxml(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
   return std::move(read_or.value().workbook);
 }
 

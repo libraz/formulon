@@ -111,7 +111,7 @@ std::unique_ptr<Workbook> LoadXlsx(const std::string& file, ExcelProfile profile
   const Bytes bytes = ReadFixture(file);
   auto read = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
   if (!read) {
-    ADD_FAILURE() << "read_ooxml " << file << ": " << read.error().message;
+    ADD_FAILURE() << "read_ooxml " << file << ": " << read.error().message();
     return nullptr;
   }
   auto wb = std::make_unique<Workbook>(std::move(read.value().workbook));
@@ -123,7 +123,7 @@ std::unique_ptr<Workbook> LoadXlsbBytes(const Bytes& bytes, const std::string& w
                                         ExcelProfile profile = mac_365_ja_jp_profile()) {
   auto read = xlsb::read_xlsb(ByteSpan{bytes.data(), bytes.size()});
   if (!read) {
-    ADD_FAILURE() << "read_xlsb " << what << ": " << read.error().message;
+    ADD_FAILURE() << "read_xlsb " << what << ": " << read.error().message();
     return nullptr;
   }
   auto wb = std::make_unique<Workbook>(std::move(read.value().workbook));
@@ -134,7 +134,7 @@ std::unique_ptr<Workbook> LoadXlsbBytes(const Bytes& bytes, const std::string& w
 std::unique_ptr<Workbook> LoadXlsxBytes(const Bytes& bytes, const std::string& what) {
   auto read = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
   if (!read) {
-    ADD_FAILURE() << "read_ooxml " << what << ": " << read.error().message;
+    ADD_FAILURE() << "read_ooxml " << what << ": " << read.error().message();
     return nullptr;
   }
   auto wb = std::make_unique<Workbook>(std::move(read.value().workbook));
@@ -145,7 +145,7 @@ std::unique_ptr<Workbook> LoadXlsxBytes(const Bytes& bytes, const std::string& w
 bool SaveXlsx(const Workbook& wb, Bytes* out) {
   auto saved = write_ooxml(wb);
   if (!saved) {
-    ADD_FAILURE() << "write_ooxml: " << saved.error().message;
+    ADD_FAILURE() << "write_ooxml: " << saved.error().message();
     return false;
   }
   *out = std::move(saved.value());
@@ -155,7 +155,7 @@ bool SaveXlsx(const Workbook& wb, Bytes* out) {
 bool SaveXlsb(const Workbook& wb, Bytes* out) {
   auto saved = xlsb::write_xlsb(wb);
   if (!saved) {
-    ADD_FAILURE() << "write_xlsb: " << saved.error().message;
+    ADD_FAILURE() << "write_xlsb: " << saved.error().message();
     return false;
   }
   *out = std::move(saved.value());
@@ -180,7 +180,7 @@ Lines PartsMatching(const Bytes& pkg, const std::string& prefix, const std::stri
   auto opened = zip.open(test::span_of(pkg));
   Lines out;
   if (!opened) {
-    ADD_FAILURE() << "zip open: " << opened.error().message;
+    ADD_FAILURE() << "zip open: " << opened.error().message();
     return out;
   }
   for (const std::string& name : zip.list_entries()) {
@@ -366,7 +366,7 @@ Lines BrtStyleLines(const Bytes& styles_bin) {
   while (cursor.size > 0U) {
     auto rec = xlsb::read_record(cursor);
     if (!rec) {
-      ADD_FAILURE() << "styles.bin record: " << rec.error().message;
+      ADD_FAILURE() << "styles.bin record: " << rec.error().message();
       break;
     }
     if (rec.value().type != kBrtStyleType) {
@@ -418,7 +418,7 @@ Lines XlsbTableLines(const Bytes& pkg) {
     while (cursor.size > 0U) {
       auto rec = xlsb::read_record(cursor);
       if (!rec) {
-        ADD_FAILURE() << part << " record: " << rec.error().message;
+        ADD_FAILURE() << part << " record: " << rec.error().message();
         break;
       }
       if (rec.value().type == xlsb::kBrtBeginList) {
@@ -675,7 +675,7 @@ TEST(CellStyleSaveGoldenXlsbFreshness, ClearingTheOnlyUserOfAStyleRewritesStyles
   EXPECT_EQ(users[0], (std::pair<std::uint32_t, std::uint32_t>(19U, 0U)));
 
   const auto cleared_xf = wb->clear_cell_xf_index(0, users[0].first, users[0].second);
-  ASSERT_TRUE(static_cast<bool>(cleared_xf)) << cleared_xf.error().message;
+  ASSERT_TRUE(static_cast<bool>(cleared_xf)) << cleared_xf.error().message();
   Bytes cleared;
   ASSERT_TRUE(SaveXlsb(*wb, &cleared));
   const Lines styles = BrtStyleLines(PartBytes(cleared, "xl/styles.bin"));

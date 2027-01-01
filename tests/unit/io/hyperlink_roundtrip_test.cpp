@@ -91,7 +91,7 @@ TEST(HyperlinkRoundTrip, RangeRefAccepted) {
   pugi::xml_document doc;
   auto ws = ParseWorksheet(doc, "<hyperlinks><hyperlink ref=\"A1:B2\" location=\"Sheet2!A1\"/></hyperlinks>");
   auto out = read_hyperlinks(ws);
-  ASSERT_TRUE(static_cast<bool>(out)) << out.error().message;
+  ASSERT_TRUE(static_cast<bool>(out)) << out.error().message();
   ASSERT_EQ(out.value().size(), 1U);
   const Hyperlink& h = out.value().front();
   // Both corners are decoded into the numeric model rectangle.
@@ -113,7 +113,7 @@ TEST(HyperlinkRoundTrip, MalformedRefSkipsOnlyThatEntry) {
                            "<hyperlink ref=\"C3\" location=\"Sheet2!A3\"/>"
                            "</hyperlinks>");
   auto out = read_hyperlinks(ws);
-  ASSERT_TRUE(static_cast<bool>(out)) << out.error().message;
+  ASSERT_TRUE(static_cast<bool>(out)) << out.error().message();
   ASSERT_EQ(out.value().size(), 1U);
   EXPECT_EQ(out.value()[0].row, 2U);
   EXPECT_EQ(out.value()[0].col, 2U);
@@ -132,7 +132,7 @@ TEST(HyperlinkRoundTrip, DuplicateAndOverlappingRefsKeepFileOrder) {
                            "<hyperlink ref=\"B2:D4\" location=\"Sheet2!A4\"/>"
                            "</hyperlinks>");
   auto out = read_hyperlinks(ws);
-  ASSERT_TRUE(static_cast<bool>(out)) << out.error().message;
+  ASSERT_TRUE(static_cast<bool>(out)) << out.error().message();
   ASSERT_EQ(out.value().size(), 4U);
   const std::vector<std::string> locations{"Sheet2!A1", "Sheet2!A2", "Sheet2!A3", "Sheet2!A4"};
   for (std::size_t i = 0; i < locations.size(); ++i) {
@@ -164,9 +164,9 @@ TEST(HyperlinkRoundTrip, DuplicateAndOverlappingRefsSurviveSaveInListOrder) {
   sheet.mutable_hyperlinks().push_back(make(1, 1, 3, 3, "https://four.example/", "four"));
 
   auto saved = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto loaded = read_ooxml(ByteSpan{saved.value().data(), saved.value().size()});
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const auto& links = loaded.value().workbook.sheet(0).hyperlinks();
   ASSERT_EQ(links.size(), 4U);
   const std::vector<std::string> targets{"https://one.example/", "https://two.example/", "https://three.example/",
@@ -191,17 +191,17 @@ TEST(HyperlinkRoundTrip, SavedExternalTargetEncodesSpacesWhileTheModelKeepsThem)
   EXPECT_EQ(wb.sheet(0).hyperlinks()[0].target, "https://e.x/a b");
 
   auto saved = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto loaded = read_ooxml(ByteSpan{saved.value().data(), saved.value().size()});
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ASSERT_EQ(loaded.value().workbook.sheet(0).hyperlinks().size(), 1U);
   EXPECT_EQ(loaded.value().workbook.sheet(0).hyperlinks()[0].target, "https://e.x/a%20b");
 
   // A target that already holds %20 is written as it is.
   auto resaved = write_ooxml(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message;
+  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message();
   auto reloaded = read_ooxml(ByteSpan{resaved.value().data(), resaved.value().size()});
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   EXPECT_EQ(reloaded.value().workbook.sheet(0).hyperlinks()[0].target, "https://e.x/a%20b");
 }
 

@@ -151,10 +151,10 @@ TEST(OoxmlWriterPivot, EmptyWorkbookHasNoPivotParts) {
   wb.add_sheet("Sheet1");
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
 
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const Workbook& reloaded = read_or.value().workbook;
   EXPECT_EQ(reloaded.sheet_count(), 1U);
@@ -175,10 +175,10 @@ TEST(OoxmlWriterPivot, SinglePivotCacheRoundTrips) {
   wb.sheet(0).add_pivot_table(BuildRegionAmountTable(/*cache_id=*/0U, /*anchor_row=*/0U, /*anchor_col=*/3U));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
 
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const Workbook& reloaded = read_or.value().workbook;
   ASSERT_EQ(reloaded.pivot_caches().size(), 1U);
@@ -216,9 +216,9 @@ TEST(OoxmlWriterPivot, UnreferencedCacheIsNotWritten) {
   wb.sheet(0).add_pivot_table(BuildRegionAmountTable(/*cache_id=*/4U, /*anchor_row=*/0U, /*anchor_col=*/3U));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const Workbook& reloaded = read_or.value().workbook;
   ASSERT_EQ(reloaded.pivot_caches().size(), 1U);
@@ -239,10 +239,10 @@ TEST(OoxmlWriterPivot, SinglePivotTableRoundTrips) {
   wb.sheet(1).add_pivot_table(BuildRegionAmountTable(/*cache_id=*/0U, /*anchor_row=*/0U, /*anchor_col=*/3U));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
 
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const Workbook& reloaded = read_or.value().workbook;
   ASSERT_EQ(reloaded.pivot_caches().size(), 1U);
@@ -278,9 +278,9 @@ TEST(OoxmlWriterPivot, EvaluatorRoundTripProducesSameAggregates) {
   wb.sheet(1).add_pivot_table(BuildRegionAmountTable(/*cache_id=*/0U, /*anchor_row=*/0U, /*anchor_col=*/3U));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const Workbook& reloaded = read_or.value().workbook;
   ASSERT_EQ(reloaded.pivot_caches().size(), 1U);
@@ -291,7 +291,7 @@ TEST(OoxmlWriterPivot, EvaluatorRoundTripProducesSameAggregates) {
   ASSERT_NE(table, nullptr);
 
   auto eval_or = pivot::evaluate(*table, *cache);
-  ASSERT_TRUE(static_cast<bool>(eval_or)) << "pivot::evaluate: " << eval_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(eval_or)) << "pivot::evaluate: " << eval_or.error().message();
   const pivot::PivotResult& result = eval_or.value();
 
   // North = 100 + 300 = 400, South = 200, grand = 600.
@@ -325,9 +325,9 @@ TEST(OoxmlWriterPivot, LayoutProjectionRoundTripsForGridRendering) {
   wb.sheet(1).add_pivot_table(BuildRegionAmountTable(/*cache_id=*/0U, /*anchor_row=*/0U, /*anchor_col=*/3U));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const Workbook& reloaded = read_or.value().workbook;
   ASSERT_EQ(reloaded.pivot_caches().size(), 1U);
@@ -338,9 +338,9 @@ TEST(OoxmlWriterPivot, LayoutProjectionRoundTripsForGridRendering) {
   ASSERT_NE(table, nullptr);
 
   auto eval_or = pivot::evaluate(*table, *cache);
-  ASSERT_TRUE(static_cast<bool>(eval_or)) << "pivot::evaluate: " << eval_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(eval_or)) << "pivot::evaluate: " << eval_or.error().message();
   auto layout_or = pivot::layout(*table, eval_or.value());
-  ASSERT_TRUE(static_cast<bool>(layout_or)) << "pivot::layout: " << layout_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(layout_or)) << "pivot::layout: " << layout_or.error().message();
   const pivot::PivotCells& cells = layout_or.value();
 
   EXPECT_EQ(cells.top, 0U);
@@ -419,9 +419,9 @@ TEST(OoxmlWriterPivot, MultiCacheRoundTrips) {
   wb.sheet(0).add_pivot_table(BuildRegionAmountTable(/*cache_id=*/7U, /*anchor_row=*/0U, /*anchor_col=*/10U));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
 
   const Workbook& reloaded = read_or.value().workbook;
   ASSERT_EQ(reloaded.pivot_caches().size(), 2U);
@@ -472,7 +472,7 @@ TEST(OoxmlWriterPivot, PivotTablePartDeclaresCacheDefinitionRelationship) {
   wb.sheet(1).add_pivot_table(BuildRegionAmountTable(/*cache_id=*/0U, /*anchor_row=*/0U, /*anchor_col=*/3U));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
 
   const std::string rels = PartText(bytes_or.value(), "xl/pivotTables/_rels/pivotTable1.xml.rels");
   EXPECT_NE(rels.find("relationships/pivotCacheDefinition"), std::string::npos) << rels;
@@ -483,7 +483,7 @@ TEST(OoxmlWriterPivot, PivotTablePartDeclaresCacheDefinitionRelationship) {
   // The relationship is additive: the table still names its cache by id,
   // and the round trip still resolves through that id.
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
   const Workbook& reloaded = read_or.value().workbook;
   ASSERT_EQ(reloaded.sheet(1).pivot_tables().size(), 1U);
   EXPECT_EQ(reloaded.sheet(1).pivot_tables()[0]->pivot_cache_id(), 0U);
@@ -507,7 +507,7 @@ TEST(OoxmlWriterPivot, PivotTableRelsTargetTheirOwnCacheDefinition) {
   wb.sheet(1).add_pivot_table(BuildRegionAmountTable(/*cache_id=*/0U, /*anchor_row=*/0U, /*anchor_col=*/3U));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
 
   const std::string first = PartText(bytes_or.value(), "xl/pivotTables/_rels/pivotTable1.xml.rels");
   const std::string second = PartText(bytes_or.value(), "xl/pivotTables/_rels/pivotTable2.xml.rels");
@@ -515,7 +515,7 @@ TEST(OoxmlWriterPivot, PivotTableRelsTargetTheirOwnCacheDefinition) {
   EXPECT_NE(second.find("Target=\"../pivotCache/pivotCacheDefinition1.xml\""), std::string::npos) << second;
 
   auto read_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << "read_ooxml: " << read_or.error().message();
   const Workbook& reloaded = read_or.value().workbook;
   ASSERT_EQ(reloaded.sheet(0).pivot_tables().size(), 1U);
   ASSERT_EQ(reloaded.sheet(1).pivot_tables().size(), 1U);
@@ -535,7 +535,7 @@ TEST(OoxmlWriterPivot, PivotTableWithUnresolvableCacheIdEmitsNoRels) {
   wb.sheet(0).add_pivot_table(BuildRegionAmountTable(/*cache_id=*/99U, /*anchor_row=*/0U, /*anchor_col=*/3U));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
 
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
@@ -566,7 +566,7 @@ TEST(OoxmlWriterPivot, LocationRefCoversTheRenderedGridNotThePlaceholderSpan) {
   wb.sheet(0).add_pivot_table(std::move(table));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
 
   // Anchored at D1. Sum of Amount by Region renders one header row, one
   // row per region (North, South), and a grand-total row, across a
@@ -584,9 +584,9 @@ TEST(OoxmlWriterPivot, LocationRefCoversTheRenderedGridNotThePlaceholderSpan) {
   const pivot::PivotLayoutOptions options =
       pivot::pivot_layout_options_for(source.excel_profile(), source.text_index_unit());
   auto eval_or = pivot::evaluate(built, *cache, options);
-  ASSERT_TRUE(static_cast<bool>(eval_or)) << eval_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(eval_or)) << eval_or.error().message();
   auto cells_or = pivot::layout(built, eval_or.value(), options);
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   EXPECT_EQ(cells_or.value().rows, 4U);
   EXPECT_EQ(cells_or.value().cols, 2U);
 }
@@ -604,7 +604,7 @@ TEST(OoxmlWriterPivot, UnresolvableCacheFallsBackToTheModelSpan) {
   wb.sheet(0).add_pivot_table(std::move(table));
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
   const std::string part = PartText(bytes_or.value(), "xl/pivotTables/pivotTable1.xml");
   EXPECT_NE(part.find("<location ref=\"D1:E5\""), std::string::npos) << part;
 }

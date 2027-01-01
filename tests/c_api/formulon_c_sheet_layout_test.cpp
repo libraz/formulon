@@ -787,7 +787,7 @@ TEST(FormulonCApiSheetLayout, WidthOverlayPreservesAdjacentStylesAcrossSaveLoad)
   second.style_xf = 2U;
   source.sheet(0).mutable_layout().columns = {first, second};
   auto source_bytes = source.save();
-  ASSERT_TRUE(static_cast<bool>(source_bytes)) << source_bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(source_bytes)) << source_bytes.error().message();
 
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_load(source_bytes.value().data(), source_bytes.value().size(), nullptr, &wb.handle), 0);
@@ -861,7 +861,7 @@ TEST(FormulonCApiSheetLayout, WidthOverlayDoesNotSmearAttributesIntoTargetGaps) 
   right.style_xf = 2U;
   source.sheet(0).mutable_layout().columns = {left, right};
   auto source_bytes = source.save();
-  ASSERT_TRUE(static_cast<bool>(source_bytes)) << source_bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(source_bytes)) << source_bytes.error().message();
 
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_load(source_bytes.value().data(), source_bytes.value().size(), nullptr, &wb.handle), 0);
@@ -904,7 +904,7 @@ TEST(FormulonCApiSheetLayout, GetterNormalizesLegacyNonZeroWidthPresence) {
   EXPECT_FALSE(legacy.has_width);
   source.sheet(0).mutable_layout().columns.push_back(legacy);
   auto source_bytes = source.save();
-  ASSERT_TRUE(static_cast<bool>(source_bytes)) << source_bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(source_bytes)) << source_bytes.error().message();
 
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_load(source_bytes.value().data(), source_bytes.value().size(), nullptr, &wb.handle), 0);
@@ -1290,7 +1290,7 @@ TEST(FormulonCApiSheetLayout, RowOverrideReportsHeightPresenceAndCustomFlag) {
   auto_row.has_height = true;
   source.sheet(0).mutable_layout().row_overrides = {auto_row};
   auto source_bytes = source.save();
-  ASSERT_TRUE(static_cast<bool>(source_bytes)) << source_bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(source_bytes)) << source_bytes.error().message();
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_load(source_bytes.value().data(), source_bytes.value().size(), nullptr, &wb.handle), 0);
   ASSERT_EQ(fm_sheet_set_row_height(wb.handle, 0, 5U, 5U, 30.0), 0);
@@ -1326,7 +1326,7 @@ TEST(FormulonCApiSheetLayout, AutoRowHeightRefreshesTheCacheAndStaysAutomatic) {
   auto_row.has_height = true;
   source.sheet(0).mutable_layout().row_overrides = {auto_row};
   auto source_bytes = source.save();
-  ASSERT_TRUE(static_cast<bool>(source_bytes)) << source_bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(source_bytes)) << source_bytes.error().message();
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_load(source_bytes.value().data(), source_bytes.value().size(), nullptr, &wb.handle), 0);
   wb.handle->workbook().mutable_styles().cell_xfs.resize(2U);
@@ -1458,7 +1458,7 @@ TEST(FormulonCApiSheetLayout, ClearColumnWidthKeepsColumnStyle) {
   styled.style_xf = 1U;
   source.sheet(0).mutable_layout().columns = {styled};
   auto bytes = source.save();
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
 
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_load(bytes.value().data(), bytes.value().size(), nullptr, &wb.handle), 0);

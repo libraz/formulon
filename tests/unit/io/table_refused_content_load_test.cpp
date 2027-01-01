@@ -68,7 +68,7 @@ std::vector<std::uint8_t> TableBook(const std::string& sheet_data, std::string_v
   }
   EXPECT_TRUE(wb.add_table(std::move(table)).has_value());
   auto saved = wb.save();
-  EXPECT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  EXPECT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string sheet;
   EXPECT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet));
   const std::size_t begin = sheet.find("<sheetData");
@@ -90,7 +90,7 @@ struct Loaded {
 
 Loaded Load(const std::vector<std::uint8_t>& pkg) {
   auto read = read_ooxml(test::span_of(pkg));
-  EXPECT_TRUE(static_cast<bool>(read)) << read.error().message;
+  EXPECT_TRUE(static_cast<bool>(read)) << read.error().message();
   if (!read) {
     return {Workbook::create(), 0};
   }
@@ -118,7 +118,7 @@ TEST(TableRefusedContentLoad, AMergeInsideTheTableIsKeptAndANewOneIsRefused) {
   auto merged = loaded.wb.add_merge(0, MergeRange{2U, 0U, 2U, 1U});
   ASSERT_FALSE(merged.has_value());
   EXPECT_EQ(merged.error().code, FormulonErrorCode::kPreconditionFailed);
-  EXPECT_EQ(merged.error().message, "merge overlaps a table");
+  EXPECT_EQ(merged.error().message(), "merge overlaps a table");
 }
 
 TEST(TableRefusedContentLoad, AnArrayFormulaInsideTheTableIsKeptAndANewOneIsRefused) {
@@ -132,7 +132,7 @@ TEST(TableRefusedContentLoad, AnArrayFormulaInsideTheTableIsKeptAndANewOneIsRefu
   auto entered = loaded.wb.set_array_formula(0, 2U, 0U, 1U, 2U, "{1,2}");
   ASSERT_FALSE(entered.has_value());
   EXPECT_EQ(entered.error().code, FormulonErrorCode::kPreconditionFailed);
-  EXPECT_EQ(entered.error().message, "range must not span several cells inside a table");
+  EXPECT_EQ(entered.error().message(), "range must not span several cells inside a table");
 }
 
 TEST(TableRefusedContentLoad, ADataTableInsideTheTableIsKeptAndANewOneIsRefused) {
@@ -149,7 +149,7 @@ TEST(TableRefusedContentLoad, ADataTableInsideTheTableIsKeptAndANewOneIsRefused)
       loaded.wb.add_data_table(0, MergeRange{2U, 1U, 3U, 1U}, DataTableInput{}, DataTableInput{true, false, 0U, 4U});
   ASSERT_FALSE(added.has_value());
   EXPECT_EQ(added.error().code, FormulonErrorCode::kDataTableInvalid);
-  EXPECT_EQ(added.error().message, "ref overlaps a table");
+  EXPECT_EQ(added.error().message(), "ref overlaps a table");
 }
 
 }  // namespace

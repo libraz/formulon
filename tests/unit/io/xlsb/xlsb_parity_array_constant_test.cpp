@@ -115,9 +115,9 @@ std::vector<std::vector<std::uint8_t>> FormulaRecords(const std::vector<std::uin
 
 void ExpectFormulasMatchExcel(const std::string& stem, const char* part) {
   auto loaded = read_ooxml(SpanOf(ReadFile(Case(stem + "_src.xlsx"))));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   auto written = write_xlsb_with_result(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const auto ours = FormulaRecords(Part(written.value().bytes, part));
   const auto excel = FormulaRecords(Part(ReadFile(Case(stem + ".xlsb")), part));
   ASSERT_FALSE(excel.empty());

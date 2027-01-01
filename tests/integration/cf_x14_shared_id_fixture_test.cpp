@@ -58,7 +58,7 @@ std::vector<std::uint8_t> ReadFileBytes(const std::string& path) {
 
 Workbook Read(const std::vector<std::uint8_t>& bytes) {
   auto read_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message());
   return read_or ? std::move(read_or.value().workbook) : Workbook::create_empty();
 }
 
@@ -137,18 +137,18 @@ std::vector<const cf::CFRule*> DataBars(const Workbook& wb) {
 
 Workbook ThroughXlsx(const Workbook& wb) {
   auto bytes_or = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(bytes_or)) << (bytes_or ? "" : bytes_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(bytes_or)) << (bytes_or ? "" : bytes_or.error().message());
   return bytes_or ? Read(bytes_or.value()) : Workbook::create_empty();
 }
 
 Workbook ThroughXlsb(const Workbook& wb) {
   auto bytes_or = io::xlsb::write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(bytes_or)) << (bytes_or ? "" : bytes_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(bytes_or)) << (bytes_or ? "" : bytes_or.error().message());
   if (!bytes_or) {
     return Workbook::create_empty();
   }
   auto read_or = io::xlsb::read_xlsb(io::ByteSpan{bytes_or.value().data(), bytes_or.value().size()});
-  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message());
   return read_or ? std::move(read_or.value().workbook) : Workbook::create_empty();
 }
 
@@ -249,7 +249,7 @@ void ExpectXlsbMatchesExcel(const Workbook& wb, const char* excel_xlsb) {
   const RecordRun excel = MaskedX14Run(ReadFileBytes(SharedIdFixture(excel_xlsb)), &excel_guids);
   ASSERT_FALSE(excel.empty());
   auto bytes_or = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   std::vector<Guid> guids;
   EXPECT_EQ(MaskedX14Run(bytes_or.value(), &guids), excel);
   ASSERT_EQ(guids.size(), 2U);

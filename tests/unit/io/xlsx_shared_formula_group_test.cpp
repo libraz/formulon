@@ -67,13 +67,13 @@ Workbook Load(const std::string& sheet_xml, std::size_t threshold) {
   const std::vector<std::uint8_t> pkg =
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), sheet_xml);
   auto read = io::internal::ReadOoxmlWithSaxThresholdForTesting(test::span_of(pkg), threshold);
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create();
 }
 
 std::string SavedSheet(const Workbook& wb) {
   auto saved = wb.save();
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   std::string sheet;
   if (saved) {
     EXPECT_TRUE(
@@ -394,9 +394,9 @@ TEST(XlsxSharedFormulaGroup, ExcelSavedGroupsSaveUnchanged) {
   for (const std::size_t threshold : Thresholds()) {
     SCOPED_TRACE(threshold);
     auto read = io::internal::ReadOoxmlWithSaxThresholdForTesting(test::span_of(bytes), threshold);
-    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
     auto saved = read.value().workbook.save();
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     for (int n = 1; n <= 11; ++n) {
       const std::string part = "xl/worksheets/sheet" + std::to_string(n) + ".xml";
       SCOPED_TRACE(part);

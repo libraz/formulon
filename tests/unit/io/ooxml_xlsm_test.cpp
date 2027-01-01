@@ -179,7 +179,7 @@ TEST(OoxmlXlsm, DetectsXlsmKindAndCapturesVba) {
                                                         {{"xl/vbaProject.bin", vba_bytes}});
 
   auto result_or = read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const OoxmlReadResult& result = result_or.value();
 
   EXPECT_EQ(result.workbook.kind(), WorkbookKind::kXlsm);
@@ -205,16 +205,16 @@ TEST(OoxmlXlsm, RoundTripsXlsmThroughWriter) {
                                                         {{"xl/vbaProject.bin", vba_bytes}});
 
   auto first_or = read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(first_or)) << "first read_ooxml: " << first_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(first_or)) << "first read_ooxml: " << first_or.error().message();
   const Workbook& first_wb = first_or.value().workbook;
   ASSERT_EQ(first_wb.kind(), WorkbookKind::kXlsm);
 
   // Re-emit, then read again and verify kind + VBA bytes survive.
   auto save_or = first_wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save: " << save_or.error().message();
 
   auto second_or = read_ooxml(SpanOf(save_or.value()));
-  ASSERT_TRUE(static_cast<bool>(second_or)) << "second read_ooxml: " << second_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(second_or)) << "second read_ooxml: " << second_or.error().message();
   const Workbook& second_wb = second_or.value().workbook;
   EXPECT_EQ(second_wb.kind(), WorkbookKind::kXlsm);
 
@@ -239,7 +239,7 @@ TEST(OoxmlXlsm, DetectsXltxKindNoVba) {
                                                         {});
 
   auto result_or = read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const Workbook& wb = result_or.value().workbook;
   EXPECT_EQ(wb.kind(), WorkbookKind::kXltx);
   EXPECT_EQ(FindVba(wb.passthrough_parts()), nullptr);
@@ -282,7 +282,7 @@ TEST(OoxmlXlsm, DetectsXltmKindAndCapturesVba) {
                                                         {{"xl/vbaProject.bin", vba_bytes}});
 
   auto result_or = read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const Workbook& wb = result_or.value().workbook;
   EXPECT_EQ(wb.kind(), WorkbookKind::kXltm);
 
@@ -331,7 +331,7 @@ TEST(OoxmlXlsm, WriterEmitsKindSpecificContentType) {
   wb.set_kind(WorkbookKind::kXlsm);
 
   auto save_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save: " << save_or.error().message();
   const std::vector<std::uint8_t>& bytes = save_or.value();
 
   // Pull `[Content_Types].xml` directly out of the archive and look for
@@ -373,7 +373,7 @@ TEST(OoxmlXlsm, WriterDoesNotCollideWithVbaPassthrough) {
   wb.set_passthrough_parts(std::move(parts));
 
   auto save_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save: " << save_or.error().message();
 
   // Round-trip the produced bytes — the round-trip is the strongest
   // assertion that nothing collided / was double-emitted: if vbaProject

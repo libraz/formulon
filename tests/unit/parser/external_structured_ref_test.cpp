@@ -198,14 +198,14 @@ TEST(ExternalStructuredRefWorkbook, XlsxSaveKeepsTheFormulaText) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
 
   auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string sheet;
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet));
   EXPECT_NE(sheet.find(">[1]!Tbl[#Data]</f>"), std::string::npos) << sheet;
   EXPECT_NE(sheet.find(">SUM([1]!Tbl[[A]:[B]])</f>"), std::string::npos) << sheet;
 
   auto loaded = io::read_ooxml(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& reloaded = loaded.value().workbook;
   EXPECT_EQ(CellFormula(reloaded, 0), CellFormula(wb, 0));
   EXPECT_EQ(CellFormula(reloaded, 1), CellFormula(wb, 1));
@@ -227,7 +227,7 @@ TEST(ExternalStructuredRefWorkbook, ExcelSavedBookKeepsItsTableReferences) {
   }
   std::fclose(file);
   auto loaded = io::read_ooxml(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   for (const auto& [row, col] : {std::pair<std::uint32_t, std::uint32_t>{0, 0}, {1, 0}, {3, 0}}) {
@@ -242,7 +242,7 @@ TEST(ExternalStructuredRefWorkbook, ExcelSavedBookKeepsItsTableReferences) {
   EXPECT_FALSE(isref->cached_value.as_boolean());
 
   auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string sheet;
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet));
   for (const char* text :
@@ -258,12 +258,12 @@ TEST(ExternalStructuredRefWorkbook, XlsbSaveNamesTheTableThroughTheStemSheet) {
   Workbook wb = HostWithTableFormula();
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   auto saved = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.downgraded_formula_count, 0U);
   EXPECT_TRUE(wb.external_links()[0].book.sheet_names.empty());
 
   auto loaded = io::xlsb::read_xlsb(test::span_of(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& reloaded = loaded.value().workbook;
   EXPECT_EQ(CellFormula(reloaded, 0), CellFormula(wb, 0));
   EXPECT_EQ(CellFormula(reloaded, 1), CellFormula(wb, 1));

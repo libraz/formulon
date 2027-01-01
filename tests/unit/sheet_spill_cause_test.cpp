@@ -34,7 +34,7 @@ void Set(Workbook& wb, std::uint32_t row, std::uint32_t col, const std::string& 
 
 void Recalc(Workbook& wb) {
   const Expected<void, Error> done = wb.ensure_calculated(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(done)) << done.error().message;
+  ASSERT_TRUE(static_cast<bool>(done)) << done.error().message();
 }
 
 // The anchor holds `#SPILL!` and a footprint of `rows` x `cols` refused for `cause`.

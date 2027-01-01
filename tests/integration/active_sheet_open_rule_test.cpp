@@ -108,27 +108,27 @@ std::vector<std::uint8_t> BuildPackage(const std::vector<SheetSpec>& sheets, std
 
 Workbook Load(const std::vector<std::uint8_t>& bytes) {
   auto load_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(load_or)) << (load_or ? "" : load_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(load_or)) << (load_or ? "" : load_or.error().message());
   return load_or ? std::move(load_or.value().workbook) : Workbook::create_empty();
 }
 
 /// Reloads `wb` through an xlsx save.
 Workbook ThroughXlsx(const Workbook& wb) {
   auto saved = wb.save();
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? Load(saved.value()) : Workbook::create_empty();
 }
 
 /// Reloads `wb` through an xlsb save.
 Workbook ThroughXlsb(const Workbook& wb) {
   auto saved = io::xlsb::write_xlsb_with_result(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   if (!saved) {
     return Workbook::create_empty();
   }
   const std::vector<std::uint8_t>& bytes = saved.value().bytes;
   auto load_or = io::xlsb::read_xlsb(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(load_or)) << (load_or ? "" : load_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(load_or)) << (load_or ? "" : load_or.error().message());
   return load_or ? std::move(load_or.value().workbook) : Workbook::create_empty();
 }
 

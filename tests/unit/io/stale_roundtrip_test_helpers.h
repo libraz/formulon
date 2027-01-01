@@ -70,13 +70,13 @@ inline Workbook Load(const std::vector<std::uint8_t>& bytes, bool sax = false,
   io::ReadOptions options;
   options.profile = profile;
   auto result = sax ? io::internal::ReadOoxmlWithSaxThresholdForTesting(span, 0U) : io::read_ooxml(span, options);
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   return result ? std::move(result.value().workbook) : Workbook::create_empty();
 }
 
 inline std::vector<std::uint8_t> Save(const Workbook& wb) {
   auto saved = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : std::vector<std::uint8_t>{};
 }
 
@@ -84,13 +84,13 @@ inline Workbook LoadXlsb(const std::vector<std::uint8_t>& bytes, std::optional<E
   io::ReadOptions options;
   options.profile = profile;
   auto result = io::xlsb::read_xlsb(io::ByteSpan{bytes.data(), bytes.size()}, options);
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   return result ? std::move(result.value().workbook) : Workbook::create_empty();
 }
 
 inline std::vector<std::uint8_t> SaveXlsb(const Workbook& wb) {
   auto saved = io::xlsb::write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : std::vector<std::uint8_t>{};
 }
 
@@ -188,12 +188,12 @@ enum class SaveFormat { kXlsx, kXlsb };
 
 inline void Enter(Workbook& wb, std::uint32_t row, std::uint32_t col, const char* formula) {
   const auto entered = wb.set_cell_formula(0U, row, col, formula);
-  EXPECT_TRUE(static_cast<bool>(entered)) << formula << ": " << (entered ? "" : entered.error().message);
+  EXPECT_TRUE(static_cast<bool>(entered)) << formula << ": " << (entered ? "" : entered.error().message());
 }
 
 inline void Recalc(Workbook& wb) {
   const auto result = wb.recalc(eval::default_registry());
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
 }
 
 // The recalculate-on-open marks one save of `wb` writes on its first sheet: `ca="1"` and `aca="1"` in `.xlsx`,

@@ -51,7 +51,7 @@ TEST(PivotPageSelection, UnfilteredFieldShowsTheAllPlaceholder) {
   PivotTable table = build_page_axis_table();
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& result = r_or.value();
 
   ASSERT_EQ(result.page_selections.size(), 1U);
@@ -66,7 +66,7 @@ TEST(PivotPageSelection, AnItemListThatHidesNothingIsStillUnfiltered) {
   set_region_items(table, /*hidden=*/{});
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().page_selections.size(), 1U);
   EXPECT_EQ(r_or.value().page_selections[0].item_label, "(All)");
 }
@@ -82,7 +82,7 @@ TEST(PivotPageSelection, SoleVisibleItemByHiddenFlagsIsAMultipleSelection) {
   set_region_items(table, /*hidden=*/{"South"});
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().page_selections.size(), 1U);
   EXPECT_EQ(r_or.value().page_selections[0].item_label, "(Multiple Items)");
 
@@ -99,7 +99,7 @@ TEST(PivotPageSelection, SoleVisibleItemNamesItselfUnderMultipleSelection) {
   allow_multiple_items(table);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().page_selections.size(), 1U);
   EXPECT_EQ(r_or.value().page_selections[0].item_label, "North");
 }
@@ -117,7 +117,7 @@ TEST(PivotPageSelection, SoleVisibleBlankItemByHiddenFlagsIsAMultipleSelection) 
   }
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().page_selections.size(), 1U);
   EXPECT_EQ(r_or.value().page_selections[0].item_label, "(Multiple Items)");
 }
@@ -129,7 +129,7 @@ TEST(PivotPageSelection, EveryItemVisibleUnderMultipleSelectionIsUnfiltered) {
   allow_multiple_items(table);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().page_selections.size(), 1U);
   EXPECT_EQ(r_or.value().page_selections[0].item_label, "(All)");
 }
@@ -148,7 +148,7 @@ TEST(PivotPageSelection, SoleVisibleUnnamedItemIsLabelledFromItsBinding) {
   allow_multiple_items(table);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().page_selections.size(), 1U);
   EXPECT_EQ(r_or.value().page_selections[0].item_label, "South");
   ASSERT_TRUE(r_or.value().grand_total.is_number());
@@ -168,13 +168,13 @@ TEST(PivotPageSelection, SeveralVisibleItemsUseTheMultiplePlaceholder) {
   table.mutable_fields()[0].items.push_back(std::move(east));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().page_selections.size(), 1U);
   EXPECT_EQ(r_or.value().page_selections[0].item_label, "(Multiple Items)");
 
   allow_multiple_items(table);
   auto with_multiple = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(with_multiple)) << with_multiple.error().message;
+  ASSERT_TRUE(static_cast<bool>(with_multiple)) << with_multiple.error().message();
   EXPECT_EQ(with_multiple.value().page_selections[0].item_label, "(Multiple Items)");
 }
 
@@ -185,7 +185,7 @@ TEST(PivotPageSelection, ExplicitPageFieldItemWinsOverVisibility) {
   table.mutable_page_fields().push_back(PivotPageField{0, std::optional<std::uint32_t>{1}});
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().page_selections.size(), 1U);
   EXPECT_EQ(r_or.value().page_selections[0].item_label, "South");
 }
@@ -197,7 +197,7 @@ TEST(PivotPageSelection, OutOfRangeItemFallsBackToVisibility) {
   table.mutable_page_fields().push_back(PivotPageField{0, std::optional<std::uint32_t>{9}});
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().page_selections.size(), 1U);
   EXPECT_EQ(r_or.value().page_selections[0].item_label, "(All)");
 }
@@ -209,7 +209,7 @@ TEST(PivotPageSelection, LocaleVocabularyNamesTheSelection) {
   options.all_pages_label = "(すべて)";
 
   auto r_or = evaluate(table, cache, options);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().page_selections.size(), 1U);
   EXPECT_EQ(r_or.value().page_selections[0].item_label, "(すべて)");
 }

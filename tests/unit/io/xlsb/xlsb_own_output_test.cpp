@@ -29,7 +29,7 @@ TEST(XlsbOwnOutput, LoadsWithoutSkips) {
     const Bytes bytes = ReadBytes(path);
     ASSERT_FALSE(bytes.empty()) << path;
     auto loaded = read_xlsb(ByteSpan{bytes.data(), bytes.size()});
-    ASSERT_TRUE(static_cast<bool>(loaded)) << path << ": " << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << path << ": " << loaded.error().message();
     EXPECT_EQ(loaded.value().skipped_feature_count, 0U) << path;
   }
 }

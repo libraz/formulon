@@ -39,7 +39,7 @@ TEST(ResourceBudget, RefusalIsAlwaysResourceLimitWithPartFirst) {
   auto over = budget.consume(7U);
   ASSERT_FALSE(static_cast<bool>(over));
   EXPECT_EQ(over.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(over.error().context, "part=test_part requested=7 limit=10 used=4");
+  EXPECT_EQ(over.error().context(), "part=test_part requested=7 limit=10 used=4");
 }
 
 TEST(ResourceBudget, WouldExceedIsSideEffectFree) {

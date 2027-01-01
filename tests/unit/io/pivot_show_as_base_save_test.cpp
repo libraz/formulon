@@ -72,14 +72,14 @@ std::optional<Workbook> Read(const std::vector<std::uint8_t>& bytes, Format form
   const io::ByteSpan span{bytes.data(), bytes.size()};
   if (format == Format::kXlsx) {
     auto read_or = io::read_ooxml(span);
-    EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message);
+    EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message());
     if (!read_or) {
       return std::nullopt;
     }
     return std::move(read_or.value().workbook);
   }
   auto read_or = io::xlsb::read_xlsb(span);
-  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message());
   if (!read_or) {
     return std::nullopt;
   }
@@ -126,14 +126,14 @@ struct Saved {
 std::optional<Saved> Save(const Workbook& wb, Format format) {
   if (format == Format::kXlsx) {
     auto bytes_or = io::write_ooxml(wb);
-    EXPECT_TRUE(static_cast<bool>(bytes_or)) << (bytes_or ? "" : bytes_or.error().message);
+    EXPECT_TRUE(static_cast<bool>(bytes_or)) << (bytes_or ? "" : bytes_or.error().message());
     if (!bytes_or) {
       return std::nullopt;
     }
     return Saved{std::move(bytes_or.value()), 0U};
   }
   auto saved_or = io::xlsb::write_xlsb_with_result(wb);
-  EXPECT_TRUE(static_cast<bool>(saved_or)) << (saved_or ? "" : saved_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved_or)) << (saved_or ? "" : saved_or.error().message());
   if (!saved_or) {
     return std::nullopt;
   }
@@ -179,7 +179,7 @@ std::optional<Report> Evaluate(Workbook& wb) {
   auto result_or =
       pivot::evaluate(*table, *cache, pivot::pivot_layout_options_for(wb.excel_profile(), wb.text_index_unit()),
                       pivot::PivotFilterEnv{wb.pinned_now(), wb.date1904(), &wb.styles()});
-  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message());
   if (!result_or) {
     return std::nullopt;
   }

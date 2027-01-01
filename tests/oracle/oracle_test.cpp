@@ -102,7 +102,7 @@ TEST_P(OracleTest, Matches) {
   }
   // A date text without a year takes the current one, so the comparison runs under the clock of the capture.
   const auto captured = capture_clock(param.environment);
-  ASSERT_TRUE(static_cast<bool>(captured)) << param.source_file << ": " << captured.error().message;
+  ASSERT_TRUE(static_cast<bool>(captured)) << param.source_file << ": " << captured.error().message();
   wb.set_pinned_now(captured.value());
   // Honour the suite-level iterative-calc flag. The Python generator stamps
   // `environment.iterative` from the suite's `options.iterative`; when true

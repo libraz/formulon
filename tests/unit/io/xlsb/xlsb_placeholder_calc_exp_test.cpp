@@ -98,9 +98,9 @@ TEST(XlsbPlaceholderCalcExp, ASavedPlaceholderKeepsTheBitItWasReadWith) {
     const std::vector<std::uint8_t> source =
         ReadFile(std::string(FORMULON_FIXTURES_DIR) + "/excel/rich_errors_xlsb/" + stem + ".xlsb");
     auto loaded = read_xlsb(SpanOf(source));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     auto written = write_xlsb_with_result(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     const std::map<std::string, std::uint32_t> before = PlaceholderFlags(source);
     const std::map<std::string, std::uint32_t> after = PlaceholderFlags(written.value().bytes);
     std::size_t compared = 0;
@@ -118,7 +118,7 @@ TEST(XlsbPlaceholderCalcExp, ASavedPlaceholderKeepsTheBitItWasReadWith) {
 
 std::vector<std::uint8_t> SaveXlsb(const Workbook& wb) {
   auto bytes = write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(bytes)) << (bytes ? "" : bytes.error().message);
+  EXPECT_TRUE(static_cast<bool>(bytes)) << (bytes ? "" : bytes.error().message());
   return bytes ? std::move(bytes.value()) : std::vector<std::uint8_t>{};
 }
 
@@ -202,7 +202,7 @@ TEST(XlsbPlaceholderCalcExp, AStoredBitOutranksALaterUse) {
   ASSERT_TRUE(static_cast<bool>(entered.set_cell_formula(0, 0, 0, "=SEQUENCE(1)")));
   const std::vector<std::uint8_t> saved = SaveXlsb(entered);
   auto loaded = read_xlsb(SpanOf(saved));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook wb = std::move(loaded.value().workbook);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 0, "=UNIQUE(SEQUENCE(1))")));
   EXPECT_EQ(PlaceholderFlags(SaveXlsb(wb)), (Flags{{"_XLFN.SEQUENCE", 0x0002000bU}, {"_XLFN.UNIQUE", 0x0002000bU}}));

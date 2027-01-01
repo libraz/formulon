@@ -52,7 +52,7 @@ std::vector<std::uint8_t> ReadFixture(const std::string& name) {
 Workbook ReadXlsxFixture(const std::string& name) {
   const std::vector<std::uint8_t> bytes = ReadFixture(name);
   auto result = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   return result ? std::move(result.value().workbook) : Workbook::create_empty();
 }
 
@@ -167,7 +167,7 @@ TEST(CfAuthoring, DerivedPeriodFormulasSaveToExcelsXlsbBytes) {
     wb.sheet(0).mutable_conditional_formats().push_back(std::move(block));
   }
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const auto ours = CfRuleTails(written.value(), "xl/worksheets/sheet1.bin");
   const auto excel = CfRuleTails(ReadFixture("xlsb_feature_flags.xlsb"), "xl/worksheets/sheet1.bin");
   ASSERT_EQ(ours.size(), 10U);

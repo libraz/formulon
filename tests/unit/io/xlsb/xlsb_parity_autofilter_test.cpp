@@ -138,7 +138,7 @@ std::string SourceFile(const std::string& name) {
 
 AutoFilter SourceFilter(const std::string& name) {
   auto loaded = read_ooxml(SpanOf(ReadFile(Fixture(SourceFile(name)))));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   if (!loaded || loaded.value().workbook.sheet(0).auto_filter() == nullptr) {
     ADD_FAILURE() << "no sheet AutoFilter in " << name;
     return AutoFilter{};
@@ -165,8 +165,8 @@ TEST(XlsbParityAutoFilterTwins, FilterKeepsItsRevisionUidBothWays) {
   const Bytes xlsx = ReadFile(stem + ".xlsx");
   auto from_xlsb = read_xlsb(SpanOf(xlsb));
   auto from_xlsx = read_ooxml(SpanOf(xlsx));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   auto xlsb_again = write_xlsb_with_result(from_xlsb.value().workbook);
   auto xlsb_crossed = write_xlsb_with_result(from_xlsx.value().workbook);
   auto xlsx_crossed = write_ooxml_with_result(from_xlsb.value().workbook);
@@ -197,7 +197,7 @@ TEST(XlsbParityAutoFilterTwins, ExcelBlockReadsBackToTheSameRecords) {
     auto begin = read_record(cursor);
     ASSERT_TRUE(static_cast<bool>(begin));
     auto filter = read_auto_filter_block(cursor, begin.value().payload);
-    ASSERT_TRUE(static_cast<bool>(filter)) << filter.error().message;
+    ASSERT_TRUE(static_cast<bool>(filter)) << filter.error().message();
     Bytes out;
     EXPECT_EQ(emit_auto_filter_block(out, filter.value()), 0U);
     EXPECT_EQ(AsRecords(out), AsRecords(stream));
@@ -214,7 +214,7 @@ TEST(XlsbParityAutoFilterTwins, AlternateSortMethodReadsAsStroke) {
   auto begin = read_record(cursor);
   ASSERT_TRUE(static_cast<bool>(begin));
   auto filter = read_auto_filter_block(cursor, begin.value().payload);
-  ASSERT_TRUE(static_cast<bool>(filter)) << filter.error().message;
+  ASSERT_TRUE(static_cast<bool>(filter)) << filter.error().message();
   ASSERT_TRUE(filter.value().sort.has_value());
   EXPECT_EQ(filter.value().sort->sort_method, SortMethod::kStroke);
 }
@@ -247,17 +247,17 @@ TEST(XlsbParityAutoFilterEdit, SavedSheetMatchesExcel) {
     SCOPED_TRACE(name);
     const Bytes excel = ReadFile(Fixture(std::string(name) + ".xlsb"));
     auto loaded = read_ooxml(SpanOf(ReadFile(Fixture(SourceFile(name)))));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     auto saved = write_xlsb_with_result(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(FilterRecords(saved.value().bytes), FilterRecords(excel));
     EXPECT_EQ(unwritten_auto_filter_settings(loaded.value().workbook.sheet(0)), 0U);
     // The Excel save reads into the model and writes back the same records.
     auto reread = read_xlsb(SpanOf(excel));
-    ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+    ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
     EXPECT_NE(reread.value().workbook.sheet(0).auto_filter(), nullptr);
     auto resaved = write_xlsb_with_result(reread.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message;
+    ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message();
     EXPECT_EQ(FilterRecords(resaved.value().bytes), FilterRecords(excel));
   }
 }
@@ -272,7 +272,7 @@ TEST(XlsbParityAutoFilterTwins, UnmeasuredCriteriaStayUnwritten) {
   for (const char* name : {"top10_src.xlsx", "dynamic_src.xlsx"}) {
     SCOPED_TRACE(name);
     auto loaded = read_ooxml(SpanOf(ReadFile(Fixture(name))));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     EXPECT_GT(unwritten_auto_filter_settings(loaded.value().workbook.sheet(0)), 0U);
   }
 }
@@ -353,10 +353,10 @@ TEST(XlsbParityAutoFilterKinds, EveryWrittenKindMatchesExcel) {
   const std::string root = std::string(FORMULON_FIXTURES_DIR) + "/excel/auto_filter_kinds";
   const Bytes excel = ReadFile(root + ".xlsb");
   auto loaded = read_ooxml(SpanOf(ReadFile(root + ".xlsx")));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& book = loaded.value().workbook;
   auto saved = write_xlsb_with_result(book);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const auto ours = SheetParts(saved.value().bytes);
   const auto theirs = SheetParts(excel);
   ASSERT_EQ(ours.size(), book.sheet_count());
@@ -375,9 +375,9 @@ TEST(XlsbParityAutoFilterKinds, EveryWrittenKindMatchesExcel) {
 TEST(XlsbParityAutoFilterKinds, ExcelSaveWritesBackUnchanged) {
   const Bytes excel = ReadFile(std::string(FORMULON_FIXTURES_DIR) + "/excel/auto_filter_kinds.xlsb");
   auto loaded = read_xlsb(SpanOf(excel));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   auto saved = write_xlsb_with_result(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const auto ours = SheetParts(saved.value().bytes);
   const auto theirs = SheetParts(excel);
   ASSERT_EQ(ours.size(), theirs.size());
@@ -436,7 +436,7 @@ TEST(XlsbParityAutoFilterRichDateGroups, ExcelBlockReadsAsRichGroupsAndWritesBac
     SCOPED_TRACE(c.sheet);
     const Records excel = KindsSheetBlock(c.sheet);
     auto filter = ReadBlock(excel);
-    ASSERT_TRUE(static_cast<bool>(filter)) << filter.error().message;
+    ASSERT_TRUE(static_cast<bool>(filter)) << filter.error().message();
     ASSERT_EQ(filter.value().columns.size(), 1U);
     const ValueFilters& values = filter.value().columns[0].values;
     EXPECT_EQ(filter.value().columns[0].kind, FilterKind::kValues);
@@ -473,7 +473,7 @@ Records ExcelTextValuesBeside() {
 TEST(XlsbParityAutoFilterRichDateGroups, TextValuesBesideThemReadAndWriteBackAsExcelWrites) {
   const Records excel = ExcelTextValuesBeside();
   auto filter = ReadBlock(excel);
-  ASSERT_TRUE(static_cast<bool>(filter)) << filter.error().message;
+  ASSERT_TRUE(static_cast<bool>(filter)) << filter.error().message();
   ASSERT_EQ(filter.value().columns.size(), 1U);
   const ValueFilters& values = filter.value().columns[0].values;
   EXPECT_FALSE(values.plain_date_groups);
@@ -511,7 +511,7 @@ TEST(XlsbParityAutoFilterRichDateGroups, AnotherTextValueShapeIsOutsideTheModel)
     auto filter = ReadBlock(records);
     ASSERT_FALSE(static_cast<bool>(filter));
     EXPECT_EQ(filter.error().code, FormulonErrorCode::kIoXlsbUnknownRecord);
-    EXPECT_EQ(filter.error().message, "xlsb AutoFilter carries a record outside the model");
+    EXPECT_EQ(filter.error().message(), "xlsb AutoFilter carries a record outside the model");
   }
 }
 
@@ -572,14 +572,14 @@ TEST(XlsbParityAutoFilterDateGroups, EveryPlainGroupingMatchesExcel) {
   // One sheet per grouping, year through second, each a plain `<filters><dateGroupItem>`.
   const Bytes excel = ReadFile(Fixture("date_group_plain.xlsb"));
   auto loaded = read_ooxml(SpanOf(ReadFile(Fixture("date_group_plain_src.xlsx"))));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& book = loaded.value().workbook;
   auto saved = write_xlsb_with_result(book);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto reread = read_xlsb(SpanOf(excel));
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
   auto resaved = write_xlsb_with_result(reread.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message;
+  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message();
   const auto ours = SheetParts(saved.value().bytes);
   const auto theirs = SheetParts(excel);
   const auto back = SheetParts(resaved.value().bytes);
@@ -590,7 +590,7 @@ TEST(XlsbParityAutoFilterDateGroups, EveryPlainGroupingMatchesExcel) {
   // Excel's own .xlsx save keeps the plain form, which the model writes back as read.
   const Bytes twin_package = ReadFile(Fixture("date_group_plain.xlsx"));
   auto twin = read_ooxml(SpanOf(twin_package));
-  ASSERT_TRUE(static_cast<bool>(twin)) << twin.error().message;
+  ASSERT_TRUE(static_cast<bool>(twin)) << twin.error().message();
   ZipReader twin_zip;
   ASSERT_TRUE(static_cast<bool>(twin_zip.open(SpanOf(twin_package))));
   for (std::size_t i = 0; i < book.sheet_count(); ++i) {
@@ -648,7 +648,7 @@ TEST(XlsbParityAutoFilterTruncation, AShortFixedRecordGivesItsFirstCutFieldsErro
       auto filter = ReadBlock(cut);
       ASSERT_FALSE(static_cast<bool>(filter));
       EXPECT_EQ(filter.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
-      EXPECT_EQ(filter.error().message, expected);
+      EXPECT_EQ(filter.error().message(), expected);
     }
   }
 }

@@ -86,13 +86,13 @@ std::vector<std::uint8_t> Package(const std::string& rows, const std::string& ca
 
 Workbook LoadOrDie(const std::vector<std::uint8_t>& bytes) {
   auto load_or = io::read_ooxml(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(load_or)) << (load_or ? "" : load_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(load_or)) << (load_or ? "" : load_or.error().message());
   return std::move(load_or.value().workbook);
 }
 
 std::vector<std::uint8_t> SaveOrDie(const Workbook& wb) {
   auto save_or = wb.save();
-  EXPECT_TRUE(static_cast<bool>(save_or)) << (save_or ? "" : save_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(save_or)) << (save_or ? "" : save_or.error().message());
   return save_or.value();
 }
 
@@ -108,7 +108,7 @@ std::string ReadPart(const std::vector<std::uint8_t>& bytes, std::string_view na
 
 void Recalc(Workbook& wb) {
   auto stats = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(stats)) << stats.error().message;
+  ASSERT_TRUE(static_cast<bool>(stats)) << stats.error().message();
 }
 
 double Number(const Workbook& wb, std::uint32_t row, std::uint32_t col) {
@@ -270,7 +270,7 @@ TEST(OoxmlDataTable, ResultRangeRefusesWrites) {
     auto value = wb.set_cell_value(0, row, col, Value::number(99.0));
     ASSERT_FALSE(static_cast<bool>(value)) << row << "," << col;
     EXPECT_EQ(value.error().code, FormulonErrorCode::kPreconditionFailed);
-    EXPECT_NE(value.error().message.find("data table"), std::string::npos);
+    EXPECT_NE(value.error().message().find("data table"), std::string::npos);
     EXPECT_FALSE(static_cast<bool>(wb.set_cell_text(0, row, col, "x")));
     EXPECT_FALSE(static_cast<bool>(wb.set_cell_formula(0, row, col, "1+1")));
   }
@@ -462,7 +462,7 @@ TEST(OoxmlDataTable, AutoNoTableLeavesTablesToTheExplicitCalculation) {
   EXPECT_EQ(Number(wb, 3, 3), 0.0);  // Cached value, not recomputed.
   EXPECT_EQ(Number(wb, 2, 2), 1.0);  // Ordinary formulas still calculate.
   auto explicit_calc = wb.recalc_data_tables(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(explicit_calc)) << explicit_calc.error().message;
+  ASSERT_TRUE(static_cast<bool>(explicit_calc)) << explicit_calc.error().message();
   EXPECT_EQ(Number(wb, 3, 3), 10.0);
   EXPECT_EQ(Number(wb, 5, 5), 90.0);
   EXPECT_EQ(Number(wb, 0, 5), 1.0);

@@ -105,7 +105,7 @@ TEST(SpillAnchor, SavedFormMatchesTheResultExtent) {
   Workbook wb = BuildCases(cases);
 
   auto saved = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(saved.value()))));
   for (std::size_t i = 0; i < cases.size(); ++i) {
@@ -116,11 +116,11 @@ TEST(SpillAnchor, SavedFormMatchesTheResultExtent) {
   }
 
   auto xlsb = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   auto xlsb_read = io::xlsb::read_xlsb(SpanOf(xlsb.value()));
-  ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message();
   auto xlsx_read = io::read_ooxml(SpanOf(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(xlsx_read)) << xlsx_read.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx_read)) << xlsx_read.error().message();
   for (Workbook* round_tripped : {&xlsx_read.value().workbook, &xlsb_read.value().workbook}) {
     for (std::size_t i = 0; i < cases.size(); ++i) {
       const Cell* d1 = round_tripped->sheet(i).cell_at(0U, 3U);

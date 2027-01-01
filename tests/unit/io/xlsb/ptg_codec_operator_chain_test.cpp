@@ -66,7 +66,7 @@ TEST(XlsbOperatorChain, DecoderFoldsAPostfixRunIntoOneNode) {
   const std::vector<std::uint8_t> rgce = {0x1E, 1, 0, 0x1E, 2, 0, 0x03, 0x1E, 3, 0, 0x1E, 4, 0, 0x05, 0x03};
   Arena arena;
   auto decoded = decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, ByteSpan{}, arena, {}, {}, {}, {});
-  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message();
   const parser::AstNode& root = *decoded.value();
   ASSERT_EQ(root.kind(), parser::NodeKind::BinaryOp);
   ASSERT_EQ(root.as_binary_arity(), 3U);
@@ -79,7 +79,7 @@ TEST(XlsbOperatorChain, DecoderKeepsAnUnparenthesisedRightChainApart) {
   const std::vector<std::uint8_t> rgce = {0x1E, 1, 0, 0x1E, 2, 0, 0x1E, 3, 0, 0x04, 0x04};
   Arena arena;
   auto decoded = decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, ByteSpan{}, arena, {}, {}, {}, {});
-  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message();
   EXPECT_EQ(decoded.value()->as_binary_arity(), 2U);
   EXPECT_EQ(parser::format_formula(*decoded.value()), "1-(2-3)");
 }
@@ -105,13 +105,13 @@ TEST(XlsbOperatorChain, WhitespaceBeforeEachOperatorRoundTrips) {
   ASSERT_TRUE(p.errors().empty());
   auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, default_excel_profile().host, std::nullopt,
                              PtgEvaluation::kDynamicArray, NameShapes(), formula);
-  ASSERT_TRUE(static_cast<bool>(encoded)) << encoded.error().message;
+  ASSERT_TRUE(static_cast<bool>(encoded)) << encoded.error().message();
   Arena dec_arena;
   parser::FormulaWhitespace whitespace;
   auto decoded = decode_ptgs(ByteSpan{encoded.value().rgce.data(), encoded.value().rgce.size()},
                              ByteSpan{encoded.value().rgcb.data(), encoded.value().rgcb.size()}, dec_arena, {}, {}, {},
                              {}, -1, std::nullopt, &whitespace);
-  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message();
   ASSERT_EQ(decoded.value()->as_binary_arity(), 4U);
   EXPECT_EQ(parser::format_formula(*decoded.value(), &whitespace), formula);
 }
@@ -126,9 +126,9 @@ TEST(XlsbOperatorChain, WorkbookSaveAndLoadKeepsALongChain) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
 
   auto saved = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto loaded = read_xlsb(ByteSpan{saved.value().data(), saved.value().size()});
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& back = loaded.value().workbook;
   const Cell* cell = back.sheet(0).cell_at(0U, 1U);
   ASSERT_NE(cell, nullptr);

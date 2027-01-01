@@ -159,14 +159,14 @@ TEST(XlsbStylesPassthrough, CellFormatIndicesStayAsLoadedBesideAStoredPart) {
   const Bytes original =
       ReadFile(std::string(FORMULON_FIXTURES_DIR) + "/cellxfs_compaction/mg2_B14_merge_items_b.xlsb");
   auto loaded = read_xlsb(SpanOf(original));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& wb = loaded.value().workbook;
   ASSERT_FALSE(xlsb_styles_regenerated(wb));
   auto saved = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(Entry(saved.value(), "xl/styles.bin"), Entry(original, "xl/styles.bin"));
   auto back = read_xlsb(SpanOf(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   std::size_t compared = 0;
   for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
     for (const auto& [row, cells] : wb.sheet(s).rows()) {
@@ -187,15 +187,15 @@ TEST(XlsbStylesPassthrough, NoSheetNamesAPhoneticFontTheStoredPartLacks) {
   Workbook wb = Workbook::create();
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(1.0))));
   auto first = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
   const std::vector<std::uint16_t> before = RecordIds(Entry(first.value(), "xl/worksheets/sheet1.bin"));
   ASSERT_EQ(std::count(before.begin(), before.end(), kBrtPhoneticInfo), 0);
   auto loaded = read_xlsb(SpanOf(first.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& book = loaded.value().workbook;
   book.set_excel_profile(mac_365_ja_jp_profile());
   auto second = write_xlsb(book);
-  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message;
+  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message();
   EXPECT_EQ(Entry(second.value(), "xl/styles.bin"), Entry(first.value(), "xl/styles.bin"));
   const std::vector<std::uint16_t> ids = RecordIds(Entry(second.value(), "xl/worksheets/sheet1.bin"));
   EXPECT_EQ(std::count(ids.begin(), ids.end(), kBrtPhoneticInfo), 0);
@@ -207,14 +207,14 @@ TEST(XlsbStylesPassthrough, NoSheetNamesAPhoneticFontTheStoredPartLacks) {
 TEST(XlsbStylesPassthrough, ACfOnlyEditRenumbersTheStoredDxfListInPlace) {
   const Bytes original = ReadFile(std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsb_feature_cellis_ops.xlsb");
   auto loaded = read_xlsb(SpanOf(original));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   ASSERT_FALSE(wb.sheet(0).conditional_formats().empty());
   wb.sheet(0).mutable_conditional_formats().pop_back();
   EXPECT_FALSE(xlsb_styles_regenerated(wb));
   EXPECT_TRUE(xlsb_dxf_references_changed(wb));
   auto saved = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
 
   std::vector<Bytes> kept_before;
   std::size_t dxfs_before = 0;
@@ -258,19 +258,19 @@ TEST(XlsbStylesPassthrough, TableCellStyleNamesFollowTheStoredPart) {
   table.columns = {TableColumn(1, "Region", "", "", "")};
   wb.mutable_tables().push_back(table);
   auto first = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
   auto loaded = read_xlsb(SpanOf(first.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ASSERT_EQ(loaded.value().workbook.tables().size(), 1U);
   ASSERT_NE(loaded.value().workbook.tables()[0].root_extra_attrs.find("dataCellStyle=\"Normal\""), std::string::npos);
 
   Workbook& book = loaded.value().workbook;
   book.set_excel_profile(mac_365_ja_jp_profile());
   auto second = write_xlsb(book);
-  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message;
+  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message();
   EXPECT_EQ(Entry(second.value(), "xl/styles.bin"), Entry(first.value(), "xl/styles.bin"));
   auto back = read_xlsb(SpanOf(second.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   ASSERT_EQ(back.value().workbook.tables().size(), 1U);
   EXPECT_NE(back.value().workbook.tables()[0].root_extra_attrs.find("dataCellStyle=\"Normal\""), std::string::npos)
       << back.value().workbook.tables()[0].root_extra_attrs;

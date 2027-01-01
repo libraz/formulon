@@ -101,9 +101,9 @@ TEST(XlsbNameMemFunc, AWrappedNameBodySavesByteEqual) {
     const std::vector<std::uint8_t> source =
         ReadFile(std::string(FORMULON_FIXTURES_DIR) + "/excel/" + c.fixture + ".xlsb");
     auto loaded = read_xlsb(SpanOf(source));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     auto written = write_xlsb_with_result(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     const auto before = NameBodies(source);
     const auto after = NameBodies(written.value().bytes);
     const auto src = before.find(c.name);
@@ -123,7 +123,7 @@ TEST(XlsbNameMemFunc, AValueSlotRangeTakesAValueClassWrapperAheadOfTheCallee) {
   wb.add_sheet("Sheet1");
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("NmD", "=ROWS(SEQUENCE(INDEX(Sheet1!$A$1:$A$3,1):Sheet1!$A$3))")));
   auto written = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const auto bodies = NameBodies(written.value().bytes);
   const auto it = bodies.find("NmD");
   ASSERT_NE(it, bodies.end());
@@ -136,9 +136,9 @@ TEST(XlsbNameMemFunc, AValueSlotRangeTakesAValueClassWrapperAheadOfTheCallee) {
   EXPECT_EQ(rgce[40], 0x62U);
   EXPECT_EQ(rgce[44], 0x61U);
   auto reread = read_xlsb(SpanOf(written.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
   auto again = write_xlsb_with_result(reread.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
   EXPECT_EQ(NameBodies(again.value().bytes).at("NmD"), rgce);
 }
 

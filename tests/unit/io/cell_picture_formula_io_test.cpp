@@ -121,25 +121,25 @@ std::vector<std::uint8_t> EditPart(const std::vector<std::uint8_t>& source, std:
 
 Workbook Load(const std::vector<std::uint8_t>& bytes) {
   auto loaded = read_ooxml(test::span_of(bytes));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
 Workbook LoadXlsb(const std::vector<std::uint8_t>& bytes) {
   auto loaded = xlsb::read_xlsb(test::span_of(bytes));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
 std::vector<std::uint8_t> SaveXlsx(const Workbook& wb) {
   auto saved = write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : std::vector<std::uint8_t>();
 }
 
 std::vector<std::uint8_t> SaveXlsb(const Workbook& wb) {
   auto saved = xlsb::write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : std::vector<std::uint8_t>();
 }
 
@@ -246,9 +246,9 @@ TEST(CellPictureFormulaIo, XlsxRoundTripIsByteExactForPictureFormulaRefs) {
   // E2 and E4 hold pictures; G2 is `=E2`, cached as E2's picture.
   const std::vector<std::uint8_t> source = ReadPicture("picture_formula_refs");
   auto loaded = read_ooxml(test::span_of(source));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   auto saved = write_ooxml(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::vector<std::uint8_t>& out = saved.value();
 
   for (std::string_view part :
@@ -414,7 +414,7 @@ void ExpectPictureRefused(Workbook& wb) {
   auto refused = wb.set_cell_picture(0, Row("A1"), Col("A1"), png.data(), png.size(), std::nullopt);
   ASSERT_FALSE(static_cast<bool>(refused));
   EXPECT_EQ(refused.error().code, FormulonErrorCode::kIoFeatureNotWritable);
-  EXPECT_EQ(refused.error().context, "context=cell_picture kind=rich_value_set_kept_verbatim");
+  EXPECT_EQ(refused.error().context(), "context=cell_picture kind=rich_value_set_kept_verbatim");
   EXPECT_FALSE(Cached(wb, "A1").is_picture());
   EXPECT_EQ(wb.passthrough_parts().size(), parts);
 }

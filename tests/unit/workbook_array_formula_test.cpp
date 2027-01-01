@@ -135,7 +135,7 @@ TEST(WorkbookArrayFormula, WriteIntoNonAnchorIsRefusedAndAnchorBlankClearsTheBlo
   const auto refused = wb.set_cell_value(0, 1, 2, Value::number(1.0));
   ASSERT_FALSE(static_cast<bool>(refused));
   EXPECT_EQ(refused.error().code, FormulonErrorCode::kPreconditionFailed);
-  EXPECT_NE(refused.error().message.find("Cannot change part of an array"), std::string::npos);
+  EXPECT_NE(refused.error().message().find("Cannot change part of an array"), std::string::npos);
 
   ASSERT_TRUE(wb.set_cell_value(0, 0, 2, Value::blank()));
   Recalc(wb);
@@ -172,7 +172,7 @@ TEST(WorkbookArrayFormula, PartialOverlapIsRefusedAndLeavesTheSheetUnchanged) {
     const auto refused = wb.set_array_formula(0, rect.row, rect.col, rect.rows, rect.cols, "=1");
     ASSERT_FALSE(static_cast<bool>(refused)) << rect.row << "," << rect.col;
     EXPECT_EQ(refused.error().code, FormulonErrorCode::kPreconditionFailed);
-    EXPECT_NE(refused.error().message.find("overlaps part of an array formula"), std::string::npos);
+    EXPECT_NE(refused.error().message().find("overlaps part of an array formula"), std::string::npos);
   }
   Recalc(wb);
   const auto info = wb.array_formula_at(0, 1, 2);
@@ -204,7 +204,7 @@ TEST(WorkbookArrayFormula, MergedAreaIsRefused) {
   const auto refused = wb.set_array_formula(0, 0, 2, 3, 1, "=1");
   ASSERT_FALSE(static_cast<bool>(refused));
   EXPECT_EQ(refused.error().code, FormulonErrorCode::kPreconditionFailed);
-  EXPECT_NE(refused.error().message.find("array formulas are not valid in merged cells"), std::string::npos);
+  EXPECT_NE(refused.error().message().find("array formulas are not valid in merged cells"), std::string::npos);
   EXPECT_EQ(wb.sheet(0).cell_at(0, 2), nullptr);
 }
 
@@ -270,7 +270,7 @@ TEST(WorkbookArrayFormula, ABlockPastTheCellCeilingIsAResourceLimit) {
   const auto refused = wb.set_array_formula(0, 0, 0, 3200, 3200, "=1");
   ASSERT_FALSE(static_cast<bool>(refused));
   EXPECT_EQ(refused.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(refused.error().context, "part=array_cells requested=10240000 limit=10000000");
+  EXPECT_EQ(refused.error().context(), "part=array_cells requested=10240000 limit=10000000");
   EXPECT_EQ(wb.sheet(0).cell_at(0, 0), nullptr);
 }
 
@@ -291,7 +291,7 @@ TEST(WorkbookArrayFormula, BlockSurvivesAnXlsxRoundTrip) {
   ASSERT_TRUE(static_cast<bool>(saved));
   const std::vector<std::uint8_t> bytes = saved.value();
   auto loaded = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& dst = loaded.value().workbook;
   ASSERT_TRUE(dst.recalc(eval::default_registry()));
   for (std::uint32_t r = 0; r < 3; ++r) {
@@ -312,7 +312,7 @@ TEST(WorkbookArrayFormula, AWhollyInsideBlockIsSkippedAndALaterPartialOverlapSti
   ASSERT_TRUE(wb.set_array_formula(0, 2, 4, 2, 1, "=1"));  // E3:E4, cut by A1:E3
   const auto refused = wb.set_array_formula(0, 0, 0, 3, 5, "=1");
   ASSERT_FALSE(static_cast<bool>(refused));
-  EXPECT_EQ(refused.error().message, "range overlaps part of an array formula");
+  EXPECT_EQ(refused.error().message(), "range overlaps part of an array formula");
   EXPECT_TRUE(wb.array_formula_at(0, 1, 1).has_value());
 }
 
@@ -322,11 +322,11 @@ TEST(WorkbookArrayFormula, APartialOverlapIsReportedBeforeAMergeInTheRectangle) 
   ASSERT_TRUE(wb.add_merge(0, MergeRange{0, 1, 0, 2}));    // B1:C1
   const auto refused = wb.set_array_formula(0, 0, 0, 5, 5, "=1");
   ASSERT_FALSE(static_cast<bool>(refused));
-  EXPECT_EQ(refused.error().message, "range overlaps part of an array formula");
+  EXPECT_EQ(refused.error().message(), "range overlaps part of an array formula");
   // Without the partly covered block in reach, the merge is what refuses.
   const auto merged = wb.set_array_formula(0, 0, 0, 4, 5, "=1");  // A1:E4
   ASSERT_FALSE(static_cast<bool>(merged));
-  EXPECT_EQ(merged.error().message, "array formulas are not valid in merged cells");
+  EXPECT_EQ(merged.error().message(), "array formulas are not valid in merged cells");
 }
 
 TEST(WorkbookArrayFormula, AMergeOverABlockIsRefusedAheadOfADataTableAndForABlockAnchoredAboveIt) {
@@ -343,7 +343,7 @@ TEST(WorkbookArrayFormula, AMergeOverABlockIsRefusedAheadOfADataTableAndForABloc
     const auto refused = wb.add_merge(0, merge);
     ASSERT_FALSE(static_cast<bool>(refused)) << merge.first_row;
     EXPECT_EQ(refused.error().code, FormulonErrorCode::kPreconditionFailed);
-    EXPECT_EQ(refused.error().message, "array formulas are not valid in merged cells");
+    EXPECT_EQ(refused.error().message(), "array formulas are not valid in merged cells");
   }
   EXPECT_TRUE(wb.sheet(0).merges().empty());
 }

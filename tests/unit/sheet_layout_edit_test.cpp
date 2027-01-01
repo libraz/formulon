@@ -116,8 +116,8 @@ TEST(SheetLayoutEdit, RestoreRangeStyleRefusesAMissingSheet) {
   const auto restored = wb.restore_range_style(1U, nullptr, 0U);
   ASSERT_FALSE(static_cast<bool>(restored));
   EXPECT_EQ(restored.error().code, FormulonErrorCode::kSheetIndexOutOfRange);
-  EXPECT_EQ(restored.error().message, "sheet_index 1 is out of range (1 sheet)");
-  EXPECT_EQ(restored.error().context, "sheet_index=1 sheet_count=1");
+  EXPECT_EQ(restored.error().message(), "sheet_index 1 is out of range (1 sheet)");
+  EXPECT_EQ(restored.error().context(), "sheet_index=1 sheet_count=1");
 }
 
 }  // namespace

@@ -69,7 +69,7 @@ template <typename MutateFn>
   wb.mutable_styles().dxfs.resize(8);
   mutate(wb);
   auto bytes = wb.save();
-  EXPECT_TRUE(static_cast<bool>(bytes)) << "Workbook::save: " << (bytes ? "" : bytes.error().message);
+  EXPECT_TRUE(static_cast<bool>(bytes)) << "Workbook::save: " << (bytes ? "" : bytes.error().message());
   WorkbookGuard guard;
   if (!bytes) {
     return guard;

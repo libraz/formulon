@@ -119,7 +119,7 @@ AutoFilter ReadBlock(const Bytes& stream) {
   auto begin = read_record(cursor);
   EXPECT_TRUE(static_cast<bool>(begin));
   auto filter = read_auto_filter_block(cursor, begin.value().payload);
-  EXPECT_TRUE(static_cast<bool>(filter)) << filter.error().message;
+  EXPECT_TRUE(static_cast<bool>(filter)) << filter.error().message();
   return filter ? filter.value() : AutoFilter{};
 }
 
@@ -129,7 +129,7 @@ AutoFilter ExcelFilter(const std::string& name) {
 
 AutoFilter SourceFilter(const std::string& name) {
   auto loaded = read_ooxml(SpanOf(ReadFile(name + "_src.xlsx")));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   if (!loaded || loaded.value().workbook.sheet(0).auto_filter() == nullptr) {
     ADD_FAILURE() << "no sheet AutoFilter in " << name;
     return AutoFilter{};
@@ -409,7 +409,7 @@ TEST(XlsbAutoFilterForms, XlsxLoadedCriterionSavesExcelsFlag) {
     ASSERT_NE(excel, nullptr);
     ASSERT_GE(excel->size(), 10U);
     auto loaded = read_ooxml(SpanOf(ReadFile(stem + ".xlsx")));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     const AutoFilter* filter = loaded.value().workbook.sheet(0).auto_filter();
     ASSERT_NE(filter, nullptr);
     const Records written = Written(*filter);
@@ -604,12 +604,12 @@ TEST(XlsbAutoFilterForms, SheetFilterWithANaNCriterionIsKeptAsStored) {
   ASSERT_EQ(patched, 1U);
   const Bytes source = RepackWithEntries(package, {{"xl/worksheets/sheet1.bin", stream}});
   auto loaded = read_xlsb(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   EXPECT_EQ(loaded.value().workbook.sheet(0).auto_filter(), nullptr);
   auto saved = write_xlsb(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto reloaded = read_xlsb(SpanOf(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   ZipReader resaved;
   ASSERT_TRUE(static_cast<bool>(resaved.open(SpanOf(saved.value()))));
   auto sheet = resaved.read_entry("xl/worksheets/sheet1.bin");

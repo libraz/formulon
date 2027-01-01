@@ -59,7 +59,7 @@ std::vector<std::uint8_t> Slice(const Stream& s, std::size_t first, std::size_t 
 }
 
 std::string ErrorText(const Error& e) {
-  return e.message + " " + e.context;
+  return e.message() + " " + e.context();
 }
 
 /// Decodes every block opening with `begin_type` in every cache-definition and

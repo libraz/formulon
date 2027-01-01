@@ -116,9 +116,9 @@ TEST(XlsbCellWatchConversion, XlsbWatchesWriteBackUnchanged) {
 TEST(XlsbCellWatchConversion, XlsbWatchesSaveAsExcelsXlsxElement) {
   const tc::Bytes xlsb = tc::ReadBytes(Fixture("xlsb"));
   auto read = read_xlsb(ByteSpan{xlsb.data(), xlsb.size()});
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   auto written = write_ooxml(read.value().workbook);
-  ASSERT_TRUE(written.has_value()) << written.error().message;
+  ASSERT_TRUE(written.has_value()) << written.error().message();
   const std::optional<tc::Bytes> ours = tc::ReadPart(written.value(), kSheetXml);
   const std::optional<tc::Bytes> excel = tc::ReadPart(tc::ReadBytes(Fixture("xlsx")), kSheetXml);
   ASSERT_TRUE(ours.has_value());

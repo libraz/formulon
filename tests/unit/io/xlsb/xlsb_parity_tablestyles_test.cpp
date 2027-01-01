@@ -143,10 +143,10 @@ TEST(XlsbParityTableStyleTwins, BlockFromTheSourceMatchesExcel) {
   for (const char* name : kCases) {
     SCOPED_TRACE(name);
     auto loaded = read_ooxml(SpanOf(ReadFile(Fixture(std::string(name) + "_src.xlsx"))));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     const DeferredRecords deferred;
     auto saved = write_xlsb_with_result(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(TableStyleBlock(saved.value().bytes), TableStyleBlock(ReadFile(Fixture(std::string(name) + ".xlsb"))));
     EXPECT_EQ(deferred.text().find("table_styles"), std::string::npos) << deferred.text();
   }
@@ -154,9 +154,9 @@ TEST(XlsbParityTableStyleTwins, BlockFromTheSourceMatchesExcel) {
 
 TEST(XlsbParityTableStyleTwins, NewWorkbookDefaultsMatchExcel) {
   auto loaded = read_ooxml(SpanOf(ReadFile(Fixture("new_workbook.xlsx"))));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   auto saved = write_xlsb_with_result(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const auto ours = TableStyleBlock(saved.value().bytes);
   const auto theirs = TableStyleBlock(ReadFile(Fixture("new_workbook.xlsb")));
   ASSERT_FALSE(theirs.empty());
@@ -168,18 +168,18 @@ TEST(XlsbParityTableStyleEdit, ExcelSaveReadsAndWritesBack) {
     SCOPED_TRACE(name);
     const Bytes excel = ReadFile(Fixture(std::string(name) + ".xlsb"));
     auto loaded = read_xlsb(SpanOf(excel));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     Workbook& wb = loaded.value().workbook;
     EXPECT_TRUE(wb.styles().table_styles.present);
     // Untouched, the styles part passes through byte for byte.
     auto kept = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(kept)) << kept.error().message;
+    ASSERT_TRUE(static_cast<bool>(kept)) << kept.error().message();
     EXPECT_EQ(StylesPart(kept.value().bytes), StylesPart(excel));
     // Regenerated, it keeps every style Excel wrote, each element in place; which saved index a dxf takes after an
     // xlsb load is not measured, so the dxf slots are compared by content in XlsbParityDxf.
     wb.mutable_styles().fonts.push_back(FontRecord{});
     auto regenerated = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(regenerated)) << regenerated.error().message;
+    ASSERT_TRUE(static_cast<bool>(regenerated)) << regenerated.error().message();
     EXPECT_NE(StylesPart(regenerated.value().bytes), StylesPart(excel));
     EXPECT_EQ(WithoutDxfSlots(TableStyleBlock(regenerated.value().bytes)), WithoutDxfSlots(TableStyleBlock(excel)));
   }
@@ -187,7 +187,7 @@ TEST(XlsbParityTableStyleEdit, ExcelSaveReadsAndWritesBack) {
 
 TEST(XlsbParityTableStyleEdit, StylesReadFromExcelsSave) {
   auto loaded = read_xlsb(SpanOf(ReadFile(Fixture("element_types.xlsb"))));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const TableStylesSection& section = loaded.value().workbook.styles().table_styles;
   EXPECT_EQ(section.default_table_style, "TableStyleMedium2");
   EXPECT_EQ(section.default_pivot_style, "PivotStyleLight16");
@@ -206,13 +206,13 @@ TEST(XlsbParityTableStyleEdit, StylesReadFromExcelsSave) {
 TEST(XlsbParityTableStyleEdit, AStyleUsableByNeitherIsLeftOutAndReported) {
   // Usable by neither tables nor PivotTables: not a form Excel writes.
   auto loaded = read_ooxml(SpanOf(ReadFile(Fixture("custom_style_src.xlsx"))));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   wb.mutable_styles().table_styles.styles[0].pivot = false;
   wb.mutable_styles().table_styles.styles[0].table = false;
   const DeferredRecords deferred;
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_NE(deferred.text().find("\"kind\":\"table_styles\",\"count\":1"), std::string::npos) << deferred.text();
   for (const std::string& line : TableStyleBlock(saved.value().bytes)) {
     EXPECT_NE(line.rfind("510:", 0), 0U) << line;
@@ -239,14 +239,14 @@ TEST(XlsbTableStyleDxfOrder, TableOnlyPivotOnlyAndBothFlagsRoundTrip) {
   const Bytes excel = ReadFile(TsdxfFixture("e2_x1.xlsb"));
   EXPECT_EQ(StyleFlags(excel), (std::vector<std::string>{"0400", "0200", "0600"}));
   auto fromXlsx = read_ooxml(SpanOf(ReadFile(TsdxfFixture("e2.xlsx"))));
-  ASSERT_TRUE(static_cast<bool>(fromXlsx)) << fromXlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(fromXlsx)) << fromXlsx.error().message();
   const DeferredRecords deferred;
   auto saved = write_xlsb_with_result(fromXlsx.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(deferred.text().find("table_styles"), std::string::npos) << deferred.text();
   EXPECT_EQ(TableStyleBlock(saved.value().bytes), TableStyleBlock(excel));
   auto back = read_xlsb(SpanOf(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   const auto& styles = back.value().workbook.styles().table_styles.styles;
   ASSERT_EQ(styles.size(), 3U);
   EXPECT_TRUE(styles[0].table);
@@ -262,9 +262,9 @@ TEST(XlsbTableStyleDxfOrder, DxfListFollowsExcelFromXlsxOneStyleAndTwo) {
   for (const char* name : {"d1", "e1", "e2"}) {
     SCOPED_TRACE(name);
     auto loaded = read_ooxml(SpanOf(ReadFile(TsdxfFixture(std::string(name) + ".xlsx"))));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     auto saved = write_xlsb_with_result(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(TableStyleBlock(saved.value().bytes),
               TableStyleBlock(ReadFile(TsdxfFixture(std::string(name) + "_x1.xlsb"))));
   }
@@ -275,11 +275,11 @@ TEST(XlsbTableStyleDxfOrder, XlsbResaveRenumbersLikeExcel) {
   for (const char* name : {"d1", "e1", "e2"}) {
     SCOPED_TRACE(name);
     auto loaded = read_xlsb(SpanOf(ReadFile(TsdxfFixture(std::string(name) + "_x1.xlsb"))));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     Workbook& wb = loaded.value().workbook;
     wb.mutable_styles().fonts.push_back(FontRecord{});
     auto saved = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(TableStyleBlock(saved.value().bytes),
               TableStyleBlock(ReadFile(TsdxfFixture(std::string(name) + "_x2.xlsb"))));
   }
@@ -288,11 +288,11 @@ TEST(XlsbTableStyleDxfOrder, XlsbResaveRenumbersLikeExcel) {
 TEST(XlsbParityDxf, TableStyleElementDxfsSurviveCompaction) {
   // Every dxf a written element names is kept, and the element names the saved index of that dxf.
   auto loaded = read_ooxml(SpanOf(ReadFile(Fixture("element_types_src.xlsx"))));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   auto saved = write_xlsb_with_result(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto back = read_xlsb(SpanOf(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   const StylesTable& before = loaded.value().workbook.styles();
   const StylesTable& after = back.value().workbook.styles();
   ASSERT_EQ(after.dxfs.size(), before.dxfs.size());

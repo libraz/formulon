@@ -1462,7 +1462,7 @@ int usage() {
 }
 
 int fail(const formulon::Error& e) {
-  std::fprintf(stderr, "chart_model_dump: %s\n", e.message.c_str());
+  std::fprintf(stderr, "chart_model_dump: %s\n", e.message().c_str());
   return 1;
 }
 

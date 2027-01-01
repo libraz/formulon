@@ -219,11 +219,11 @@ TEST(XmlEscape, SheetNameWithOoxmlSpellingSurvivesThreeSaveLoadCycles) {
 
   for (int cycle = 0; cycle < 3; ++cycle) {
     auto written = write_ooxml(current);
-    ASSERT_TRUE(static_cast<bool>(written)) << "cycle " << cycle << ": " << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << "cycle " << cycle << ": " << written.error().message();
     const std::vector<std::uint8_t> package = std::move(written.value());
 
     auto read = read_ooxml(ByteSpan{package.data(), package.size()});
-    ASSERT_TRUE(static_cast<bool>(read)) << "cycle " << cycle << ": " << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << "cycle " << cycle << ": " << read.error().message();
     current = std::move(read.value().workbook);
     ASSERT_EQ(current.sheet_count(), 1U);
     EXPECT_EQ(current.sheet(0U).name(), kSheetName) << "cycle " << cycle;
@@ -248,20 +248,20 @@ TEST(XmlEscape, RelationshipTargetGetsNoOoxmlEscaping) {
 
   for (int cycle = 0; cycle < 3; ++cycle) {
     auto written = write_ooxml(current);
-    ASSERT_TRUE(static_cast<bool>(written)) << "cycle " << cycle << ": " << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << "cycle " << cycle << ": " << written.error().message();
     const std::vector<std::uint8_t> package = std::move(written.value());
 
     // The bytes actually written to the rels part carry the target as-is.
     ZipReader zip;
     ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{package.data(), package.size()})));
     auto rels = zip.read_entry("xl/worksheets/_rels/sheet1.xml.rels");
-    ASSERT_TRUE(static_cast<bool>(rels)) << "cycle " << cycle << ": " << rels.error().message;
+    ASSERT_TRUE(static_cast<bool>(rels)) << "cycle " << cycle << ": " << rels.error().message();
     const std::string rels_text(rels.value().begin(), rels.value().end());
     EXPECT_NE(rels_text.find("Target=\"" + kTarget + "\""), std::string::npos) << rels_text;
     EXPECT_EQ(rels_text.find("_x005F_"), std::string::npos) << rels_text;
 
     auto read = read_ooxml(ByteSpan{package.data(), package.size()});
-    ASSERT_TRUE(static_cast<bool>(read)) << "cycle " << cycle << ": " << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << "cycle " << cycle << ": " << read.error().message();
     current = std::move(read.value().workbook);
     ASSERT_EQ(current.sheet(0U).hyperlinks().size(), 1U);
     EXPECT_EQ(current.sheet(0U).hyperlinks()[0].target, kTarget) << "cycle " << cycle;
@@ -300,7 +300,7 @@ TEST(XmlEscape, XlsbPackageEnvelopeAttributesSurviveThreeRoundTrips) {
 
   for (int cycle = 0; cycle < 3; ++cycle) {
     auto written = xlsb::write_xlsb_with_result(current);
-    ASSERT_TRUE(static_cast<bool>(written)) << "cycle " << cycle << ": " << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << "cycle " << cycle << ": " << written.error().message();
     // A relationship whose target no longer names a package part is dropped
     // outright, so this counter -- not a byte comparison -- is what a broken
     // escaper trips first.
@@ -310,7 +310,7 @@ TEST(XmlEscape, XlsbPackageEnvelopeAttributesSurviveThreeRoundTrips) {
     ZipReader zip;
     ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{package.data(), package.size()})));
     auto types = zip.read_entry("[Content_Types].xml");
-    ASSERT_TRUE(static_cast<bool>(types)) << "cycle " << cycle << ": " << types.error().message;
+    ASSERT_TRUE(static_cast<bool>(types)) << "cycle " << cycle << ": " << types.error().message();
     const std::string types_text(types.value().begin(), types.value().end());
     // The Override has to name the part under the path the archive actually
     // stores it at, or the part silently falls back to its Default type.
@@ -318,7 +318,7 @@ TEST(XmlEscape, XlsbPackageEnvelopeAttributesSurviveThreeRoundTrips) {
     EXPECT_EQ(types_text.find("_x005F_"), std::string::npos) << types_text;
 
     auto read = xlsb::read_xlsb(ByteSpan{package.data(), package.size()});
-    ASSERT_TRUE(static_cast<bool>(read)) << "cycle " << cycle << ": " << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << "cycle " << cycle << ": " << read.error().message();
     current = std::move(read.value().workbook);
 
     // The writer also generates `xl/styles.bin`, which the reader captures
@@ -348,7 +348,7 @@ TEST(XmlEscape, CapturedTableAttributeKeepsWhitespaceControls) {
   xml.append("</table>");
 
   auto table_or = read_table(std::vector<std::uint8_t>(xml.begin(), xml.end()), 0U);
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   const std::string& extras = table_or.value().root_extra_attrs;
   EXPECT_NE(extras.find(" note=\"a&#9;b&#10;c&#13;d\""), std::string::npos) << extras;
   EXPECT_NE(extras.find(" tag=\"lit_x0041_eral\""), std::string::npos) << extras;
@@ -367,7 +367,7 @@ TEST(XmlEscape, CapturedTableAttributeKeepsWhitespaceControls) {
   rewritten.append("><tableColumns count=\"1\"><tableColumn id=\"1\" name=\"A\"/></tableColumns></table>");
 
   auto reread = read_table(std::vector<std::uint8_t>(rewritten.begin(), rewritten.end()), 0U);
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
   EXPECT_EQ(reread.value().root_extra_attrs, extras);
 }
 
@@ -427,16 +427,16 @@ TEST(XmlEscape, LoneSurrogateCellTextSurvivesSaveAndLoad) {
   ASSERT_TRUE(static_cast<bool>(xlsx));
   const ByteSpan xlsx_span{xlsx.value().data(), xlsx.value().size()};
   auto dom = read_ooxml(xlsx_span);
-  ASSERT_TRUE(static_cast<bool>(dom)) << dom.error().message;
+  ASSERT_TRUE(static_cast<bool>(dom)) << dom.error().message();
   check(dom.value().workbook, "xlsx dom");
   auto sax = internal::ReadOoxmlWithSaxThresholdForTesting(xlsx_span, 0U);
-  ASSERT_TRUE(static_cast<bool>(sax)) << sax.error().message;
+  ASSERT_TRUE(static_cast<bool>(sax)) << sax.error().message();
   check(sax.value().workbook, "xlsx sax");
 
   auto xlsb_bytes = xlsb::write_xlsb(wb);
   ASSERT_TRUE(static_cast<bool>(xlsb_bytes));
   auto xlsb_read = xlsb::read_xlsb(ByteSpan{xlsb_bytes.value().data(), xlsb_bytes.value().size()});
-  ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message();
   check(xlsb_read.value().workbook, "xlsb");
 }
 
@@ -457,16 +457,16 @@ TEST(XmlEscape, LoneSurrogateFormulaLiteralSurvivesSaveAndLoad) {
   ASSERT_TRUE(static_cast<bool>(xlsx));
   const ByteSpan xlsx_span{xlsx.value().data(), xlsx.value().size()};
   auto dom = read_ooxml(xlsx_span);
-  ASSERT_TRUE(static_cast<bool>(dom)) << dom.error().message;
+  ASSERT_TRUE(static_cast<bool>(dom)) << dom.error().message();
   check(dom.value().workbook, "xlsx dom");
   auto sax = internal::ReadOoxmlWithSaxThresholdForTesting(xlsx_span, 0U);
-  ASSERT_TRUE(static_cast<bool>(sax)) << sax.error().message;
+  ASSERT_TRUE(static_cast<bool>(sax)) << sax.error().message();
   check(sax.value().workbook, "xlsx sax");
 
   auto xlsb_bytes = xlsb::write_xlsb(wb);
   ASSERT_TRUE(static_cast<bool>(xlsb_bytes));
   auto xlsb_read = xlsb::read_xlsb(ByteSpan{xlsb_bytes.value().data(), xlsb_bytes.value().size()});
-  ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message();
   check(xlsb_read.value().workbook, "xlsb");
 }
 
@@ -563,7 +563,7 @@ TEST(XmlEscape, MeasuredAttributesCarryTheNotationThroughXlsxAndXlsb) {
   };
 
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   std::string workbook_xml;
   std::string sheet_xml;
   std::string table_xml;
@@ -575,13 +575,13 @@ TEST(XmlEscape, MeasuredAttributesCarryTheNotationThroughXlsxAndXlsb) {
   EXPECT_NE(table_xml.find("name=\"T_x005f_x0041_\" displayName=\"T_x005f_x0041_\""), std::string::npos) << table_xml;
   EXPECT_NE(table_xml.find("name=\"a_x005f_x0041_\""), std::string::npos) << table_xml;
   auto dom = read_ooxml(test::span_of(xlsx.value()));
-  ASSERT_TRUE(static_cast<bool>(dom)) << dom.error().message;
+  ASSERT_TRUE(static_cast<bool>(dom)) << dom.error().message();
   check(dom.value().workbook, "xlsx");
 
   auto xlsb_bytes = xlsb::write_xlsb(wb);
   ASSERT_TRUE(static_cast<bool>(xlsb_bytes));
   auto xlsb_read = xlsb::read_xlsb(test::span_of(xlsb_bytes.value()));
-  ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message();
   check(xlsb_read.value().workbook, "xlsb");
 }
 
@@ -589,7 +589,7 @@ TEST(XmlEscape, MeasuredAttributesCarryTheNotationThroughXlsxAndXlsb) {
 // included; the reader keeps what it decodes rather than refusing the file.
 TEST(XmlEscape, ExcelSpelledAttributesDecodeOnLoad) {
   auto xlsx = write_ooxml(Workbook::create());
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   std::string workbook_xml;
   ASSERT_TRUE(test::extract_part(test::span_of(xlsx.value()), "xl/workbook.xml", &workbook_xml));
   const std::string from = "name=\"Sheet1\"";
@@ -598,7 +598,7 @@ TEST(XmlEscape, ExcelSpelledAttributesDecodeOnLoad) {
   const std::vector<std::uint8_t> patched =
       test::replace_part(test::span_of(xlsx.value()), "xl/workbook.xml", workbook_xml);
   auto read = read_ooxml(test::span_of(patched));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   EXPECT_EQ(read.value().workbook.sheet(0U).name(), "SA\t_x0042_");
 }
 
@@ -610,7 +610,7 @@ TEST(XmlEscape, PersonDisplayNameCarriesTheNotation) {
   const std::string xml = write_persons({person});
   EXPECT_NE(xml.find("displayName=\"a_x0009_b_x005f_x0041__xd83d_\""), std::string::npos) << xml;
   auto read = read_persons(std::vector<std::uint8_t>(xml.begin(), xml.end()));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   ASSERT_EQ(read.value().size(), 1U);
   EXPECT_EQ(read.value()[0].display_name, person.display_name);
 }
@@ -633,12 +633,12 @@ TEST(XmlEscape, UnmeasuredAttributeStaysLiteral) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, "c")));
   wb.set_tables({table});
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   std::string table_xml;
   ASSERT_TRUE(test::extract_part(test::span_of(xlsx.value()), "xl/tables/table1.xml", &table_xml));
   EXPECT_NE(table_xml.find("totalsRowLabel=\"t_x0041_\""), std::string::npos) << table_xml;
   auto read = read_ooxml(test::span_of(xlsx.value()));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   ASSERT_EQ(read.value().workbook.tables().size(), 1U);
   EXPECT_EQ(read.value().workbook.tables()[0].columns[0].totals_label, "t_x0041_");
 }

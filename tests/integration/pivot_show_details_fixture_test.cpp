@@ -140,7 +140,7 @@ void Replay(const char* file, std::size_t excel_sheets, const std::vector<Detail
   const std::vector<std::uint8_t> bytes = ReadFixture(file);
   ASSERT_FALSE(bytes.empty()) << file;
   auto read = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   auto loaded = std::make_unique<io::OoxmlReadResult>(std::move(read.value()));
   Workbook& wb = loaded->workbook;
   wb.set_excel_profile(mac_365_ja_jp_profile());
@@ -164,7 +164,7 @@ void Replay(const char* file, std::size_t excel_sheets, const std::vector<Detail
 
   for (std::size_t i = 0; i < cells.size(); ++i) {
     auto shown = wb.show_pivot_details(pivot_sheet, 0U, cells[i].row, cells[i].col);
-    ASSERT_TRUE(static_cast<bool>(shown)) << shown.error().message;
+    ASSERT_TRUE(static_cast<bool>(shown)) << shown.error().message();
     EXPECT_EQ(shown.value(), pivot_sheet);
     ++pivot_sheet;
   }

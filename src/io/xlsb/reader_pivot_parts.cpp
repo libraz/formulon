@@ -151,7 +151,7 @@ void LoadPivotParts(const ZipReader& zip, Workbook& wb, const std::vector<XlsbNa
       if (!table || definition.empty()) {
         log_pivot_part_skipped(
             kXlsbFormat, rel.target,
-            table ? std::string_view("no cache definition") : std::string_view(table.error().message), diagnostics);
+            table ? std::string_view("no cache definition") : std::string_view(table.error().message()), diagnostics);
         refused.insert(definition);
         continue;
       }
@@ -208,12 +208,12 @@ void LoadPivotParts(const ZipReader& zip, Workbook& wb, const std::vector<XlsbNa
     if (!cache && holds_records && cache.error().code != FormulonErrorCode::kSecurityResourceLimit) {
       auto kept = pivot_cache_keeping_unread_records(definition_span, records_span, wb.date1904(), function_names);
       if (kept) {
-        log_pivot_part_skipped(kXlsbFormat, records_path, cache.error().message, diagnostics);
+        log_pivot_part_skipped(kXlsbFormat, records_path, cache.error().message(), diagnostics);
         cache = std::move(kept);
       }
     }
     if (!cache) {
-      log_pivot_part_skipped(kXlsbFormat, definition, cache.error().message, diagnostics);
+      log_pivot_part_skipped(kXlsbFormat, definition, cache.error().message(), diagnostics);
       continue;
     }
     cache.value().set_cache_id(entry.id);

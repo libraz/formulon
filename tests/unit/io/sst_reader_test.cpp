@@ -39,7 +39,7 @@ TEST(SstReader, EmptySstYieldsZeroEntries) {
 
   std::deque<std::string> storage;
   auto result_or = read_shared_strings(Bytes(xml), storage);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message();
   EXPECT_EQ(result_or.value().entries.size(), 0U);
   EXPECT_TRUE(storage.empty());
 }
@@ -360,7 +360,7 @@ TEST(SstReader, RejectsSiWithNoText) {
   ASSERT_FALSE(static_cast<bool>(result_or));
   EXPECT_EQ(result_or.error().code, FormulonErrorCode::kIoSheetCorrupt);
   // The error context should pinpoint which entry failed.
-  EXPECT_NE(result_or.error().context.find("index=0"), std::string::npos);
+  EXPECT_NE(result_or.error().context().find("index=0"), std::string::npos);
 }
 
 TEST(SstReader, RejectsSiWithOnlyPhoneticGuides) {

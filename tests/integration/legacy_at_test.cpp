@@ -254,11 +254,11 @@ TEST(LegacyAt, FormulaTextWithAtPrefixRoundTrips) {
   ASSERT_EQ(StoredValue(src, 0U, 2U, 1U).as_number(), 3.0);
 
   auto bytes_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "save failed: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "save failed: " << bytes_or.error().message();
   const std::vector<std::uint8_t> bytes = bytes_or.value();
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message();
   Workbook& dst = result_or.value().workbook;
 
   // The reader preserves formula_text verbatim -- including the `@`.
@@ -787,7 +787,7 @@ TEST(LegacyAt, LegacyXlsxShowsImpliedAtAndSavesTheStoredText) {
   const std::vector<std::uint8_t> package =
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), sheet_xml);
   auto loaded = io::read_ooxml(SpanOf(package));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Sheet& s = loaded.value().workbook.sheet(0);
   for (const std::uint32_t i : rows) {
     const Cell* cell = s.cell_at(kOperandsAndCallsFirstRow + i, 2U);
@@ -799,7 +799,7 @@ TEST(LegacyAt, LegacyXlsxShowsImpliedAtAndSavesTheStoredText) {
   EXPECT_EQ(cse->formula_text, "=A1:A3+1");
 
   auto saved = loaded.value().workbook.save();
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(saved.value()))));
   auto saved_sheet = zip.read_entry("xl/worksheets/sheet1.xml");
@@ -902,7 +902,7 @@ TEST(LegacyAt, LegacyArrayFormulaFillsItsOwnBlock) {
   const std::vector<std::uint8_t> package =
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), sheet_xml);
   auto loaded = io::read_ooxml(SpanOf(package));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   const Sheet& s = wb.sheet(0);
@@ -925,7 +925,7 @@ TEST(LegacyAt, LegacyArrayFormulaFillsItsOwnBlock) {
   }
 
   auto saved = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(saved.value()))));
   auto saved_sheet = zip.read_entry("xl/worksheets/sheet1.xml");
@@ -941,11 +941,11 @@ TEST(LegacyAt, LegacyArrayFormulaFillsItsOwnBlock) {
   EXPECT_EQ(saved_xml.find(" cm=\""), std::string::npos) << saved_xml;
 
   auto reread = io::read_ooxml(SpanOf(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
   auto xlsb = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   auto xlsb_read = io::xlsb::read_xlsb(SpanOf(xlsb.value()));
-  ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message();
   for (const Workbook* round_tripped : {&reread.value().workbook, &xlsb_read.value().workbook}) {
     const Sheet& rs = round_tripped->sheet(0);
     for (const auto& [row, col, rows, cols] :
@@ -975,7 +975,7 @@ TEST(LegacyAt, LegacyImpliedAtIsNotStored) {
   }
 
   auto bytes_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto sheet_or = zip.read_entry("xl/worksheets/sheet1.xml");
@@ -987,7 +987,7 @@ TEST(LegacyAt, LegacyImpliedAtIsNotStored) {
   EXPECT_NE(sheet_xml.find("<f ca=\"1\">_xlfn.SINGLE(Cel)</f>"), std::string::npos) << sheet_xml;
 
   auto result_or = io::read_ooxml(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const char* const formulas[] = {"=SUM(@A1:A2*2)", "=SUM(@A1:A2)", "=@Rng", "=@Cel"};
   for (std::uint32_t row = 0; row < 4U; ++row) {
     EXPECT_EQ(result_or.value().workbook.sheet(0).cell_at(row, 4U)->formula_text, formulas[row]);
@@ -1036,7 +1036,7 @@ TEST(LegacyAt, AtOverAChainIsStoredAsSingle) {
   }
 
   auto bytes_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto sheet_or = zip.read_entry("xl/worksheets/sheet1.xml");
@@ -1087,7 +1087,7 @@ TEST(LegacyAt, LegacyArrayFormulaBlockIsChangedOnlyAsAWhole) {
   const std::vector<std::uint8_t> package =
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), sheet_xml);
   auto loaded = io::read_ooxml(SpanOf(package));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   const Sheet& s = wb.sheet(0);

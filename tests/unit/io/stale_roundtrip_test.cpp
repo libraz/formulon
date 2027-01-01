@@ -916,7 +916,7 @@ CaMarks CalculatedColumnCaMarks(const std::string& stem, const char* formula) {
   }
   static_cast<void>(wb.recalc(eval::default_registry()));
   auto saved = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   if (!saved) {
     return marks;
   }

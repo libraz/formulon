@@ -24,18 +24,18 @@ using Code = FormulonErrorCode;
 
 template <typename T>
 T Must(Expected<T, Error> got) {
-  EXPECT_TRUE(static_cast<bool>(got)) << (got ? "" : got.error().message);
+  EXPECT_TRUE(static_cast<bool>(got)) << (got ? "" : got.error().message());
   return got ? std::move(got.value()) : T{};
 }
 
 void MustOk(const Expected<void, Error>& got) {
-  EXPECT_TRUE(static_cast<bool>(got)) << (got ? "" : got.error().message);
+  EXPECT_TRUE(static_cast<bool>(got)) << (got ? "" : got.error().message());
 }
 
 template <typename E>
 void ExpectCode(const E& got, Code code) {
   ASSERT_FALSE(static_cast<bool>(got));
-  EXPECT_EQ(got.error().code, code) << got.error().message;
+  EXPECT_EQ(got.error().code, code) << got.error().message();
 }
 
 /// Sheet1: B1:C1 names, A2:A4 text categories, B2:C4 numbers.

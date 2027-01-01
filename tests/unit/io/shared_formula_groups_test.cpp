@@ -351,7 +351,7 @@ TEST(SharedFormulaGroups, LoadedFreeFormulasGroupOnBothReadPaths) {
   for (const std::size_t threshold : thresholds) {
     SCOPED_TRACE(threshold);
     auto read = internal::ReadOoxmlWithSaxThresholdForTesting(test::span_of(pkg), threshold);
-    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
     const Sheet& sheet = read.value().workbook.sheet(0);
     EXPECT_EQ(Refs(sheet), (std::vector<MergeRange>{{0, 3, 5, 3}}));
     for (std::uint32_t row = 0; row <= 5U; ++row) {

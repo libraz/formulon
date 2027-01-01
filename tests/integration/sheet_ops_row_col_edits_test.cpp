@@ -870,7 +870,7 @@ TEST(WorkbookRowColEdits, EditCuttingIntoAnArrayBlockIsRefusedAndChangesNothing)
 
 std::string RefusalMessage(const Expected<void, Error>& result) {
   ExpectPreconditionFailed(result);
-  return result.has_value() ? std::string() : result.error().message;
+  return result.has_value() ? std::string() : result.error().message();
 }
 
 TEST(WorkbookRowColEdits, ArrayBlockRefusalNamesTheCut) {

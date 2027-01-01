@@ -55,7 +55,7 @@ TEST(PivotTargetReader, ResolvesTheRecordsTargetBesideTheDefinition) {
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{bytes.data(), bytes.size()})));
   auto target_or = load_pivot_cache_records_target(zip, kDefinitionPath);
-  ASSERT_TRUE(static_cast<bool>(target_or)) << target_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(target_or)) << target_or.error().message();
   EXPECT_EQ(target_or.value().path, "xl/pivotCache/pivotCacheRecords1.xml");
 }
 
@@ -68,7 +68,7 @@ TEST(PivotTargetReader, ResolvesARichRecordsTarget) {
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{bytes.data(), bytes.size()})));
   auto target_or = load_pivot_cache_records_target(zip, kDefinitionPath);
-  ASSERT_TRUE(static_cast<bool>(target_or)) << target_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(target_or)) << target_or.error().message();
   EXPECT_EQ(target_or.value().path, "xl/pivotCache/richPivotRecords1.xml");
 }
 
@@ -79,7 +79,7 @@ TEST(PivotTargetReader, DuplicatedRecordsRelResolvesToTheLastEntry) {
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{bytes.data(), bytes.size()})));
   auto target_or = load_pivot_cache_records_target(zip, kDefinitionPath);
-  ASSERT_TRUE(static_cast<bool>(target_or)) << target_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(target_or)) << target_or.error().message();
   EXPECT_EQ(target_or.value().path, "xl/pivotCache/pivotCacheRecords1.xml");
 }
 

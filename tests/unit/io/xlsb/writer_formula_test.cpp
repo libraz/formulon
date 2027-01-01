@@ -139,9 +139,9 @@ TEST(XlsbWriter, FormulasWithAndWithoutAKeptTreeSaveTheirText) {
   EXPECT_EQ(formula_root_for_save(Cell{}, arena), nullptr);
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   auto read = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   const Sheet& back = read.value().workbook.sheet(0U);
   ASSERT_NE(back.cell_at(0U, 0U), nullptr);
   ASSERT_NE(back.cell_at(1U, 0U), nullptr);
@@ -174,9 +174,9 @@ TEST(XlsbWriter, EnteredFormulasSaveFromTheTreeTheirEntryKept) {
     ++row;
   }
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   auto read = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   for (std::uint32_t r = 0; r < row; ++r) {
     const Cell* back = read.value().workbook.sheet(0U).cell_at(r, 0U);
     ASSERT_NE(back, nullptr) << r;
@@ -191,7 +191,7 @@ TEST(XlsbWriter, RootLevelSameSheetRangeUsesValueClassArea) {
   ASSERT_TRUE(sheet.commit_spill(1U, 2U, 2U, 1U, {Value::number(5.0), Value::number(7.0)}));
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto sheet_or = zip.read_entry("xl/worksheets/sheet1.bin");
@@ -210,7 +210,7 @@ TEST(XlsbWriter, RootLevelCrossSheetRangeUsesValueClassArea3d) {
   ASSERT_TRUE(sheet2.commit_spill(1U, 1U, 2U, 1U, {Value::number(5.0), Value::number(7.0)}));
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto sheet_or = zip.read_entry("xl/worksheets/sheet2.bin");
@@ -227,7 +227,7 @@ TEST(XlsbWriter, RootLevelSingleCellReferenceUsesValueClassRef) {
   sheet.set_cell_formula(1U, 2U, "=A10");  // C2, plain (non-array) formula cell
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto sheet_or = zip.read_entry("xl/worksheets/sheet1.bin");
@@ -245,7 +245,7 @@ TEST(XlsbWriter, RootLevelCrossSheetSingleCellReferenceUsesValueClassRef3d) {
   sheet2.set_cell_formula(1U, 2U, "=Sheet1!A10");  // C2
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto sheet_or = zip.read_entry("xl/worksheets/sheet2.bin");
@@ -266,7 +266,7 @@ TEST(XlsbWriter, NestedRangeArgumentStaysReferenceClass) {
   sheet.set_cell_formula(1U, 2U, "=SUM(A10:A11)");  // C2, plain (non-array) formula cell
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto sheet_or = zip.read_entry("xl/worksheets/sheet1.bin");
@@ -296,7 +296,7 @@ TEST(XlsbWriter, RootLevelChainedRangeWithDefinedNameWrapsInValueClassMemFunc) {
   ASSERT_TRUE(sheet.commit_spill(1U, 2U, 2U, 1U, {Value::number(5.0), Value::number(7.0)}));
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto sheet_or = zip.read_entry("xl/worksheets/sheet1.bin");
@@ -318,7 +318,7 @@ TEST(XlsbWriter, RangeAcrossLocalSheetsIsAMemFuncChain) {
   wb.sheet(first).set_cell_formula(0U, 6U, "=SUM(A1:Data!B2)");  // G1
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto sheet_or = zip.read_entry("xl/worksheets/sheet1.bin");
@@ -440,7 +440,7 @@ TEST(XlsbWriter, DefinedNameBodyRootReferenceStaysReferenceClass) {
   wb.set_defined_names({dn});
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto wb_bin_or = zip.read_entry("xl/workbook.bin");
@@ -458,7 +458,7 @@ TEST(XlsbWriter, ItabCurMatchesTheActiveSheet) {
   wb.set_active_sheet(static_cast<std::uint32_t>(wb.add_sheet("Sheet2")));
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto wb_bin_or = zip.read_entry("xl/workbook.bin");
@@ -473,7 +473,7 @@ TEST(XlsbWriter, ItabCurIsZeroWhenNoSheetIsTabSelected) {
   wb.add_sheet("Sheet2");
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto wb_bin_or = zip.read_entry("xl/workbook.bin");
@@ -490,10 +490,10 @@ TEST(XlsbWriter, RealFormulaRoundTripsAsFormulaCell) {
   s.set_cell_formula(2U, 3U, "=A1+B2*3");
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
 
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
 
   const Cell* c = read_or.value().workbook.sheet(0).cell_at(2U, 3U);
   ASSERT_NE(c, nullptr);
@@ -530,9 +530,9 @@ TEST(XlsbWriter, RespelledLiteralsRoundTripWithIdenticalFormulaText) {
   }
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const Sheet& rt = read_or.value().workbook.sheet(0);
   row = 0U;
   for (const Case& c : kCases) {
@@ -573,9 +573,9 @@ TEST(XlsbWriter, SheetQualifiedNamesKeepTheirQualifierAndScope) {
   }
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   Workbook& back = read_or.value().workbook;
   ASSERT_TRUE(static_cast<bool>(back.recalc(eval::default_registry())));
 
@@ -595,9 +595,9 @@ TEST(XlsbWriter, NameSpelledInAnotherCaseReusesTheDefinedNameRecord) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 1U, "=äPFEL*2")));
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   Workbook& back = read_or.value().workbook;
   ASSERT_EQ(back.defined_names().size(), 1U);
   EXPECT_EQ(back.defined_names()[0].name, "Äpfel");
@@ -614,10 +614,10 @@ TEST(XlsbWriter, DefinedNameWithFutureFunctionRoundTrips) {
   wb.set_defined_names({DefinedName{"Joined", "TEXTJOIN(\",\",TRUE,A1:A2)", -1, false, ""}});
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
 
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   ASSERT_EQ(read_or.value().workbook.defined_names().size(), 1U);
   EXPECT_EQ(read_or.value().workbook.defined_names()[0].name, "Joined");
   // Read back in formula-bar spelling, as the OOXML reader does.
@@ -643,7 +643,7 @@ TEST(XlsbWriter, FutureFunctionCallRegistersHiddenName) {
   s.set_cell_formula(0U, 0U, "=XLOOKUP(\"k\",A1:A3,B1:B3)");
 
   auto write_or = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message << " | " << write_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message() << " | " << write_or.error().context();
   EXPECT_EQ(write_or.value().diagnostics.downgraded_formula_count, 0U);
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(write_or.value().bytes))));
@@ -668,9 +668,9 @@ TEST(XlsbWriter, NewerErrorsAreStoredAsTheirLegacyFallback) {
   }
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const Sheet& back = read_or.value().workbook.sheet(0);
   for (std::uint32_t row = 0; row < std::size(errors); ++row) {
     for (std::uint32_t col = 0; col < 2U; ++col) {
@@ -693,7 +693,7 @@ TEST(XlsbWriter, UnknownPrefixedNameKeepsItsPrefix) {
   EXPECT_EQ(wb.sheet(0).cell_at(1U, 0U)->formula_text, "=XLOOKUP(1,B1:B2,C1:C2)");
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   // `_xlfn.FOOBAR` is a plain undefined-name stub (flags 0, empty body), and
   // only a function Excel knows gets the hidden future-function record.
   ZipReader zip;
@@ -707,7 +707,7 @@ TEST(XlsbWriter, UnknownPrefixedNameKeepsItsPrefix) {
             (std::vector<std::uint8_t>{0x0B, 0x00, 0x02, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF}));
 
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const Sheet& back = read_or.value().workbook.sheet(0);
   EXPECT_EQ(back.cell_at(0U, 0U)->formula_text, "=_xlfn.FOOBAR(1)");
   EXPECT_EQ(back.cell_at(1U, 0U)->formula_text, "=XLOOKUP(1,B1:B2,C1:C2)");
@@ -740,7 +740,7 @@ TEST(XlsbWriter, LegacyFormulasKeepTheirMeaningAcrossContainers) {
   };
 
   auto xlsx_or = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(xlsx_or.value()))));
   auto sheet_or = zip.read_entry("xl/worksheets/sheet1.xml");
@@ -750,13 +750,13 @@ TEST(XlsbWriter, LegacyFormulasKeepTheirMeaningAcrossContainers) {
   EXPECT_NE(sheet_xml.find("<c r=\"E1\"><f>SUM(A1:A2*2)</f>"), std::string::npos) << sheet_xml;
   EXPECT_NE(sheet_xml.find("<c r=\"F1\" cm=\"1\"><f t=\"array\" aca=\"1\" ref=\"F1\""), std::string::npos) << sheet_xml;
   auto from_xlsx = read_ooxml(SpanOf(xlsx_or.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   check(from_xlsx.value().workbook, "xlsx");
 
   auto xlsb_or = write_xlsb(from_xlsx.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message();
   auto from_xlsb = read_xlsb(SpanOf(xlsb_or.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   check(from_xlsb.value().workbook, "xlsb");
 }
 
@@ -768,7 +768,7 @@ TEST(XlsbWriter, CubeFunctionsEncodeWithTheirFunctionIds) {
   s.set_cell_formula(0U, 0U, "=CUBEVALUE(\"c\",\"m\")");
 
   auto write_or = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message << " | " << write_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message() << " | " << write_or.error().context();
   EXPECT_EQ(write_or.value().diagnostics.downgraded_formula_count, 0U);
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(write_or.value().bytes))));
@@ -777,7 +777,7 @@ TEST(XlsbWriter, CubeFunctionsEncodeWithTheirFunctionIds) {
   EXPECT_FALSE(ContainsUtf16Le(workbook_or.value(), "CUBEVALUE"));
 
   auto read_or = read_xlsb(SpanOf(write_or.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const Cell* cell = read_or.value().workbook.sheet(0).cell_at(0U, 0U);
   ASSERT_NE(cell, nullptr);
   EXPECT_EQ(cell->formula_text, "=CUBEVALUE(\"c\",\"m\")");
@@ -793,7 +793,7 @@ TEST(XlsbWriter, UndefinedNameCallIsStoredAgainstAWorkbookStub) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 1U, 0U, "=NOSUCHREF")));
 
   auto write_or = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message << " | " << write_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message() << " | " << write_or.error().context();
   EXPECT_EQ(write_or.value().diagnostics.downgraded_formula_count, 0U);
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(write_or.value().bytes))));
@@ -803,7 +803,7 @@ TEST(XlsbWriter, UndefinedNameCallIsStoredAgainstAWorkbookStub) {
             (std::vector<std::uint8_t>{0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF}));
 
   auto read_or = read_xlsb(SpanOf(write_or.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   Workbook& back = read_or.value().workbook;
   ASSERT_TRUE(static_cast<bool>(back.recalc(eval::default_registry())));
   for (std::uint32_t row = 0; row < 2U; ++row) {
@@ -824,11 +824,11 @@ TEST(XlsbWriter, ModelHoldingJisSavesTheSpellingItHolds) {
   s.set_cell_formula(1U, 0U, "=DBCS(\"ABC\")");
 
   auto write_or = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message << " | " << write_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message() << " | " << write_or.error().context();
   EXPECT_EQ(write_or.value().diagnostics.downgraded_formula_count, 0U);
 
   auto read_or = read_xlsb(SpanOf(write_or.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const Sheet& rt = read_or.value().workbook.sheet(0);
   const Cell* from_jis = rt.cell_at(0U, 0U);
   ASSERT_NE(from_jis, nullptr);
@@ -856,11 +856,11 @@ TEST(XlsbWriter, HarvestedFuncIdCallsRoundTripWithIdenticalFormulaText) {
   }
 
   auto write_or = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message << " | " << write_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message() << " | " << write_or.error().context();
   EXPECT_EQ(write_or.value().diagnostics.downgraded_formula_count, 0U);
 
   auto read_or = read_xlsb(SpanOf(write_or.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const Sheet& rt = read_or.value().workbook.sheet(0);
   for (std::uint32_t i = 0; i < kFormulaCount; ++i) {
     const Cell* cell = rt.cell_at(i, 0U);
@@ -880,10 +880,10 @@ TEST(XlsbWriter, UnencodableFormulaDowngradesToCachedLiteralAndReportsIt) {
   s.set_cell_cached_value(0U, 0U, Value::number(42.0));
 
   auto write_or = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message << " | " << write_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message() << " | " << write_or.error().context();
   EXPECT_EQ(write_or.value().diagnostics.downgraded_formula_count, 1U);
   auto read_or = read_xlsb(SpanOf(write_or.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const Cell* cell = read_or.value().workbook.sheet(0).cell_at(0U, 0U);
   ASSERT_NE(cell, nullptr);
   EXPECT_TRUE(cell->formula_text.empty());
@@ -898,10 +898,10 @@ TEST(XlsbWriter, UnencodableSpillFormulaDowngradesAnchorWithoutPhantoms) {
   ASSERT_TRUE(s.commit_spill(0U, 0U, 1U, 2U, {Value::number(11.0), Value::number(12.0)}));
 
   auto write_or = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message << " | " << write_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message() << " | " << write_or.error().context();
   EXPECT_EQ(write_or.value().diagnostics.downgraded_formula_count, 1U);
   auto read_or = read_xlsb(SpanOf(write_or.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const Sheet& rt = read_or.value().workbook.sheet(0);
   const Cell* anchor = rt.cell_at(0U, 0U);
   ASSERT_NE(anchor, nullptr);
@@ -931,7 +931,7 @@ TEST(XlsbWriter, GeneratedPartsBeatPassthroughOnCollision) {
   ASSERT_TRUE(static_cast<bool>(bytes_or));
 
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   // Workbook is intact: we got our sheet back.
   ASSERT_EQ(read_or.value().workbook.sheet_count(), 1U);
   EXPECT_EQ(read_or.value().workbook.sheet(0).name(), "S1");
@@ -942,10 +942,10 @@ TEST(XlsbWriter, WholeColumnFormulaSavesWithoutDowngrade) {
   sheet.set_cell_formula(0U, 0U, "=SUM(A:A)");
 
   auto write_or = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message << " | " << write_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message() << " | " << write_or.error().context();
   EXPECT_EQ(write_or.value().diagnostics.downgraded_formula_count, 0U);
   auto read_or = read_xlsb(SpanOf(write_or.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const Cell* cell = read_or.value().workbook.sheet(0).cell_at(0U, 0U);
   ASSERT_NE(cell, nullptr);
   EXPECT_EQ(cell->formula_text, "=SUM(A:A)");
@@ -1026,7 +1026,7 @@ TEST(XlsbWriter, SitedRefErrorsUseTheirSheetsXti) {
   sheet1.set_cell_formula(0U, 6U, "=#REF!");            // G1
 
   auto write_or = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message << " | " << write_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message() << " | " << write_or.error().context();
   EXPECT_EQ(write_or.value().diagnostics.downgraded_formula_count, 0U);
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(write_or.value().bytes))));
@@ -1103,7 +1103,7 @@ TEST(XlsbWriter, DeletedSheetXtiStaysDistinctFromTheBookScopeXti) {
   sheet1.set_cell_formula(0U, 1U, "=#REF!A1");  // B1
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto wb_bin_or = zip.read_entry("xl/workbook.bin");
@@ -1125,10 +1125,10 @@ TEST(XlsbWriter, SpillOfAnotherSheetsAnchorRegistersItsXti) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(first, 0U, 0U, "=Sheet3!D5#")));
 
   auto write_or = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message << " | " << write_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message() << " | " << write_or.error().context();
   EXPECT_EQ(write_or.value().diagnostics.downgraded_formula_count, 0U);
   auto read_or = read_xlsb(SpanOf(write_or.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const Cell* cell = read_or.value().workbook.sheet(0).cell_at(0U, 0U);
   ASSERT_NE(cell, nullptr);
   EXPECT_EQ(cell->formula_text, "=Sheet3!D5#");
@@ -1144,21 +1144,21 @@ TEST(XlsbWriter, AFormulaQualifiedByNoSheetOfTheWorkbookSavesItsCachedValueOnly)
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 1U, 0U, "=SUM(Data:Nope!A1)")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 2U, 0U, "=Data!A1")));
   auto recalc_or = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc_or)) << recalc_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc_or)) << recalc_or.error().message();
 
   auto xlsx_or = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message();
   auto from_xlsx = read_ooxml(SpanOf(xlsx_or.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   const Sheet& via_xlsx = from_xlsx.value().workbook.sheet(0);
   EXPECT_EQ(via_xlsx.cell_at(0U, 0U)->formula_text, "=[Nope]Nope!A1");
   EXPECT_EQ(via_xlsx.cell_at(1U, 0U)->formula_text, "=SUM(Data:'[Nope]Nope'!A1)");
 
   auto write_or = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message();
   EXPECT_EQ(write_or.value().diagnostics.downgraded_formula_count, 2U);
   auto from_xlsb = read_xlsb(SpanOf(write_or.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   const Sheet& via_xlsb = from_xlsb.value().workbook.sheet(0);
   EXPECT_TRUE(via_xlsb.cell_at(0U, 0U)->formula_text.empty());
   EXPECT_EQ(via_xlsb.cell_at(0U, 0U)->cached_value, Value::error(ErrorCode::Ref));
@@ -1272,7 +1272,7 @@ TEST(XlsbWriter, DropTakeAndSingleTakeTheirSlotsReferenceClass) {
   }
   (void)wb.recalc(eval::default_registry());
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto sheet_or = zip.read_entry("xl/worksheets/sheet1.bin");
@@ -1411,14 +1411,14 @@ TEST(XlsbWriter, ComputedNamesAtReferenceParametersTakeCmAsExcel) {
   }
   (void)wb.recalc(eval::default_registry());
   auto xlsx_or = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message();
   ZipReader xlsx;
   ASSERT_TRUE(static_cast<bool>(xlsx.open(SpanOf(xlsx_or.value()))));
   auto sheet_xml_or = xlsx.read_entry("xl/worksheets/sheet1.xml");
   ASSERT_TRUE(static_cast<bool>(sheet_xml_or));
   const std::string sheet_xml(sheet_xml_or.value().begin(), sheet_xml_or.value().end());
   auto xlsb_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message();
   ZipReader xlsb;
   ASSERT_TRUE(static_cast<bool>(xlsb.open(SpanOf(xlsb_or.value()))));
   auto sheet_bin_or = xlsb.read_entry("xl/worksheets/sheet1.bin");
@@ -1513,7 +1513,7 @@ TEST(XlsbWriter, ComputedNamesAtEveryReferenceClassParameterTakeCm) {
   }
   (void)wb.recalc(eval::default_registry());
   auto xlsx_or = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message();
   ZipReader xlsx;
   ASSERT_TRUE(static_cast<bool>(xlsx.open(SpanOf(xlsx_or.value()))));
   auto sheet_xml_or = xlsx.read_entry("xl/worksheets/sheet1.xml");
@@ -1553,7 +1553,7 @@ TEST(XlsbWriter, ReferenceCallNamesTakeCmOnlyAtReferenceClassParameters) {
     }
     (void)wb.recalc(eval::default_registry());
     auto xlsx_or = write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message();
     ZipReader xlsx;
     ASSERT_TRUE(static_cast<bool>(xlsx.open(SpanOf(xlsx_or.value()))));
     auto sheet_xml_or = xlsx.read_entry("xl/worksheets/sheet1.xml");

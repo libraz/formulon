@@ -421,10 +421,10 @@ void Recalculate(Workbook& wb, bool parallel) {
     eval::SchedulerConfig config;
     config.num_threads = 2U;
     const auto result = wb.recalc_parallel(eval::default_registry(), config, nullptr);
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   } else {
     const auto result = wb.recalc(eval::default_registry());
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   }
 }
 

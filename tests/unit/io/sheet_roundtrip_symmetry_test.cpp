@@ -54,7 +54,7 @@ std::vector<std::uint8_t> BuildRichSheetXlsx() {
   s.set_auto_filter(io::auto_filter_from_xml("<autoFilter ref=\"A1:J8\"/>"));
 
   auto saved = wb.save();
-  EXPECT_TRUE(static_cast<bool>(saved)) << "save failed: " << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << "save failed: " << (saved ? "" : saved.error().message());
   if (!saved) {
     return {};
   }
@@ -131,7 +131,7 @@ TEST(SheetRoundtripSymmetry, DroppedManualPageBreaksAreCounted) {
   auto plain = io::read_ooxml(test::span_of(saved.value()));
   ASSERT_TRUE(static_cast<bool>(plain));
   auto read = io::read_ooxml(test::span_of(pkg));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   EXPECT_EQ(read.value().diagnostics.skipped_feature_count, plain.value().diagnostics.skipped_feature_count + 2U);
   const SheetPrintSettings& print = read.value().workbook.sheet(0).print_settings();
   ASSERT_EQ(print.manual_row_breaks.size(), 1U);

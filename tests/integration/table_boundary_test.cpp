@@ -365,7 +365,7 @@ TEST(TableBoundary, LoadedStructuredReferencesFollowTableEdits) {
     ASSERT_TRUE(wb.set_cell_formula(0U, 2U, 5U, "=Sales[[#Headers],[Amount]]"));
     ASSERT_TRUE(wb.recalc(eval::default_registry()));
     auto loaded_or = Reload(wb, xlsb);
-    ASSERT_TRUE(loaded_or.has_value()) << loaded_or.error().message;
+    ASSERT_TRUE(loaded_or.has_value()) << loaded_or.error().message();
     Workbook loaded = std::move(loaded_or.value());
     ASSERT_TRUE(loaded.recalc(eval::default_registry()));
     EXPECT_EQ(StoredValue(loaded, 0U, 0U, 5U), Value::number(100.0));

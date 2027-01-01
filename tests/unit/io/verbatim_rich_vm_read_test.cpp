@@ -118,13 +118,13 @@ std::string ReplaceOnce(std::string text, std::string_view from, std::string_vie
 
 Workbook Load(const std::vector<std::uint8_t>& bytes) {
   auto loaded = read_ooxml(test::span_of(bytes));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
 Workbook LoadXlsb(const std::vector<std::uint8_t>& bytes) {
   auto loaded = xlsb::read_xlsb(test::span_of(bytes));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 

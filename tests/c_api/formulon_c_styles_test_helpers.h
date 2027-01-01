@@ -193,12 +193,12 @@ struct BufferGuard {
   formulon::io::ZipReader zip;
   const auto opened = zip.open(formulon::io::ByteSpan{saved.data, saved.len});
   if (!opened) {
-    ADD_FAILURE() << opened.error().message;
+    ADD_FAILURE() << opened.error().message();
     return {};
   }
   auto styles_part = zip.read_entry("xl/styles.xml");
   if (!styles_part) {
-    ADD_FAILURE() << styles_part.error().message;
+    ADD_FAILURE() << styles_part.error().message();
     return {};
   }
   return {styles_part.value().begin(), styles_part.value().end()};

@@ -176,7 +176,7 @@ Expected<void, Error> check_props(const ShapeTextProps& props, std::uint32_t fie
     const Expected<void, Error> checked = drawing_color::validate_input(*props.font_color);
     if (!checked) {
       const Error& e = checked.error();
-      return make_error(e.code, "font_color is invalid: " + e.message, e.context);
+      return make_error(e.code, "font_color is invalid: " + e.message(), e.context());
     }
   }
   return Expected<void, Error>::Ok();

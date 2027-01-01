@@ -237,7 +237,7 @@ TEST(PivotEvaluator, RowValueFilterCompactsEveryLeafIndexedStructure) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Two surviving row leaves; every row-leaf-indexed structure agrees.
@@ -287,7 +287,7 @@ TEST(PivotEvaluator, ColValueFilterCompactsEveryLeafIndexedStructure) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Two surviving column leaves; every column-leaf-indexed structure agrees.
@@ -332,7 +332,7 @@ TEST(PivotEvaluator, ThreeLevelRowAxisNumbersLeavesAndSubtotalsPerDepth) {
   table.set_grand_totals(/*rows=*/false, /*cols=*/false);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // 2 regions x 2 products x 2 years = 8 leaves, 2 quarter columns.
@@ -392,7 +392,7 @@ TEST(PivotEvaluator, RowValueFilterCollapsesEmptiedBranchesOfAThreeLevelAxis) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // The North branch is gone at every depth; South keeps both products but
@@ -443,7 +443,7 @@ TEST(PivotEvaluator, ValueFilterRecalculatesGrandTotalFromSurvivingLeavesOnly) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.rows.size(), 1U);

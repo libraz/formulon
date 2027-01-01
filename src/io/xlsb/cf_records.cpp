@@ -422,7 +422,7 @@ std::optional<cf::CFRule> DecodeRuleHeader(ByteSpan p, const MergeRange& base, c
     }
     auto f = read_feature_formula(p, base.first_row, base.first_col, ctx);
     if (!f) {
-      StructuredLog("xlsb.cf.formula_not_decoded").field("reason", f.error().message).warn();
+      StructuredLog("xlsb.cf.formula_not_decoded").field("reason", f.error().message()).warn();
       return std::nullopt;
     }
     if (!f.value().empty()) {

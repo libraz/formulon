@@ -36,9 +36,9 @@ const RowLayout* FindRow(const Sheet& sheet, std::uint32_t row) {
 
 Workbook RoundTrip(const Workbook& wb) {
   auto saved = write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   auto loaded = read_xlsb(Span(saved.value()));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return std::move(loaded.value().workbook);
 }
 
@@ -47,9 +47,9 @@ TEST(XlsbRowSyncedHeight, ExcelSavedRowsReadAsTheirXlsxTwin) {
   const std::vector<std::uint8_t> xlsb = test::ReadBytes(dir + "height_0.xlsb");
   const std::vector<std::uint8_t> xlsx = test::ReadBytes(dir + "height_0.xlsx");
   auto from_xlsb = read_xlsb(Span(xlsb));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   auto from_xlsx = read_ooxml(Span(xlsx));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   const Sheet& got = from_xlsb.value().workbook.sheet(0);
   const Sheet& want = from_xlsx.value().workbook.sheet(0);
   ASSERT_EQ(want.layout().row_overrides.size(), 5U);

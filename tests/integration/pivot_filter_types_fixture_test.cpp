@@ -173,7 +173,7 @@ TEST(PivotFilterTypesFixture, EvaluationMatchesTheExcelFilteredRender) {
     const std::vector<std::uint8_t> bytes = ReadFileBytes(FixturePath(c.file));
     ASSERT_FALSE(bytes.empty());
     auto loaded = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     const Workbook& wb = loaded.value().workbook;
     const pivot::PivotTable* table = FirstPivot(wb);
     ASSERT_NE(table, nullptr);
@@ -183,7 +183,7 @@ TEST(PivotFilterTypesFixture, EvaluationMatchesTheExcelFilteredRender) {
     ASSERT_NE(cache, nullptr);
 
     auto result_or = pivot::evaluate(*table, *cache, options);
-    ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
     const pivot::PivotResult& result = result_or.value();
     ASSERT_EQ(result.rows.size(), c.rows.size());
     ASSERT_EQ(result.values.size(), c.rows.size());
@@ -210,7 +210,7 @@ TEST(PivotFilterTypesFixture, GeneratedFiltersSpellTheExcelBlock) {
     const std::vector<std::uint8_t> bytes = ReadFileBytes(FixturePath(c.file));
     ASSERT_FALSE(bytes.empty());
     auto loaded = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     const pivot::PivotTable* loaded_table = FirstPivot(loaded.value().workbook);
     ASSERT_NE(loaded_table, nullptr);
 

@@ -207,15 +207,15 @@ TEST_P(ChartOracleTest, MatchesExcel) {
     GTEST_SKIP() << "divergence.yaml skip-oracle: " << c.skipped;
   }
   const auto captured = capture_clock(c.environment);
-  ASSERT_TRUE(static_cast<bool>(captured)) << c.suite << ": " << captured.error().message;
+  ASSERT_TRUE(static_cast<bool>(captured)) << c.suite << ": " << captured.error().message();
   auto built = build_chart_case(c.spec, FORMULON_CHART_FIXTURES_DIR, captured.value());
-  ASSERT_TRUE(static_cast<bool>(built)) << built.error().message;
+  ASSERT_TRUE(static_cast<bool>(built)) << built.error().message();
   auto bytes = built.value().save();
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   auto reloaded = read_workbook_bytes(bytes.value(), false);
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   auto json = dump_charts_json(reloaded.value(), c.views);
-  ASSERT_TRUE(static_cast<bool>(json)) << json.error().message;
+  ASSERT_TRUE(static_cast<bool>(json)) << json.error().message();
   auto got = parse_json(json.value());
   ASSERT_TRUE(static_cast<bool>(got)) << got.error().message;
 

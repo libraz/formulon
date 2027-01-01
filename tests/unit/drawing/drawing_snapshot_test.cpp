@@ -626,10 +626,10 @@ TEST(DrawingSnapshot, GroupAndConnectorAreCapturedAndReordered) {
   ASSERT_TRUE(static_cast<bool>(remove_drawing(wb, 0, 9)));
   EXPECT_TRUE(Ids(wb).empty());
   auto back = Restore(wb, 0, group);
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   EXPECT_EQ(back.value(), 5U);
   auto joined = Restore(wb, 0, connector);
-  ASSERT_TRUE(static_cast<bool>(joined)) << joined.error().message;
+  ASSERT_TRUE(static_cast<bool>(joined)) << joined.error().message();
   EXPECT_EQ(Ids(wb), (std::vector<std::uint32_t>{5, 9}));
   EXPECT_EQ(AllIds(wb), (std::vector<std::uint32_t>{5, 6, 7, 8, 9}));
   EXPECT_EQ(Connections(wb), (std::vector<std::vector<std::uint32_t>>{{8, 7, 6}, {9, 7, 0}}));
@@ -639,7 +639,7 @@ TEST(DrawingSnapshot, GroupAndConnectorAreCapturedAndReordered) {
 TEST(DrawingSnapshot, GroupCopyRenumbersEveryChildAndKeepsItsConnectorsJoined) {
   Workbook wb = GroupFixture();
   auto copy = Restore(wb, 0, Snapshot(wb, 5), kDrawingRestoreNewId);
-  ASSERT_TRUE(static_cast<bool>(copy)) << copy.error().message;
+  ASSERT_TRUE(static_cast<bool>(copy)) << copy.error().message();
   // Fresh ids fill the free ones from 2 up: the group takes 2, picture 3, shape 4 and connector 10.
   EXPECT_EQ(copy.value(), 2U);
   EXPECT_EQ(Ids(wb), (std::vector<std::uint32_t>{5, 9, 2}));

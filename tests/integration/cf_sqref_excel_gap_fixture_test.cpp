@@ -133,7 +133,7 @@ std::string SheetPart(std::size_t index) {
 
 Workbook Load(const std::vector<std::uint8_t>& bytes) {
   auto read = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create_empty();
 }
 
@@ -493,7 +493,7 @@ TEST(CfSqrefExcelGapFixture, DataBarLengthsSaveAsExcelKeepsThem) {
   ASSERT_EQ(wb.sheet_count(), 12U);
   const std::vector<std::uint8_t> saved_xlsx = Save(wb);
   auto saved_xlsb = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved_xlsb)) << saved_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved_xlsb)) << saved_xlsb.error().message();
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
     SCOPED_TRACE(wb.sheet(i).name());
     const std::string excel_text = BarLengthText(ZipEntry(excel_xlsx, SheetPart(i)));

@@ -39,7 +39,7 @@ io::ByteSpan SpanOf(const std::vector<std::uint8_t>& bytes) {
 
 std::vector<std::uint8_t> SaveOrDie(const Workbook& workbook) {
   auto save_or = workbook.save();
-  EXPECT_TRUE(static_cast<bool>(save_or)) << "save() failed: " << save_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(save_or)) << "save() failed: " << save_or.error().message();
   return save_or.value();
 }
 
@@ -128,7 +128,7 @@ TEST(SheetPrintGeometry, SheetFormatPrDefaultsParsedWhenPresent) {
       "</worksheet>\n";
   const std::vector<std::uint8_t> source = BuildPackageWithSheetXml(sheet_xml);
   auto result_or = io::read_ooxml(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const SheetFormatDefaults& defaults = result_or.value().workbook.sheet(0).format_defaults();
   EXPECT_TRUE(defaults.has_default_col_width);
   EXPECT_EQ(defaults.default_col_width, 12.5);
@@ -146,7 +146,7 @@ TEST(SheetPrintGeometry, SheetFormatPrAbsentLeavesStructDefaults) {
       "</worksheet>\n";
   const std::vector<std::uint8_t> source = BuildPackageWithSheetXml(sheet_xml);
   auto result_or = io::read_ooxml(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const SheetFormatDefaults& defaults = result_or.value().workbook.sheet(0).format_defaults();
   EXPECT_FALSE(defaults.has_default_col_width);
   EXPECT_FALSE(defaults.has_default_row_height);
@@ -166,7 +166,7 @@ TEST(SheetPrintGeometry, SheetFormatPrPartialElementSetsOnlyPresentFlags) {
       "</worksheet>\n";
   const std::vector<std::uint8_t> source = BuildPackageWithSheetXml(sheet_xml);
   auto result_or = io::read_ooxml(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const SheetFormatDefaults& defaults = result_or.value().workbook.sheet(0).format_defaults();
   EXPECT_FALSE(defaults.has_default_col_width);
   EXPECT_TRUE(defaults.has_default_row_height);
@@ -209,7 +209,7 @@ TEST(SheetPrintGeometry, SheetFormatPrMeasurementsOutsideTheLexicalSpaceAreTreat
                                          .append("\"");
     const std::vector<std::uint8_t> source = BuildPackageWithSheetXml(SheetXmlWithGeometry(format_attrs, ""));
     auto result_or = io::read_ooxml(SpanOf(source));
-    ASSERT_TRUE(static_cast<bool>(result_or)) << spelling << ": " << result_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(result_or)) << spelling << ": " << result_or.error().message();
     const SheetFormatDefaults& defaults = result_or.value().workbook.sheet(0).format_defaults();
     EXPECT_FALSE(defaults.has_default_col_width) << spelling;
     EXPECT_FALSE(defaults.has_default_row_height) << spelling;
@@ -225,7 +225,7 @@ TEST(SheetPrintGeometry, ColumnWidthOutsideTheLexicalSpaceIsTreatedAsAbsent) {
     const std::vector<std::uint8_t> source =
         BuildPackageWithSheetXml(SheetXmlWithGeometry("defaultRowHeight=\"15\"", cols));
     auto result_or = io::read_ooxml(SpanOf(source));
-    ASSERT_TRUE(static_cast<bool>(result_or)) << spelling << ": " << result_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(result_or)) << spelling << ": " << result_or.error().message();
     // The span carried nothing but the unusable width, so it contributes
     // no column layout rather than one sized by a non-measurement.
     EXPECT_TRUE(result_or.value().workbook.sheet(0).layout().columns.empty()) << spelling;
@@ -244,9 +244,9 @@ TEST(SheetPrintGeometry, HostileTrackSizesPaginateLikeTheSchemaDefaults) {
   // different (and geometry-model-dependent) claim.
   const std::vector<std::uint8_t> baseline_bytes = BuildPackageWithSheetXml(SheetXmlWithGeometry("", ""));
   auto baseline_or = io::read_ooxml(SpanOf(baseline_bytes));
-  ASSERT_TRUE(static_cast<bool>(baseline_or)) << baseline_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(baseline_or)) << baseline_or.error().message();
   auto baseline_pages_or = print::paginate(baseline_or.value().workbook, 0U);
-  ASSERT_TRUE(static_cast<bool>(baseline_pages_or)) << baseline_pages_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(baseline_pages_or)) << baseline_pages_or.error().message();
   const print::PaginationResult& baseline = baseline_pages_or.value();
   ASSERT_GT(baseline.page_count, 1U) << "the baseline must span pages for this comparison to bite";
 
@@ -254,9 +254,9 @@ TEST(SheetPrintGeometry, HostileTrackSizesPaginateLikeTheSchemaDefaults) {
     const std::string format_attrs = std::string("defaultRowHeight=\"").append(spelling).append("\"");
     const std::vector<std::uint8_t> source = BuildPackageWithSheetXml(SheetXmlWithGeometry(format_attrs, ""));
     auto result_or = io::read_ooxml(SpanOf(source));
-    ASSERT_TRUE(static_cast<bool>(result_or)) << spelling << ": " << result_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(result_or)) << spelling << ": " << result_or.error().message();
     auto pages_or = print::paginate(result_or.value().workbook, 0U);
-    ASSERT_TRUE(static_cast<bool>(pages_or)) << spelling << ": " << pages_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(pages_or)) << spelling << ": " << pages_or.error().message();
     EXPECT_EQ(pages_or.value().page_count, baseline.page_count) << spelling;
     EXPECT_EQ(pages_or.value().h_breaks, baseline.h_breaks) << spelling;
     EXPECT_EQ(pages_or.value().v_breaks, baseline.v_breaks) << spelling;
@@ -273,9 +273,9 @@ TEST(SheetPrintGeometry, PageMarginsOutsideTheLexicalSpaceKeepTheDefaults) {
       "defaultRowHeight=\"15\" defaultColWidth=\"8.43\"", "",
       "<pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/>\n  "));
   auto baseline_or = io::read_ooxml(SpanOf(baseline_bytes));
-  ASSERT_TRUE(static_cast<bool>(baseline_or)) << baseline_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(baseline_or)) << baseline_or.error().message();
   auto baseline_pages_or = print::paginate(baseline_or.value().workbook, 0U);
-  ASSERT_TRUE(static_cast<bool>(baseline_pages_or)) << baseline_pages_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(baseline_pages_or)) << baseline_pages_or.error().message();
   const print::PaginationResult& baseline = baseline_pages_or.value();
   ASSERT_GT(baseline.page_count, 1U);
 
@@ -292,12 +292,12 @@ TEST(SheetPrintGeometry, PageMarginsOutsideTheLexicalSpaceKeepTheDefaults) {
     const std::vector<std::uint8_t> source =
         BuildPackageWithSheetXml(SheetXmlWithGeometry("defaultRowHeight=\"15\" defaultColWidth=\"8.43\"", "", margins));
     auto result_or = io::read_ooxml(SpanOf(source));
-    ASSERT_TRUE(static_cast<bool>(result_or)) << spelling << ": " << result_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(result_or)) << spelling << ": " << result_or.error().message();
     const PageMargins& margins_read = result_or.value().workbook.sheet(0).print_settings().page_margins;
     EXPECT_EQ(margins_read.left, 0.7) << spelling;
     EXPECT_EQ(margins_read.top, 0.75) << spelling;
     auto pages_or = print::paginate(result_or.value().workbook, 0U);
-    ASSERT_TRUE(static_cast<bool>(pages_or)) << spelling << ": " << pages_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(pages_or)) << spelling << ": " << pages_or.error().message();
     EXPECT_EQ(pages_or.value().page_count, baseline.page_count) << spelling;
     EXPECT_EQ(pages_or.value().h_breaks, baseline.h_breaks) << spelling;
   }
@@ -314,7 +314,7 @@ TEST(SheetPrintGeometry, SheetFormatPrDefaultsSurviveWriteReadCycle) {
 
   const std::vector<std::uint8_t> bytes = SaveOrDie(src);
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const SheetFormatDefaults& loaded = result_or.value().workbook.sheet(0).format_defaults();
   EXPECT_EQ(loaded.base_col_width, 10.0);
   EXPECT_TRUE(loaded.has_default_col_width);
@@ -347,7 +347,7 @@ TEST(SheetPrintGeometry, ManualBreaksReadFromWorksheetXml) {
       "</worksheet>\n";
   const std::vector<std::uint8_t> source = BuildPackageWithSheetXml(sheet_xml);
   auto result_or = io::read_ooxml(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const SheetPrintSettings& print = result_or.value().workbook.sheet(0).print_settings();
   ASSERT_EQ(print.manual_row_breaks.size(), 2U);
   EXPECT_EQ(print.manual_row_breaks[0].id, 10U);
@@ -393,7 +393,7 @@ TEST(SheetPrintGeometry, ManualBreaksSurviveWriteReadCycle) {
 
   const std::vector<std::uint8_t> bytes = SaveOrDie(src);
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const SheetPrintSettings& loaded = result_or.value().workbook.sheet(0).print_settings();
   ASSERT_EQ(loaded.manual_row_breaks.size(), 1U);
   EXPECT_EQ(loaded.manual_row_breaks[0].id, kRowBreakIndex);
@@ -433,7 +433,7 @@ TEST(SheetPrintGeometry, StructuredPageSetupAndMarginsParsed) {
       "</worksheet>\n";
   const std::vector<std::uint8_t> source = BuildPackageWithSheetXml(sheet_xml);
   auto result_or = io::read_ooxml(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const SheetPrintSettings& print = result_or.value().workbook.sheet(0).print_settings();
 
   // Raw passthrough strings remain populated and untouched.
@@ -470,7 +470,7 @@ TEST(SheetPrintGeometry, StructuredPageSetupKeepsDefaultsWhenAttributesAbsent) {
       "</worksheet>\n";
   const std::vector<std::uint8_t> source = BuildPackageWithSheetXml(sheet_xml);
   auto result_or = io::read_ooxml(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const SheetPrintSettings& print = result_or.value().workbook.sheet(0).print_settings();
   EXPECT_EQ(print.page_setup.orientation, Orientation::kDefault);
   EXPECT_EQ(print.page_setup.paper_size, 1U);
@@ -497,16 +497,16 @@ TEST(SheetPrintGeometry, PaperFollowsThePageSetupElseTheLocale) {
                                   (stated ? "<pageSetup orientation=\"portrait\"/>" : "") + "</worksheet>";
     const std::vector<std::uint8_t> source = BuildPackageWithSheetXml(sheet_xml);
     auto read = io::read_ooxml(SpanOf(source));
-    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
     Workbook& wb = read.value().workbook;
     EXPECT_EQ(wb.sheet(0).print_settings().page_setup_xml.empty(), !stated);
     wb.set_excel_profile(mac_365_ja_jp_profile());
     auto ja = print::paginate(wb, 0);
-    ASSERT_TRUE(static_cast<bool>(ja)) << ja.error().message;
+    ASSERT_TRUE(static_cast<bool>(ja)) << ja.error().message();
     EXPECT_EQ(ja.value().paper.width_pt, stated ? 612.0 : kA4WidthPt);
     wb.set_excel_profile(mac_365_en_us_profile());
     auto en = print::paginate(wb, 0);
-    ASSERT_TRUE(static_cast<bool>(en)) << en.error().message;
+    ASSERT_TRUE(static_cast<bool>(en)) << en.error().message();
     EXPECT_EQ(en.value().paper.width_pt, 612.0);
   }
 }

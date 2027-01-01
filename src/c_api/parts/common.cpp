@@ -136,8 +136,8 @@ ScopedLastErrorState::~ScopedLastErrorState() {
 }
 
 fm_status_t set_last_error(const formulon::Error& err) {
-  g_last_error_message = err.message;
-  g_last_error_context = err.context;
+  g_last_error_message = err.message();
+  g_last_error_context = err.context();
   return static_cast<fm_status_t>(err.code);
 }
 
@@ -146,11 +146,7 @@ fm_status_t finish_status(const formulon::Expected<void, formulon::Error>& r) {
 }
 
 fm_status_t set_binding_error(formulon::FormulonErrorCode code, const char* message, std::string context) {
-  formulon::Error err;
-  err.code = code;
-  err.message = message != nullptr ? message : "";
-  err.context = std::move(context);
-  return set_last_error(err);
+  return set_last_error(formulon::make_error(code, message != nullptr ? message : "", std::move(context)));
 }
 
 fm_status_t set_binding_error(formulon::FormulonErrorCode code, const char* message) {
@@ -213,11 +209,8 @@ fm_status_t formula_parse_failed(std::string_view text, const formulon::parser::
   g_last_parse_error.end_cp = code_points(text, failure.range.end);
   g_last_parse_error.column_cp = code_points(text.substr(line_begin), failure.range.column - 1U) + 1U;
   g_has_last_parse_error = true;
-  formulon::Error err;
-  err.code = formulon::parser::parse_error_status(failure.code);
-  err.message = std::string(failure.message);
-  err.context = std::move(context);
-  return set_last_error(err);
+  return set_last_error(formulon::make_error(formulon::parser::parse_error_status(failure.code),
+                                             std::string(failure.message), std::move(context)));
 }
 
 fm_status_t check_reference_whitespace(const fm_workbook_t* wb, std::string_view text, const std::string& path,
@@ -280,10 +273,10 @@ fm_status_t applied_edit_status(fm_status_t applied, formulon::Expected<void, fo
     return applied;
   }
   formulon::Error& error = result.error();
-  if (!error.context.empty()) {
-    error.context += ' ';
+  if (!error.context().empty()) {
+    error.append_context(" ");
   }
-  error.context += "edit=applied";
+  error.append_context("edit=applied");
   return set_last_error(error);
 }
 
@@ -836,7 +829,7 @@ fm_status_t check_sheet_index(const fm_workbook_t* wb, std::size_t sheet_index) 
   const std::size_t count = wb->workbook().sheet_count();
   if (sheet_index >= count) {
     const formulon::Error err = formulon::sheet_index_out_of_range(sheet_index, count);
-    return set_binding_error(err.code, err.message.c_str(), err.context);
+    return set_binding_error(err.code, err.message().c_str(), err.context());
   }
   return 0;
 }
@@ -951,7 +944,7 @@ fm_status_t check_index(std::size_t index, std::size_t size, const char* field) 
     return 0;
   }
   const formulon::Error err = formulon::index_out_of_range(field, index, size);
-  return set_binding_error(err.code, err.message.c_str(), err.context);
+  return set_binding_error(err.code, err.message().c_str(), err.context());
 }
 
 fm_status_t check_index(std::size_t index, std::size_t size, const std::string& path, const char* member,

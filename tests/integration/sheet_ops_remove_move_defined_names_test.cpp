@@ -256,7 +256,7 @@ TEST(WorkbookSheetOps, AppendStopsAtTheSheetIdCeiling) {
   auto validated = wb.add_sheet_validated("Overflow");
   ASSERT_FALSE(static_cast<bool>(validated));
   EXPECT_EQ(validated.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(validated.error().context, "part=sheets requested=65536 limit=65535");
+  EXPECT_EQ(validated.error().context(), "part=sheets requested=65536 limit=65535");
 
   // The name-unchecked overload has no error channel, but it must not grow
   // the workbook past the ceiling either, and the index it reports back must
@@ -534,9 +534,9 @@ TEST(WorkbookSheetOps, RemovePromotesALambdaCalleeAndKeepsTheCall) {
   EXPECT_STREQ(d1.child("f").child_value(), "[0]!Fn(3)");
 
   auto xlsb = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   auto xlsb_read = io::xlsb::read_xlsb(io::ByteSpan{xlsb.value().data(), xlsb.value().size()});
-  ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message();
   Workbook& reloaded = xlsb_read.value().workbook;
   ASSERT_NE(reloaded.sheet(0).cell_at(0, 3), nullptr);
   EXPECT_EQ(reloaded.sheet(0).cell_at(0, 3)->formula_text, "=[0]!Fn(3)");
@@ -764,7 +764,7 @@ TEST(WorkbookSheetOps, DefinedNameRejectsMissingBodyAndSecondLeadingEquals) {
     const auto result = wb.set_defined_name("Total", formula);
     ASSERT_FALSE(static_cast<bool>(result));
     EXPECT_EQ(result.error().code, FormulonErrorCode::kParserUnexpectedToken);
-    EXPECT_EQ(result.error().context, "field=formula");
+    EXPECT_EQ(result.error().context(), "field=formula");
     ASSERT_EQ(wb.defined_names().size(), 1U);
     EXPECT_EQ(wb.defined_names()[0].formula, "1");
   }
@@ -927,10 +927,10 @@ TEST(WorkbookSheetOps, LoadedDefinedNameAliasesStayLiveAfterSourceEdit) {
   ASSERT_TRUE(static_cast<bool>(src.set_cell_formula(0U, 0U, 1U, "=Alias")));
   ASSERT_TRUE(static_cast<bool>(src.recalc(eval::default_registry())));
   auto saved = src.save();
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
 
   auto loaded = io::read_ooxml(io::ByteSpan{saved.value().data(), saved.value().size()});
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& dst = loaded.value().workbook;
   ASSERT_TRUE(static_cast<bool>(dst.recalc(eval::default_registry())));
   const Value first = dst.sheet(0U).resolve_cell_value(0U, 1U);

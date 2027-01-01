@@ -193,13 +193,13 @@ std::pair<Xti, std::vector<std::uint8_t>> Normalised(const std::vector<std::uint
 
 Workbook LoadXlsb(const std::vector<std::uint8_t>& package) {
   auto result = read_xlsb(test::span_of(package));
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   return result ? std::move(result.value().workbook) : Workbook::create_empty();
 }
 
 Workbook LoadXlsx(const std::vector<std::uint8_t>& package) {
   auto result = read_ooxml(test::span_of(package));
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   return result ? std::move(result.value().workbook) : Workbook::create_empty();
 }
 
@@ -251,7 +251,7 @@ TEST(XlsbExtrefDeadSheet, SaveKeepsTextAndValueAndTheTokensOfEveryLiveReference)
     const std::vector<std::uint8_t> source = test::read_file_bytes(FixturePath(spec, "xlsb"));
     const Workbook wb = LoadXlsb(source);
     auto saved = write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     ExpectSameColumnA(LoadXlsb(saved.value()), wb, spec.rows, "re-read");
 
     const std::vector<Xti> source_table = ReadXtiTable(source);
@@ -285,7 +285,7 @@ TEST(XlsbExtrefDeadSheet, SaveKeepsTextAndValueAndTheTokensOfEveryLiveReference)
 TEST(XlsbExtrefDeadSheet, ADeadNameBodySavesAsPtgRefErr) {
   const Workbook wb = LoadXlsb(test::read_file_bytes(FixturePath(kFixtures[3], "xlsb")));
   auto saved = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(test::span_of(saved.value()))));
   auto book = zip.read_entry("xl/workbook.bin");
@@ -299,7 +299,7 @@ TEST(XlsbExtrefDeadSheet, SaveAsXlsxKeepsTextAndValue) {
     SCOPED_TRACE(spec.stem);
     const Workbook wb = LoadXlsb(test::read_file_bytes(FixturePath(spec, "xlsb")));
     auto saved = write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     ExpectSameColumnA(LoadXlsx(saved.value()), wb, spec.rows, "xlsx re-read");
   }
 }
@@ -319,7 +319,7 @@ TEST(XlsbExtrefDeadSheet, AnExternalSheetNameOver31CharactersSurvivesBothSaves) 
   EXPECT_TRUE(ends_with_name(text)) << text;
 
   auto xlsx = write_ooxml(loaded);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   std::string sheet_xml;
   std::string link_xml;
   ASSERT_TRUE(test::extract_part(test::span_of(xlsx.value()), "xl/worksheets/sheet1.xml", &sheet_xml));
@@ -328,7 +328,7 @@ TEST(XlsbExtrefDeadSheet, AnExternalSheetNameOver31CharactersSurvivesBothSaves) 
   EXPECT_NE(link_xml.find("<sheetName val=\"" + name + "\"/>"), std::string::npos);
 
   auto xlsb = write_xlsb(loaded);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(test::span_of(xlsb.value()))));
   auto link = zip.read_entry("xl/externalLinks/externalLink1.bin");

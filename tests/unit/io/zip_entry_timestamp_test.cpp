@@ -59,7 +59,7 @@ TEST_P(ZipEntryTimestampTest, EveryEntryCarriesTheDosEpoch) {
   Workbook wb = Workbook::create();
   ASSERT_TRUE(wb.set_cell_value(0, 0, 0, Value::number(1.5)));
   auto saved = wb.save_as(GetParam());
-  ASSERT_TRUE(saved) << saved.error().message;
+  ASSERT_TRUE(saved) << saved.error().message();
   EXPECT_GT(ExpectFixedTimestamps(saved.value()), 0U);
 }
 
@@ -115,7 +115,7 @@ TEST(ZipPartWriter, RejectsEmbeddedNulBeforeRecordingAndWritesValidNames) {
   EXPECT_NE(seen_paths.find("資料/値.bin"), seen_paths.end());
 
   auto archive = io::FinalizeArchive(writer, "ZipPartWriter test");
-  ASSERT_TRUE(static_cast<bool>(archive)) << archive.error().message;
+  ASSERT_TRUE(static_cast<bool>(archive)) << archive.error().message();
   io::ZipReader reader;
   ASSERT_TRUE(static_cast<bool>(reader.open(io::ByteSpan{archive.value().data(), archive.value().size()})));
   EXPECT_TRUE(reader.has_entry("plain.xml"));

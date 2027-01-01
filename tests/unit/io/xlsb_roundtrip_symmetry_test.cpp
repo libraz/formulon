@@ -241,9 +241,9 @@ TEST(XlsbToOoxmlStyles, AlignmentAndApplyFlagsReachTheSavedStylesPart) {
   ASSERT_TRUE(LoadBothFormats(&xlsb, &xlsx));
 
   auto from_xlsb = io::write_ooxml(xlsb);
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << "write_ooxml failed: " << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << "write_ooxml failed: " << from_xlsb.error().message();
   auto from_xlsx = io::write_ooxml(xlsx);
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << "write_ooxml failed: " << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << "write_ooxml failed: " << from_xlsx.error().message();
 
   const std::string xlsb_block = CellXfsBlockOfSavedPackage(from_xlsb.value());
   const std::string xlsx_block = CellXfsBlockOfSavedPackage(from_xlsx.value());
@@ -342,13 +342,13 @@ TEST(XlsbCrossFormatSymmetry, BlankStyleRunsMatchAcrossFormats) {
   sheet.set_cell_value(2U, 0U, Value::number(1.0));
 
   auto xlsb = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   auto xlsx = wb.save();
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   auto from_xlsb = io::xlsb::read_xlsb(test::span_of(xlsb.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   auto from_xlsx = io::read_ooxml(test::span_of(xlsx.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   const Sheet& sb = from_xlsb.value().workbook.sheet(0);
   const Sheet& sx = from_xlsx.value().workbook.sheet(0);
 

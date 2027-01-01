@@ -63,7 +63,7 @@ void RegisterHostFunction(Workbook& workbook, std::string name, int* calls = nul
   spec.callback = &ReturnFive;
   spec.user_data = calls;
   const auto added = workbook.add_host_function(std::move(spec));
-  ASSERT_TRUE(added.has_value()) << (added ? "" : added.error().message);
+  ASSERT_TRUE(added.has_value()) << (added ? "" : added.error().message());
 }
 
 // `Src.xlsx` (absolute `/Users/x/Src.xlsx`) with sheets
@@ -121,9 +121,9 @@ ExternalLinkRecord SourceLink() {
 template <typename Writer, typename Reader>
 void ExpectFormulaTextRoundTrip(const Workbook& workbook, const std::string& formula, Writer writer, Reader reader) {
   auto saved = writer(workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto loaded = reader(io::ByteSpan{saved.value().data(), saved.value().size()}, {});
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Cell* cell = loaded.value().workbook.sheet(0U).cell_at(0U, 0U);
   ASSERT_NE(cell, nullptr);
   EXPECT_EQ(cell->formula_text, formula);

@@ -89,7 +89,7 @@ TEST_P(PivotCalcFixture, EngineDrawsTheGridExcelSaved) {
   const std::vector<std::uint8_t> bytes = ReadFileBytes(path);
   ASSERT_FALSE(bytes.empty()) << "could not read " << path;
   auto read_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   const Workbook& workbook = read_or.value().workbook;
 
   const Sheet* sheet = nullptr;
@@ -110,9 +110,9 @@ TEST_P(PivotCalcFixture, EngineDrawsTheGridExcelSaved) {
   pivot::PivotFilterEnv env;
   env.formulas = &host;
   auto result_or = pivot::evaluate(table, *cache, options, env);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   auto cells_or = pivot::layout(table, result_or.value(), options);
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
 
   const pivot::PivotCells& grid = cells_or.value();
   std::map<std::pair<std::uint32_t, std::uint32_t>, std::string> engine;

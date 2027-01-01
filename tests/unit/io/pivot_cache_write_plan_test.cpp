@@ -306,7 +306,7 @@ TEST(PivotCacheWritePlan, NullPlanKeepsTheOldBytesAndDerivedOutputReads) {
   const std::string def = write_pivot_cache_definition(cache, &plan);
   const std::string rec = write_pivot_cache_records(cache, &plan);
   auto parsed = read_pivot_cache_definition(std::vector<std::uint8_t>(def.begin(), def.end()));
-  ASSERT_TRUE(static_cast<bool>(parsed)) << parsed.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed)) << parsed.error().message();
   auto status = read_pivot_cache_records(std::vector<std::uint8_t>(rec.begin(), rec.end()), parsed.value());
   ASSERT_TRUE(static_cast<bool>(status));
   ASSERT_EQ(parsed.value().fields()[0].shared_items.size(), 2U);
@@ -467,7 +467,7 @@ TEST(PivotCacheWritePlan, InMemoryDateGroupBaseRecordsAreWrittenAsDates) {
   // The records read back as the same serials.
   const std::string definition = write_pivot_cache_definition(cache, &plan);
   auto def_or = read_pivot_cache_definition(std::vector<std::uint8_t>(definition.begin(), definition.end()));
-  ASSERT_TRUE(static_cast<bool>(def_or)) << def_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(def_or)) << def_or.error().message();
   ASSERT_TRUE(static_cast<bool>(
       read_pivot_cache_records(std::vector<std::uint8_t>(records.begin(), records.end()), def_or.value())));
   EXPECT_EQ(def_or.value().records()[1].cells[0].as_number(), 45306.75);

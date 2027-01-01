@@ -44,11 +44,11 @@ inline ::testing::AssertionResult LoadBothFormats(Workbook* xlsb_out, Workbook* 
   }
   auto xb = io::xlsb::read_xlsb(test::span_of(xlsb_bytes));
   if (!xb) {
-    return ::testing::AssertionFailure() << "read_xlsb failed: " << xb.error().message;
+    return ::testing::AssertionFailure() << "read_xlsb failed: " << xb.error().message();
   }
   auto xx = io::read_ooxml(test::span_of(xlsx_bytes));
   if (!xx) {
-    return ::testing::AssertionFailure() << "read_ooxml failed: " << xx.error().message;
+    return ::testing::AssertionFailure() << "read_ooxml failed: " << xx.error().message();
   }
   *xlsb_out = std::move(xb.value().workbook);
   *xlsx_out = std::move(xx.value().workbook);
@@ -226,14 +226,14 @@ inline void RunScopeResolutionCase(bool local_first) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, "=Foo")));             // Sheet1!D1
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1U, 0U, 3U, "=Foo")));             // Sheet2!D1
   auto recalc_or = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc_or)) << recalc_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc_or)) << recalc_or.error().message();
   // The engine's own resolution is the reference the encoding has to
   // agree with: Sheet1 sees the local `Foo` (B1), Sheet2 the global one.
   ASSERT_EQ(wb.sheet(0).resolve_cell_value(0U, 3U).as_number(), 20.0);
   ASSERT_EQ(wb.sheet(1).resolve_cell_value(0U, 3U).as_number(), 10.0);
 
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(test::span_of(saved.value()))));
   auto workbook_bin = zip.read_entry("xl/workbook.bin");
@@ -264,10 +264,10 @@ inline void RunScopeResolutionCase(bool local_first) {
   // reader re-resolves by name text), so they are a guard against the
   // scope fix disturbing them, not the detector for it.
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message();
   Workbook after = std::move(reloaded.value().workbook);
   auto after_recalc = after.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(after_recalc)) << after_recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(after_recalc)) << after_recalc.error().message();
   EXPECT_EQ(after.sheet(0).resolve_cell_value(0U, 3U).as_number(), 20.0);
   EXPECT_EQ(after.sheet(1).resolve_cell_value(0U, 3U).as_number(), 10.0);
 }
@@ -306,11 +306,11 @@ inline std::uint64_t BitsOf(double v) {
 inline ::testing::AssertionResult ThroughXlsb(const Workbook& wb, Workbook* out) {
   auto saved = io::xlsb::write_xlsb(wb);
   if (!saved) {
-    return ::testing::AssertionFailure() << "write_xlsb failed: " << saved.error().message;
+    return ::testing::AssertionFailure() << "write_xlsb failed: " << saved.error().message();
   }
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
   if (!reloaded) {
-    return ::testing::AssertionFailure() << "read_xlsb failed: " << reloaded.error().message;
+    return ::testing::AssertionFailure() << "read_xlsb failed: " << reloaded.error().message();
   }
   *out = std::move(reloaded.value().workbook);
   return ::testing::AssertionSuccess();
@@ -320,11 +320,11 @@ inline ::testing::AssertionResult ThroughXlsb(const Workbook& wb, Workbook* out)
 inline ::testing::AssertionResult ThroughXlsx(const Workbook& wb, Workbook* out) {
   auto saved = io::write_ooxml(wb);
   if (!saved) {
-    return ::testing::AssertionFailure() << "write_ooxml failed: " << saved.error().message;
+    return ::testing::AssertionFailure() << "write_ooxml failed: " << saved.error().message();
   }
   auto reloaded = io::read_ooxml(test::span_of(saved.value()));
   if (!reloaded) {
-    return ::testing::AssertionFailure() << "read_ooxml failed: " << reloaded.error().message;
+    return ::testing::AssertionFailure() << "read_ooxml failed: " << reloaded.error().message();
   }
   *out = std::move(reloaded.value().workbook);
   return ::testing::AssertionSuccess();

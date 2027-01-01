@@ -95,7 +95,7 @@ std::string DecodeFormulaText(ByteSpan ptg_bytes, ByteSpan rgcb, const std::vect
         .field("row", static_cast<std::int64_t>(row))
         .field("col", static_cast<std::int64_t>(col))
         .field("ptg_bytes", static_cast<std::int64_t>(ptg_bytes.size))
-        .field("reason", ast_or.error().message)
+        .field("reason", ast_or.error().message())
         .warn();
     if (undecoded_formula_count != nullptr) {
       ++*undecoded_formula_count;

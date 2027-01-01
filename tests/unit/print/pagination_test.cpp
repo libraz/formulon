@@ -86,7 +86,7 @@ void SetRowHeight(Sheet* sheet, std::uint32_t row, double height) {
 TEST(PaginationTest, EmptySheetWithNoPrintAreaProducesNoPages) {
   Workbook wb = A4Workbook();
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().page_count, 0U);
   EXPECT_TRUE(result.value().print_area.empty());
 }
@@ -102,7 +102,7 @@ TEST(PaginationTest, SingleSmallPrintAreaIsOnePage) {
   Workbook wb = A4Workbook();
   wb.set_defined_names({PrintArea("Sheet1!$A$1:$C$3", 0)});
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().page_count, 1U);
   EXPECT_TRUE(result.value().h_breaks.empty());
   EXPECT_TRUE(result.value().v_breaks.empty());
@@ -121,7 +121,7 @@ TEST(PaginationTest, WideTableWrapsOntoFurtherPageColumns) {
   wb.set_defined_names({PrintArea("Sheet1!$A$1:$T$5", 0)});
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const std::vector<std::uint32_t>& breaks = result.value().v_breaks;
   ASSERT_FALSE(breaks.empty());
   for (std::size_t i = 1; i < breaks.size(); ++i) {
@@ -143,7 +143,7 @@ TEST(PaginationTest, CalibriNormalFontBaselineColumnGeometryUnchanged) {
   wb.set_defined_names({PrintArea("Sheet1!$A$1:$E$1", 0)});
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_FALSE(result.value().v_breaks.empty());
   EXPECT_EQ(result.value().v_breaks.front(), 2U);
 }
@@ -162,7 +162,7 @@ TEST(PaginationTest, NonCalibriNormalFontUsesExcelColumnGeometry) {
   wb.set_defined_names({PrintArea("Sheet1!$A$1:$E$1", 0)});
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_FALSE(result.value().v_breaks.empty());
   EXPECT_EQ(result.value().v_breaks.front(), 1U);
 }
@@ -179,7 +179,7 @@ TEST(PaginationTest, UntabulatedNormalFontSizeFallsBackToCalibriBaseline) {
   wb.set_defined_names({PrintArea("Sheet1!$A$1:$E$1", 0)});
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_FALSE(result.value().v_breaks.empty());
   EXPECT_EQ(result.value().v_breaks.front(), 2U);
 }
@@ -195,7 +195,7 @@ TEST(PaginationTest, TallTableForcesHorizontalBreak) {
   wb.set_defined_names({PrintArea("Sheet1!$A$1:$B$30", 0)});
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_FALSE(result.value().h_breaks.empty());
   for (std::size_t i = 1; i < result.value().h_breaks.size(); ++i) {
     EXPECT_LT(result.value().h_breaks[i - 1], result.value().h_breaks[i]);
@@ -210,7 +210,7 @@ TEST(PaginationTest, EmptySheetWithFullColumnPrintAreaProducesNoPages) {
   Workbook wb = A4Workbook();
   wb.set_defined_names({PrintArea("Sheet1!$A:$A", 0)});
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().page_count, 0U);
   EXPECT_TRUE(result.value().h_breaks.empty());
   EXPECT_TRUE(result.value().v_breaks.empty());
@@ -220,7 +220,7 @@ TEST(PaginationTest, EmptySheetWithFullRowPrintAreaProducesNoPages) {
   Workbook wb = A4Workbook();
   wb.set_defined_names({PrintArea("Sheet1!$1:$1", 0)});
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().page_count, 0U);
 }
 
@@ -251,8 +251,8 @@ TEST(PaginationTest, FullColumnPrintAreaOnPopulatedSheetWalksOnlyThePopulatedRow
 
   auto result = paginate(unbounded, 0);
   auto control = paginate(bounded, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
-  ASSERT_TRUE(static_cast<bool>(control)) << control.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
+  ASSERT_TRUE(static_cast<bool>(control)) << control.error().message();
 
   // No track outside the populated 10 rows was walked. Asserted on the
   // furthest break rather than per break: a walk over the whole grid
@@ -290,8 +290,8 @@ TEST(PaginationTest, FullRowPrintAreaOnPopulatedSheetWalksOnlyThePopulatedColumn
 
   auto result = paginate(unbounded, 0);
   auto control = paginate(bounded, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
-  ASSERT_TRUE(static_cast<bool>(control)) << control.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
+  ASSERT_TRUE(static_cast<bool>(control)) << control.error().message();
 
   EXPECT_LT(MaxBreak(result.value().v_breaks), 4U) << "break reported past the populated extent";
   EXPECT_LE(result.value().v_breaks.size(), 4U);
@@ -311,7 +311,7 @@ TEST(PaginationTest, FullColumnPrintAreaStartingPastTheContentProducesNoPages) {
   wb.set_defined_names({PrintArea("Sheet1!$A$100:$D$1048576", 0)});
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().page_count, 0U);
   EXPECT_TRUE(result.value().h_breaks.empty());
 }
@@ -346,7 +346,7 @@ TEST(PaginationTest, PrintTitleReservationIsScaledLikeTheDataItCompetesWith) {
   sheet.mutable_print_settings().page_setup.scale = kScalePercent;
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_FALSE(result.value().h_breaks.empty());
 
   const PrintableArea body = compute_printable_area(sheet.print_settings().page_setup,
@@ -417,15 +417,15 @@ TEST(PaginationTest, FitToPageAccommodatesRepeatedTitlesOnEveryPage) {
     Workbook plain = build(pages_tall, false);
     auto titled_result = paginate(titled, 0);
     auto plain_result = paginate(plain, 0);
-    ASSERT_TRUE(static_cast<bool>(titled_result)) << titled_result.error().message;
-    ASSERT_TRUE(static_cast<bool>(plain_result)) << plain_result.error().message;
+    ASSERT_TRUE(static_cast<bool>(titled_result)) << titled_result.error().message();
+    ASSERT_TRUE(static_cast<bool>(plain_result)) << plain_result.error().message();
     EXPECT_EQ(titled_result.value().page_count, plain_result.value().page_count)
         << "repeated titles cost a page at fit_to_height=" << pages_tall;
   }
 
   Workbook single = build(1U, true);
   auto single_result = paginate(single, 0);
-  ASSERT_TRUE(static_cast<bool>(single_result)) << single_result.error().message;
+  ASSERT_TRUE(static_cast<bool>(single_result)) << single_result.error().message();
   EXPECT_EQ(single_result.value().page_count, 1U);
   EXPECT_TRUE(single_result.value().h_breaks.empty());
 }
@@ -500,7 +500,7 @@ TEST(PaginationTest, PrintTitleGeometryOutsidePrintAreaPreservesTrackSemantics) 
       {PrintArea("Sheet1!$J$11:$K$12", 0), SheetScopedName("_xlnm.Print_Titles", "Sheet1!$1:$4,Sheet1!$A:$D", 0)});
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_EQ(result.value().pages.size(), 1U);
   ASSERT_TRUE(result.value().print_titles.has_rows);
   ASSERT_TRUE(result.value().print_titles.has_cols);
@@ -547,8 +547,8 @@ TEST(PaginationTest, BoundedPrintAreaIsNotClippedToTheContent) {
 
   auto sparse_result = paginate(sparse, 0);
   auto dense_result = paginate(dense, 0);
-  ASSERT_TRUE(static_cast<bool>(sparse_result)) << sparse_result.error().message;
-  ASSERT_TRUE(static_cast<bool>(dense_result)) << dense_result.error().message;
+  ASSERT_TRUE(static_cast<bool>(sparse_result)) << sparse_result.error().message();
+  ASSERT_TRUE(static_cast<bool>(dense_result)) << dense_result.error().message();
 
   EXPECT_FALSE(sparse_result.value().v_breaks.empty());
   EXPECT_EQ(sparse_result.value().v_breaks, dense_result.value().v_breaks);
@@ -570,7 +570,7 @@ TEST(PaginationTest, HiddenRowsAreExcludedFromPaginationExtent) {
   }
   wb.set_defined_names({PrintArea("Sheet1!$A$1:$B$30", 0)});
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   // Five visible rows (500 pt) fit in one A4 body; hidden rows add nothing.
   EXPECT_TRUE(result.value().h_breaks.empty());
   EXPECT_EQ(result.value().page_count, 1U);
@@ -601,8 +601,8 @@ TEST(PaginationTest, DefaultHiddenRowsDoNotConsumePaginationHeight) {
   Workbook hidden = make_workbook(true);
   auto normal_result = paginate(normal, 0U);
   auto hidden_result = paginate(hidden, 0U);
-  ASSERT_TRUE(static_cast<bool>(normal_result)) << normal_result.error().message;
-  ASSERT_TRUE(static_cast<bool>(hidden_result)) << hidden_result.error().message;
+  ASSERT_TRUE(static_cast<bool>(normal_result)) << normal_result.error().message();
+  ASSERT_TRUE(static_cast<bool>(hidden_result)) << hidden_result.error().message();
   EXPECT_GT(normal_result.value().page_count, 1U);
   EXPECT_EQ(hidden_result.value().page_count, 1U);
 }
@@ -652,10 +652,10 @@ TEST(PaginationTest, HiddenWidthlessColumnDoesNotConsumeFitToPageWidth) {
   auto hidden_explicit_result = paginate(hidden_explicit, 0);
   auto visible_absent_result = paginate(visible_absent, 0);
   auto visible_zero_result = paginate(visible_zero, 0);
-  ASSERT_TRUE(static_cast<bool>(hidden_widthless_result)) << hidden_widthless_result.error().message;
-  ASSERT_TRUE(static_cast<bool>(hidden_explicit_result)) << hidden_explicit_result.error().message;
-  ASSERT_TRUE(static_cast<bool>(visible_absent_result)) << visible_absent_result.error().message;
-  ASSERT_TRUE(static_cast<bool>(visible_zero_result)) << visible_zero_result.error().message;
+  ASSERT_TRUE(static_cast<bool>(hidden_widthless_result)) << hidden_widthless_result.error().message();
+  ASSERT_TRUE(static_cast<bool>(hidden_explicit_result)) << hidden_explicit_result.error().message();
+  ASSERT_TRUE(static_cast<bool>(visible_absent_result)) << visible_absent_result.error().message();
+  ASSERT_TRUE(static_cast<bool>(visible_zero_result)) << visible_zero_result.error().message();
 
   // Hidden always wins over width, and an explicit width of zero is not the
   // same as an absent width (which falls back to the standard default).
@@ -695,8 +695,8 @@ TEST(PaginationTest, ManyHiddenColumnsDoNotShiftBreaksOrPageCount) {
 
   auto baseline_result = paginate(baseline, 0);
   auto with_hidden_result = paginate(with_hidden, 0);
-  ASSERT_TRUE(static_cast<bool>(baseline_result)) << baseline_result.error().message;
-  ASSERT_TRUE(static_cast<bool>(with_hidden_result)) << with_hidden_result.error().message;
+  ASSERT_TRUE(static_cast<bool>(baseline_result)) << baseline_result.error().message();
+  ASSERT_TRUE(static_cast<bool>(with_hidden_result)) << with_hidden_result.error().message();
 
   EXPECT_EQ(with_hidden_result.value().v_breaks, baseline_result.value().v_breaks);
   EXPECT_EQ(with_hidden_result.value().page_count, baseline_result.value().page_count);
@@ -712,7 +712,7 @@ TEST(PaginationTest, OutlineOnlyRowUsesDefaultHeight) {
   wb.set_defined_names({PrintArea("Sheet1!$A$1:$A$200", 0)});
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
 
   // Compared against the same sheet with no override at all. Asserting a
   // page count here would only say what the current body height is; what
@@ -722,7 +722,7 @@ TEST(PaginationTest, OutlineOnlyRowUsesDefaultHeight) {
   control.sheet(0).set_cell_value(199, 0, Value::number(2.0));
   control.set_defined_names({PrintArea("Sheet1!$A$1:$A$200", 0)});
   auto control_result = paginate(control, 0);
-  ASSERT_TRUE(static_cast<bool>(control_result)) << control_result.error().message;
+  ASSERT_TRUE(static_cast<bool>(control_result)) << control_result.error().message();
 
   EXPECT_GT(result.value().page_count, 1U);
   EXPECT_EQ(result.value().page_count, control_result.value().page_count);
@@ -740,7 +740,7 @@ TEST(PaginationTest, ExplicitVisibleRowWithoutHeightUsesDefaultHeight) {
   wb.set_defined_names({PrintArea("Sheet1!$A$1:$A$200", 0)});
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
 
   // Same control as the outline-only case: the override must be inert.
   Workbook control = A4Workbook();
@@ -748,7 +748,7 @@ TEST(PaginationTest, ExplicitVisibleRowWithoutHeightUsesDefaultHeight) {
   control.sheet(0).set_cell_value(199, 0, Value::number(2.0));
   control.set_defined_names({PrintArea("Sheet1!$A$1:$A$200", 0)});
   auto control_result = paginate(control, 0);
-  ASSERT_TRUE(static_cast<bool>(control_result)) << control_result.error().message;
+  ASSERT_TRUE(static_cast<bool>(control_result)) << control_result.error().message();
 
   EXPECT_GT(result.value().page_count, 1U);
   EXPECT_EQ(result.value().page_count, control_result.value().page_count);
@@ -768,7 +768,7 @@ TEST(PaginationTest, FiftyThousandMetadataOnlyRowsRemainPractical) {
   wb.set_defined_names({PrintArea("Sheet1!$A$1:$A$50000", 0)});
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_GT(result.value().page_count, 1U);
 }
 
@@ -785,7 +785,7 @@ TEST(PaginationTest, ManualColumnBreakIsHonored) {
   sheet.mutable_print_settings().manual_col_breaks.push_back(brk);
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_FALSE(result.value().v_breaks.empty());
   EXPECT_EQ(result.value().v_breaks.front(), 3U);
   EXPECT_EQ(result.value().page_count, 2U);
@@ -801,7 +801,7 @@ TEST(PaginationTest, ManualRowBreakIsHonored) {
   sheet.mutable_print_settings().manual_row_breaks.push_back(brk);
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_FALSE(result.value().h_breaks.empty());
   EXPECT_EQ(result.value().h_breaks.front(), 4U);
   EXPECT_EQ(result.value().page_count, 2U);
@@ -835,7 +835,7 @@ TEST(PaginationTest, FitToPageHonoursManualBreaksOnlyOnAnUnconstrainedAxis) {
     setup.fit_to_height = row.height;
 
     auto result = paginate(wb, 0);
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
     EXPECT_EQ(result.value().page_count, row.pages) << row.width << "/" << row.height;
     EXPECT_EQ(result.value().h_breaks, row.h) << row.width << "/" << row.height;
     EXPECT_EQ(result.value().v_breaks, row.v) << row.width << "/" << row.height;
@@ -854,7 +854,7 @@ TEST(PaginationTest, FitToWidthCollapsesToSingleColumnPage) {
   sheet.mutable_print_settings().page_setup.fit_to_height = 0;  // Unconstrained.
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_TRUE(result.value().v_breaks.empty());
 
   // And the same area without fit-to-page does need several column pages,
@@ -864,7 +864,7 @@ TEST(PaginationTest, FitToWidthCollapsesToSingleColumnPage) {
   SetColumnWidth(&unfitted.sheet(0), 0, 19, 60.0);
   unfitted.set_defined_names({PrintArea("Sheet1!$A$1:$T$5", 0)});
   auto unfitted_result = paginate(unfitted, 0);
-  ASSERT_TRUE(static_cast<bool>(unfitted_result)) << unfitted_result.error().message;
+  ASSERT_TRUE(static_cast<bool>(unfitted_result)) << unfitted_result.error().message();
   EXPECT_FALSE(unfitted_result.value().v_breaks.empty());
 }
 
@@ -879,11 +879,11 @@ TEST(PaginationTest, ScalePercentChangesPageCount) {
 
   sheet.mutable_print_settings().page_setup.scale = 100;
   auto at_full = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(at_full)) << at_full.error().message;
+  ASSERT_TRUE(static_cast<bool>(at_full)) << at_full.error().message();
 
   sheet.mutable_print_settings().page_setup.scale = 400;
   auto enlarged = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(enlarged)) << enlarged.error().message;
+  ASSERT_TRUE(static_cast<bool>(enlarged)) << enlarged.error().message();
   EXPECT_GT(enlarged.value().page_count, at_full.value().page_count);
 }
 
@@ -894,7 +894,7 @@ TEST(PaginationTest, UsedRangeIsPaginatedWhenPrintAreaAbsent) {
   sheet.set_cell_value(2, 4, Value::number(2.0));
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   // `result.print_area` mirrors Excel's `PageSetup.PrintArea` exactly:
   // empty when no `_xlnm.Print_Area` defined name is set, even if the
   // sheet has populated cells. The used range is only consulted
@@ -919,7 +919,7 @@ TEST(PaginationTest, SpillPhantomsExtendUsedRangeForPagination) {
   ASSERT_TRUE(sheet.commit_spill(0U, 0U, 60U, 1U, std::move(cells)));
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_GE(result.value().page_count, 2U);
   EXPECT_FALSE(result.value().h_breaks.empty());
 }
@@ -936,7 +936,7 @@ TEST(PaginationTest, AutomaticColumnBreakDoesNotForceAnExtraPage) {
   sheet.mutable_print_settings().manual_col_breaks.push_back(brk);
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_TRUE(result.value().v_breaks.empty());
   EXPECT_EQ(result.value().page_count, 1U);
 }
@@ -951,7 +951,7 @@ TEST(PaginationTest, AutomaticRowBreakDoesNotForceAnExtraPage) {
   sheet.mutable_print_settings().manual_row_breaks.push_back(brk);
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_TRUE(result.value().h_breaks.empty());
   EXPECT_EQ(result.value().page_count, 1U);
 }
@@ -979,7 +979,7 @@ TEST(PaginationTest, MultiAreaColumnBreakCountedPerArea) {
   sheet.mutable_print_settings().manual_col_breaks.push_back(brk);
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().page_count, 4U);
   // The break appears once in the de-duplicated v_breaks collection.
   ASSERT_EQ(result.value().v_breaks.size(), 1U);
@@ -1005,7 +1005,7 @@ TEST(PaginationTest, MultiAreaRowAndColumnBreaksAreSymmetric) {
   row_brk.manual = true;
   rows_sheet.mutable_print_settings().manual_row_breaks.push_back(row_brk);
   auto rows_result = paginate(rows_wb, 0);
-  ASSERT_TRUE(static_cast<bool>(rows_result)) << rows_result.error().message;
+  ASSERT_TRUE(static_cast<bool>(rows_result)) << rows_result.error().message();
   EXPECT_EQ(rows_result.value().page_count, 4U);
 
   // Stacked areas + shared column break: mirror shape -> also 4.
@@ -1021,7 +1021,7 @@ TEST(PaginationTest, MultiAreaRowAndColumnBreaksAreSymmetric) {
   col_brk.manual = true;
   cols_sheet.mutable_print_settings().manual_col_breaks.push_back(col_brk);
   auto cols_result = paginate(cols_wb, 0);
-  ASSERT_TRUE(static_cast<bool>(cols_result)) << cols_result.error().message;
+  ASSERT_TRUE(static_cast<bool>(cols_result)) << cols_result.error().message();
   EXPECT_EQ(cols_result.value().page_count, rows_result.value().page_count);
 }
 
@@ -1067,8 +1067,8 @@ TEST(PaginationTest, PageGridBeyondTheCeilingIsRejected) {
   auto result = paginate(wb, 0);
   ASSERT_FALSE(static_cast<bool>(result)) << "page_count=" << result.value().page_count;
   EXPECT_EQ(result.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(result.error().context.rfind("part=print_pages requested=", 0), 0U) << result.error().context;
-  EXPECT_NE(result.error().context.find(" limit=16777216"), std::string::npos) << result.error().context;
+  EXPECT_EQ(result.error().context().rfind("part=print_pages requested=", 0), 0U) << result.error().context();
+  EXPECT_NE(result.error().context().find(" limit=16777216"), std::string::npos) << result.error().context();
 }
 
 TEST(PaginationTest, LargePageCountBelowTheCeilingIsExact) {
@@ -1085,7 +1085,7 @@ TEST(PaginationTest, LargePageCountBelowTheCeilingIsExact) {
   SetManualBreakBeforeEveryColumn(&sheet, kCols);
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().page_count, kRows * kCols);
   EXPECT_EQ(result.value().h_breaks.size(), kRows - 1U);
   EXPECT_EQ(result.value().v_breaks.size(), kCols - 1U);
@@ -1113,7 +1113,7 @@ TEST(PaginationTest, MultiAreaPageCountIsExact) {
   }
 
   auto result = paginate(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().page_count, 8U);
   EXPECT_EQ(result.value().h_breaks, (std::vector<std::uint32_t>{3U, 10U}));
   EXPECT_EQ(result.value().v_breaks, (std::vector<std::uint32_t>{3U}));

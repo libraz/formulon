@@ -33,7 +33,7 @@ io::ByteSpan SpanOf(const std::vector<std::uint8_t>& bytes) {
 
 std::vector<std::uint8_t> SaveOrDie(const Workbook& wb) {
   auto save_or = wb.save();
-  EXPECT_TRUE(static_cast<bool>(save_or)) << "save() failed: " << save_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(save_or)) << "save() failed: " << save_or.error().message();
   return save_or.value();
 }
 
@@ -42,7 +42,7 @@ std::string ReadPartText(const std::vector<std::uint8_t>& bytes, const char* par
   io::ZipReader zip;
   EXPECT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes))));
   auto entry_or = zip.read_entry(part);
-  EXPECT_TRUE(static_cast<bool>(entry_or)) << "read_entry: " << entry_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(entry_or)) << "read_entry: " << entry_or.error().message();
   const std::vector<std::uint8_t>& body = entry_or.value();
   return std::string(reinterpret_cast<const char*>(body.data()), body.size());
 }
@@ -89,7 +89,7 @@ TEST(SheetLayoutRoundTrip, ViewStateZoomFreezeAndTabHidden) {
 
   const std::vector<std::uint8_t> bytes = SaveOrDie(src);
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << result_or.error().message();
   const Sheet& loaded = result_or.value().workbook.sheet(0);
   EXPECT_EQ(loaded.view().zoom_scale, 125U);
   EXPECT_EQ(loaded.view().freeze_rows, 3U);
@@ -142,7 +142,7 @@ TEST(SheetVisibility, VeryHiddenSurvivesTheOoxmlRoundTrip) {
   ASSERT_TRUE(static_cast<bool>(src.set_cell_value(0, 0U, 0U, Value::number(1.0))));
 
   auto result_or = io::read_ooxml(SpanOf(SaveOrDie(src)));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const Workbook& dst = result_or.value().workbook;
   ASSERT_EQ(dst.sheet_count(), 2U);
   EXPECT_EQ(dst.sheet(0).view().visibility(), SheetVisibility::kVisible);
@@ -158,9 +158,9 @@ TEST(SheetVisibility, VeryHiddenSurvivesTheXlsbRoundTrip) {
   src.sheet(1).mutable_view().set_visibility(SheetVisibility::kVeryHidden);
 
   auto xlsb_or = io::xlsb::write_xlsb(src);
-  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message();
   auto read_or = io::xlsb::read_xlsb(SpanOf(xlsb_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   ASSERT_EQ(read_or.value().workbook.sheet_count(), 2U);
   EXPECT_EQ(read_or.value().workbook.sheet(0).view().visibility(), SheetVisibility::kVisible);
   EXPECT_EQ(read_or.value().workbook.sheet(1).view().visibility(), SheetVisibility::kVeryHidden);
@@ -175,9 +175,9 @@ TEST(SheetVisibility, VeryHiddenCrossesFromXlsbToOoxml) {
   src.sheet(1).mutable_view().set_visibility(SheetVisibility::kVeryHidden);
 
   auto xlsb_or = io::xlsb::write_xlsb(src);
-  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message();
   auto read_or = io::xlsb::read_xlsb(SpanOf(xlsb_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
 
   const std::string workbook_xml = ReadPartText(SaveOrDie(read_or.value().workbook), "xl/workbook.xml");
   EXPECT_NE(workbook_xml.find("state=\"veryHidden\""), std::string::npos) << workbook_xml;
@@ -233,7 +233,7 @@ TEST(SheetLayoutRoundTrip, ReShowingSheetRemovesLegacySheetPrTabHidden) {
 
   const std::vector<std::uint8_t> hidden_bytes = SaveOrDie(src);
   auto hidden_or = io::read_ooxml(SpanOf(hidden_bytes));
-  ASSERT_TRUE(static_cast<bool>(hidden_or)) << hidden_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(hidden_or)) << hidden_or.error().message();
   ASSERT_TRUE(hidden_or.value().workbook.sheet(0).view().tab_hidden);
 
   hidden_or.value().workbook.sheet(0).mutable_view().tab_hidden = false;
@@ -242,7 +242,7 @@ TEST(SheetLayoutRoundTrip, ReShowingSheetRemovesLegacySheetPrTabHidden) {
   EXPECT_EQ(visible_sheet_xml.find("tabHidden"), std::string::npos) << visible_sheet_xml;
 
   auto visible_or = io::read_ooxml(SpanOf(visible_bytes));
-  ASSERT_TRUE(static_cast<bool>(visible_or)) << visible_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(visible_or)) << visible_or.error().message();
   EXPECT_FALSE(visible_or.value().workbook.sheet(0).view().tab_hidden);
 }
 
@@ -300,15 +300,15 @@ TEST(SheetLayoutRoundTrip, LegacyNonZeroWidthIsLogicallyExplicitAcrossFormats) {
 
   const std::vector<std::uint8_t> xlsx = SaveOrDie(src);
   auto xlsx_or = io::read_ooxml(SpanOf(xlsx));
-  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message();
   const auto& xlsx_col = xlsx_or.value().workbook.sheet(0).layout().columns[0];
   EXPECT_TRUE(xlsx_col.has_width);
   EXPECT_EQ(xlsx_col.width, 12.5);
 
   auto xlsb_or = io::xlsb::write_xlsb(src);
-  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message();
   auto xlsb_read_or = io::xlsb::read_xlsb(SpanOf(xlsb_or.value()));
-  ASSERT_TRUE(static_cast<bool>(xlsb_read_or)) << xlsb_read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb_read_or)) << xlsb_read_or.error().message();
   const auto& xlsb_col = xlsb_read_or.value().workbook.sheet(0).layout().columns[0];
   EXPECT_TRUE(xlsb_col.has_width);
   EXPECT_EQ(xlsb_col.width, 12.5);
@@ -447,7 +447,7 @@ TEST(SheetLayoutRoundTrip, AttributePresenceSurvivesWithoutCellMaterialization) 
   EXPECT_NE(xml.find("<row r=\"14\" s=\"1\" customFormat=\"1\"/>"), std::string::npos) << xml;
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const Sheet& loaded = result_or.value().workbook.sheet(0);
   ASSERT_EQ(loaded.layout().columns.size(), 4U);
   EXPECT_TRUE(loaded.layout().columns[0].has_width);
@@ -536,18 +536,18 @@ TEST(SheetLayoutRoundTrip, UnsizedColumnsCarryTheSheetDefaultWidth) {
     io::ReadOptions options;
     options.profile = c.profile;
     auto xlsx_or = io::read_ooxml(SpanOf(bytes), options);
-    ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message();
     ExpectSameColumns(xlsx_or.value().workbook.sheet(0).layout().columns, columns, true);
 
     auto xlsb_or = io::xlsb::write_xlsb(src);
-    ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message();
     auto xlsb_read_or = io::xlsb::read_xlsb(SpanOf(xlsb_or.value()), options);
-    ASSERT_TRUE(static_cast<bool>(xlsb_read_or)) << xlsb_read_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb_read_or)) << xlsb_read_or.error().message();
     ExpectSameColumns(xlsb_read_or.value().workbook.sheet(0).layout().columns, columns, false);
 
     // Read where that width is not the default, the stored figure stays: coldx is the default, fUserSet clear.
     auto other_or = io::xlsb::read_xlsb(SpanOf(xlsb_or.value()));
-    ASSERT_TRUE(static_cast<bool>(other_or)) << other_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(other_or)) << other_or.error().message();
     const std::vector<ColumnLayout>& other = other_or.value().workbook.sheet(0).layout().columns;
     ASSERT_EQ(other.size(), 4U);
     for (std::size_t i = 0; i < 3U; ++i) {
@@ -568,7 +568,7 @@ Workbook ReadDefaultWidthFixture(const char* name, const ExcelProfile& profile) 
   io::ReadOptions options;
   options.profile = profile;
   auto read_or = io::read_ooxml(SpanOf(bytes), options);
-  EXPECT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   return std::move(read_or.value().workbook);
 }
 
@@ -646,7 +646,7 @@ TEST(SheetLayoutRoundTrip, ColumnWidthAndRowHeightPreserveFullPrecision) {
 
   const std::vector<std::uint8_t> bytes = SaveOrDie(src);
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const Sheet& loaded = result_or.value().workbook.sheet(0);
   ASSERT_EQ(loaded.layout().columns.size(), 1U);
   EXPECT_EQ(loaded.layout().columns[0].width, kPreciseWidth);

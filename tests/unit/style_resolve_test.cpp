@@ -391,7 +391,7 @@ TEST(StylesIndexedColors, RoundTripKeepsPaletteAndOtherColorsChildren) {
       "<colors><indexedColors><rgbColor rgb=\"FF112233\"/><rgbColor rgb=\"FF445566\"/></indexedColors>"
       "<mruColors><color rgb=\"FFAABBCC\"/></mruColors></colors></styleSheet>";
   auto read = io::read_styles(std::vector<std::uint8_t>(source.begin(), source.end()));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   EXPECT_EQ(read.value().indexed_colors, (std::vector<std::uint32_t>{0xFF112233U, 0xFF445566U}));
   EXPECT_EQ(read.value().colors_xml, "<colors><mruColors><color rgb=\"FFAABBCC\"/></mruColors></colors>");
 

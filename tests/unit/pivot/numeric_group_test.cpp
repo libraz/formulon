@@ -475,7 +475,7 @@ TEST(NumericGroup, FractionalGroupingMatchesExcel) {
   for (const FractionalCase& c : cases) {
     Workbook wb = AmountWorkbook(ValuesOf(c.values));
     const Expected<void, Error> grouped = set_numeric_group(wb, 0U, 0U, kAmt, c.start, c.end, c.interval);
-    ASSERT_TRUE(static_cast<bool>(grouped)) << c.name << ": " << grouped.error().message;
+    ASSERT_TRUE(static_cast<bool>(grouped)) << c.name << ": " << grouped.error().message();
     const PivotCache& cache = CacheOf(wb);
     EXPECT_EQ(GroupTexts(cache.fields()[kGroup]), c.items) << c.name;
     EXPECT_EQ(RecordLabels(cache), c.record_labels) << c.name;
@@ -539,7 +539,7 @@ std::vector<std::string> GroupItems(const std::vector<double>& values, std::opti
                                     std::optional<double> end, double interval) {
   Workbook wb = AmountWorkbook(ValuesOf(values));
   const Expected<void, Error> grouped = set_numeric_group(wb, 0U, 0U, kAmt, start, end, interval);
-  EXPECT_TRUE(static_cast<bool>(grouped)) << (grouped ? std::string() : grouped.error().message);
+  EXPECT_TRUE(static_cast<bool>(grouped)) << (grouped ? std::string() : grouped.error().message());
   return grouped ? GroupTexts(CacheOf(wb).fields()[kGroup]) : std::vector<std::string>{};
 }
 
@@ -758,8 +758,8 @@ TEST(NumericGroup, TooManyItemsAreRefusedAndChangeNothing) {
        }) {
     ASSERT_FALSE(static_cast<bool>(result));
     EXPECT_EQ(result.error().code, FormulonErrorCode::kInvalidArgument);
-    EXPECT_EQ(result.error().context.rfind("part=pivot_field_items requested=", 0U), 0U) << result.error().context;
-    EXPECT_NE(result.error().context.find(" limit=1048576"), std::string::npos) << result.error().context;
+    EXPECT_EQ(result.error().context().rfind("part=pivot_field_items requested=", 0U), 0U) << result.error().context();
+    EXPECT_NE(result.error().context().find(" limit=1048576"), std::string::npos) << result.error().context();
   }
   ASSERT_EQ(CacheOf(wb).fields().size(), 3U);
   EXPECT_EQ(GroupTexts(CacheOf(wb).fields()[kGroup]), before);

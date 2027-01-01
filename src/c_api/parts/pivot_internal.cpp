@@ -98,7 +98,7 @@ fm_status_t resolve_pivot(const fm_workbook_t* wb, std::size_t sheet_index, std:
   const formulon::pivot::PivotTable* table = sheet.pivot_tables()[pivot_index].get();
   if (table == nullptr) {
     const formulon::Error err = formulon::pivot_slot_empty(sheet_index, pivot_index);
-    return set_binding_error(err.code, err.message.c_str(), err.context);
+    return set_binding_error(err.code, err.message().c_str(), err.context());
   }
   *out = table;
   return 0;

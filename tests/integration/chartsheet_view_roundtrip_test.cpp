@@ -58,25 +58,25 @@ std::string Text(const std::vector<std::uint8_t>& bytes) {
 
 Workbook LoadXlsx(const std::vector<std::uint8_t>& bytes) {
   auto read_or = io::read_ooxml(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   return std::move(read_or.value().workbook);
 }
 
 Workbook LoadXlsb(const std::vector<std::uint8_t>& bytes) {
   auto read_or = io::xlsb::read_xlsb(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   return std::move(read_or.value().workbook);
 }
 
 std::vector<std::uint8_t> SaveXlsx(const Workbook& wb) {
   auto bytes_or = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   return bytes_or ? std::move(bytes_or.value()) : std::vector<std::uint8_t>{};
 }
 
 std::vector<std::uint8_t> SaveXlsb(const Workbook& wb) {
   auto bytes_or = io::xlsb::write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   return bytes_or ? std::move(bytes_or.value()) : std::vector<std::uint8_t>{};
 }
 

@@ -77,10 +77,10 @@ TEST(XlsbWriter, RoundTripsTwoSheetsWithLiteralCells) {
   s2.set_cell_value(5U, 0U, Value::number(-7.0));
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
 
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const Workbook& rt = read_or.value().workbook;
 
   ASSERT_EQ(rt.sheet_count(), 2U);
@@ -159,7 +159,7 @@ TEST(XlsbWriter, RoundTripsWorkbookWithoutTextCellsSkipsSstPart) {
   ASSERT_TRUE(static_cast<bool>(bytes_or));
 
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   ASSERT_EQ(read_or.value().workbook.sheet_count(), 1U);
   EXPECT_EQ(read_or.value().cells_read, 2U);
 }
@@ -356,7 +356,7 @@ TEST(XlsbWriter, EmitsRequiredWorksheetPrefixInSpecificationOrder) {
 TEST(XlsbWriter, EmitsCanonicalAbsentWorksheetFormatDefaults) {
   Workbook wb = Workbook::create();
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
 
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
@@ -388,7 +388,7 @@ TEST(XlsbWriter, EncodesWorksheetFormatDefaultsAndPresenceFlags) {
   defaults.custom_height = true;
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto sheet_or = zip.read_entry("xl/worksheets/sheet1.bin");
@@ -410,7 +410,7 @@ TEST(XlsbWriter, EncodesWorksheetFormatDefaultsAndPresenceFlags) {
   defaults.default_col_width = 0.0;
   defaults.default_row_height = 0.0;
   auto zero_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(zero_or)) << zero_or.error().message << " | " << zero_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(zero_or)) << zero_or.error().message() << " | " << zero_or.error().context();
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(zero_or.value()))));
   auto zero_sheet_or = zip.read_entry("xl/worksheets/sheet1.bin");
   ASSERT_TRUE(static_cast<bool>(zero_sheet_or));
@@ -428,7 +428,8 @@ TEST(XlsbWriter, EncodesWorksheetFormatDefaultsAndPresenceFlags) {
   defaults.default_col_width = 1.5 + 1.0 / 512.0;
   defaults.default_row_height = 0.001;
   auto quantized_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(quantized_or)) << quantized_or.error().message << " | " << quantized_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(quantized_or))
+      << quantized_or.error().message() << " | " << quantized_or.error().context();
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(quantized_or.value()))));
   auto quantized_sheet_or = zip.read_entry("xl/worksheets/sheet1.bin");
   ASSERT_TRUE(static_cast<bool>(quantized_sheet_or));
@@ -449,7 +450,7 @@ TEST(XlsbWriter, EncodesWorksheetFormatDefaultsAndPresenceFlags) {
 
 TEST(XlsbWriter, InvalidWorksheetFormatDefaultsUseSafeFallbacksAndAreDeferred) {
   auto baseline_or = write_xlsb_with_result(Workbook::create());
-  ASSERT_TRUE(static_cast<bool>(baseline_or)) << baseline_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(baseline_or)) << baseline_or.error().message();
   const std::uint32_t baseline = baseline_or.value().diagnostics.deferred_feature_count;
 
   Workbook wb = Workbook::create();
@@ -461,7 +462,7 @@ TEST(XlsbWriter, InvalidWorksheetFormatDefaultsUseSafeFallbacksAndAreDeferred) {
   defaults.has_default_row_height = true;
 
   auto write_or = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message << " | " << write_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message() << " | " << write_or.error().context();
   EXPECT_EQ(write_or.value().diagnostics.deferred_feature_count, baseline + 3U);
 
   ZipReader zip;
@@ -493,9 +494,9 @@ TEST(XlsbWriter, DefinedNameCommentSurvivesWriteReadRoundTrip) {
   wb.set_defined_names({dn});
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
 
   const std::vector<DefinedName>& names = read_or.value().workbook.defined_names();
   ASSERT_EQ(names.size(), 1U);
@@ -520,9 +521,9 @@ TEST(XlsbWriter, DefinedNameAbsentCommentRoundTripsToEmptyString) {
   wb.set_defined_names({dn});
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
 
   const std::vector<DefinedName>& names = read_or.value().workbook.defined_names();
   ASSERT_EQ(names.size(), 1U);
@@ -541,9 +542,9 @@ TEST(XlsbWriter, AbsentFormatDefaultsRoundTripAtTheDisplayRowHeight) {
   ASSERT_FALSE(sheet.format_defaults().has_default_col_width);
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const Sheet& round_tripped = read_or.value().workbook.sheet(0);
   // The record always carries a row height: Calibri 11's 15 pt comes back declared.
   EXPECT_TRUE(round_tripped.format_defaults().has_default_row_height);
@@ -554,9 +555,9 @@ TEST(XlsbWriter, AbsentFormatDefaultsRoundTripAtTheDisplayRowHeight) {
   sheet.mutable_format_defaults().has_default_row_height = true;
   sheet.mutable_format_defaults().default_row_height = 15.0;
   auto before_or = print::paginate(wb, 0U);
-  ASSERT_TRUE(static_cast<bool>(before_or)) << before_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(before_or)) << before_or.error().message();
   auto after_or = print::paginate(read_or.value().workbook, 0U);
-  ASSERT_TRUE(static_cast<bool>(after_or)) << after_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(after_or)) << after_or.error().message();
   EXPECT_EQ(after_or.value().page_count, before_or.value().page_count);
   EXPECT_EQ(after_or.value().h_breaks, before_or.value().h_breaks);
 }

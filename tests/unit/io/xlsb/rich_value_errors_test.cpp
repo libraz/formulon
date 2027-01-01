@@ -289,13 +289,13 @@ void ExpectSameRichParts(const std::vector<std::uint8_t>& expected, const std::v
 
 Workbook Load(const std::vector<std::uint8_t>& bytes) {
   auto loaded = read_xlsb(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
 std::vector<std::uint8_t> Save(const Workbook& wb) {
   auto saved = write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : std::vector<std::uint8_t>();
 }
 
@@ -412,7 +412,7 @@ void ExpectWriterGolden(const WriterCase& c) {
   Workbook wb = c.rebuild ? Rebuild(loaded, c.skip, c.staged) : std::move(loaded);
   if (c.recalc) {
     auto recalc = wb.recalc(eval::default_registry());
-    ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+    ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message();
   }
   const std::vector<std::uint8_t> saved = Save(wb);
   ASSERT_FALSE(saved.empty());
@@ -1119,7 +1119,7 @@ TEST(XlsbPivotSamples, ANumericSharedItemArrayDecodesLikeTheTwinsNumberItems) {
   // pvpage_blocked.xlsx: Qty `<sharedItems count="5"><n v="1"/> ... <n v="5"/>`.
   const PivotParts parts = PivotPartsOf("pvpage_blocked");
   auto cache = ReadCache(parts);
-  ASSERT_TRUE(static_cast<bool>(cache)) << cache.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache)) << cache.error().message();
   const pivot::PivotCacheField& qty = cache.value().fields().at(3);
   ASSERT_EQ(qty.shared_items.size(), 5U);
   for (std::size_t i = 0; i < 5U; ++i) {
@@ -1134,7 +1134,7 @@ TEST(XlsbPivotSamples, AStringArrayAndUnusedItemsDecodeLikeTheTwinsSharedItems) 
   // pivot_blocked.xlsx: Region holds N1..N5 and then North, South, East, each `u="1"`.
   const PivotParts parts = PivotPartsOf("pivot_blocked");
   auto cache = ReadCache(parts);
-  ASSERT_TRUE(static_cast<bool>(cache)) << cache.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache)) << cache.error().message();
   const pivot::PivotCacheField& region = cache.value().fields().at(0);
   ASSERT_EQ(region.shared_items.size(), 8U);
   EXPECT_EQ(region.shared_items[0], Value::text("N1"));
@@ -1151,7 +1151,7 @@ TEST(XlsbPivotSamples, AMissingItemFlagBecomesTheTwinsMissingAttribute) {
   // pivot_blocked.xlsx: `<item m="1" x="7"/><item m="1" x="5"/><item m="1" x="6"/><item x="0"/> ...`.
   const PivotParts parts = PivotPartsOf("pivot_blocked");
   auto table = pivot_table_from_xlsb(SpanOf(parts.table));
-  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message;
+  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message();
   const std::vector<pivot::PivotItem>& items = table.value().fields().at(0).items;
   ASSERT_EQ(items.size(), 8U);
   const std::uint32_t expected_index[] = {7U, 5U, 6U, 0U, 1U, 2U, 3U, 4U};
@@ -1170,7 +1170,7 @@ TEST(XlsbPivotSamples, TheValuesPseudoFieldIsKeptOutOfTheColumnOrder) {
   // pivot_blocked.xlsx: `<colFields count="2"><field x="-2"/><field x="1"/></colFields>`.
   const PivotParts parts = PivotPartsOf("pivot_blocked");
   auto table = pivot_table_from_xlsb(SpanOf(parts.table));
-  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message;
+  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message();
   EXPECT_EQ(table.value().col_field_order(), std::vector<std::uint32_t>{1U});
   ASSERT_TRUE(table.value().col_values_position().has_value());
   EXPECT_EQ(*table.value().col_values_position(), 0U);
@@ -1182,7 +1182,7 @@ TEST(XlsbPivotSamples, LocationOffsetsAreRelativeToTheAnchorLikeTheTwins) {
   for (const char* sample : {"pivot_blocked", "pvpage_blocked"}) {
     const PivotParts parts = PivotPartsOf(sample);
     auto table = pivot_table_from_xlsb(SpanOf(parts.table));
-    ASSERT_TRUE(static_cast<bool>(table)) << sample << ": " << table.error().message;
+    ASSERT_TRUE(static_cast<bool>(table)) << sample << ": " << table.error().message();
     EXPECT_EQ(table.value().anchor_row(), 2U) << sample;
     EXPECT_EQ(table.value().anchor_col(), 0U) << sample;
     EXPECT_EQ(table.value().location_first_header_row(), std::optional<std::uint32_t>(0U)) << sample;

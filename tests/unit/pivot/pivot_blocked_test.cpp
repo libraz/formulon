@@ -144,7 +144,7 @@ bool HoldsSpill(const Workbook& wb, std::uint32_t row, std::uint32_t col) {
 
 void Recalc(Workbook& wb) {
   const Expected<void, Error> done = wb.ensure_calculated(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(done)) << done.error().message;
+  ASSERT_TRUE(static_cast<bool>(done)) << done.error().message();
 }
 
 // The edit every case grows the report with: a second data field, one more column to the right.
@@ -229,7 +229,7 @@ TEST(PivotBlocked, EditOverAValueBlocksAndKeepsTheDefinition) {
   const PivotRect before = Extent(wb);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(kPivotSheet, control.row1, control.col1, "blocker")));
   const Expected<void, Error> edited = AddDataField(wb);
-  ASSERT_TRUE(static_cast<bool>(edited)) << edited.error().message;
+  ASSERT_TRUE(static_cast<bool>(edited)) << edited.error().message();
   ExpectBlockedAt(wb, before.row0, before.col0);
   const PivotTable& table = PivotAt(wb);
   EXPECT_EQ(table.data_fields().size(), 2U);
@@ -246,12 +246,12 @@ TEST(PivotBlocked, EditOverAValueBlocksAndKeepsTheDefinition) {
 Workbook ReloadXlsx(const Workbook& wb) {
   auto bytes = io::write_ooxml(wb);
   if (!bytes) {
-    ADD_FAILURE() << bytes.error().message;
+    ADD_FAILURE() << bytes.error().message();
     return Workbook::create();
   }
   auto read = io::read_ooxml(io::ByteSpan{bytes.value().data(), bytes.value().size()});
   if (!read) {
-    ADD_FAILURE() << read.error().message;
+    ADD_FAILURE() << read.error().message();
     return Workbook::create();
   }
   return std::move(read.value().workbook);
@@ -315,9 +315,9 @@ TEST(PivotBlocked, FieldlessReportIsTheBorderedPlaceholder) {
   table->set_pivot_cache_id(kCacheId);
   table->set_anchor(2U, 6U, 1U, 1U);
   const Expected<std::size_t, Error> added = wb.add_pivot(kPivotSheet, std::move(table));
-  ASSERT_TRUE(static_cast<bool>(added)) << added.error().message;
+  ASSERT_TRUE(static_cast<bool>(added)) << added.error().message();
   const Expected<void, Error> projected = wb.project_pivot(kPivotSheet, added.value(), ReportPlacement::kRefuse);
-  ASSERT_TRUE(static_cast<bool>(projected)) << projected.error().message;
+  ASSERT_TRUE(static_cast<bool>(projected)) << projected.error().message();
   // G3:I20: three columns by eighteen rows from the anchor.
   EXPECT_EQ(Extent(wb, added.value()), (PivotRect{2U, 6U, 19U, 8U}));
   const StylesTable& styles = wb.styles();
@@ -369,10 +369,10 @@ TEST(PivotBlocked, CreationOverALegacyArrayIsRefusedAheadOfAnEarlierCell) {
     table->set_anchor(2U, 6U, 1U, 1U);
     const Expected<std::size_t, Error> added = wb.add_pivot(kPivotSheet, std::move(table));
     if (!added) {
-      return added.error().message;
+      return added.error().message();
     }
     const Expected<void, Error> projected = wb.project_pivot(kPivotSheet, added.value(), ReportPlacement::kRefuse);
-    return projected ? std::string() : projected.error().message;
+    return projected ? std::string() : projected.error().message();
   };
   {
     Workbook wb = Book();
@@ -399,7 +399,8 @@ TEST(PivotBlocked, CreationOverAnOccupantIsRefused) {
   const Expected<void, Error> projected = wb.project_pivot(kPivotSheet, added.value(), ReportPlacement::kRefuse);
   ASSERT_FALSE(static_cast<bool>(projected));
   EXPECT_EQ(projected.error().code, FormulonErrorCode::kPreconditionFailed);
-  EXPECT_NE(projected.error().message.find("non-empty cell Pivot!I20"), std::string::npos) << projected.error().message;
+  EXPECT_NE(projected.error().message().find("non-empty cell Pivot!I20"), std::string::npos)
+      << projected.error().message();
   EXPECT_FALSE(PivotAt(wb, added.value()).blocked().has_value());
   EXPECT_FALSE(PivotAt(wb, added.value()).projected_extent().has_value());
   EXPECT_EQ(wb.sheet(kPivotSheet).cell_at(2U, 6U), nullptr);
@@ -460,7 +461,7 @@ TEST(PivotBlocked, EveryOccupantBlocks) {
     Workbook wb = Book();
     entry.place(wb, row, col, control.row0);
     const Expected<void, Error> edited = AddDataField(wb);
-    ASSERT_TRUE(static_cast<bool>(edited)) << edited.error().message;
+    ASSERT_TRUE(static_cast<bool>(edited)) << edited.error().message();
     ExpectBlockedAt(wb, control.row0, control.col0);
     Recalc(wb);
     EXPECT_TRUE(PivotAt(wb).blocked().has_value());
@@ -476,7 +477,7 @@ TEST(PivotBlocked, GrowthPastTheEdgeBlocksWithTheClippedSize) {
   ASSERT_TRUE(static_cast<bool>(wb.move_pivot(kPivotSheet, 0U, before.row0, Sheet::kMaxCols - width)));
   ASSERT_EQ(Extent(wb).col1, Sheet::kMaxCols - 1U);
   const Expected<void, Error> edited = AddDataField(wb);
-  ASSERT_TRUE(static_cast<bool>(edited)) << edited.error().message;
+  ASSERT_TRUE(static_cast<bool>(edited)) << edited.error().message();
   ExpectBlockedAt(wb, before.row0, Sheet::kMaxCols - width);
   EXPECT_TRUE(PivotAt(wb).blocked()->past_edge);
   // The overflowing dimension records the room left, the other the needed size.
@@ -609,7 +610,7 @@ TEST(PivotBlocked, MoveClearsValuesAndMergesAndDeletesATableAtTheDestination) {
   // A table only partly inside the destination goes as a whole.
   ASSERT_TRUE(static_cast<bool>(wb.add_table(OneColumnTable("Pasted", to + height - 1U, before.col0 + 1U))));
   const Expected<void, Error> moved = wb.move_pivot(kPivotSheet, 0U, to, before.col0);
-  ASSERT_TRUE(static_cast<bool>(moved)) << moved.error().message;
+  ASSERT_TRUE(static_cast<bool>(moved)) << moved.error().message();
   EXPECT_FALSE(PivotAt(wb).blocked().has_value());
   EXPECT_EQ(Extent(wb), (PivotRect{to, before.col0, to + height - 1U, before.col1}));
   EXPECT_TRUE(wb.tables().empty());
@@ -651,7 +652,7 @@ TEST(PivotBlocked, MovePastesOverAnArrayOrADataTableInsideTheDestination) {
     const std::uint32_t height = before.row1 - before.row0 + 1U;
     entry.place(wb);
     const Expected<void, Error> moved = wb.move_pivot(kPivotSheet, 0U, 20U, before.col0);
-    ASSERT_TRUE(static_cast<bool>(moved)) << moved.error().message;
+    ASSERT_TRUE(static_cast<bool>(moved)) << moved.error().message();
     // A move never blocks: what lies wholly inside the destination is overwritten.
     EXPECT_FALSE(PivotAt(wb).blocked().has_value());
     EXPECT_EQ(Extent(wb), (PivotRect{20U, before.col0, 20U + height - 1U, before.col1}));
@@ -724,7 +725,7 @@ TEST(PivotBlocked, MoveOverAStraddlingArrayIsRefusedAheadOfAStraddlingDataTable)
         wb.add_data_table(kPivotSheet, MergeRange{23U, 1U, 23U, 2U}, DataTableInput{}, InputAt(0U, 20U))));
     const Expected<void, Error> moved = wb.move_pivot(kPivotSheet, 0U, 20U, 0U);
     ASSERT_FALSE(static_cast<bool>(moved));
-    EXPECT_EQ(moved.error().message, "The report would overlap an array formula");
+    EXPECT_EQ(moved.error().message(), "The report would overlap an array formula");
   }
 }
 
@@ -735,7 +736,7 @@ TEST(PivotBlocked, MovingABlockedReportCarriesOnlyItsAnchor) {
   ASSERT_TRUE(static_cast<bool>(AddDataField(wb)));
   ASSERT_TRUE(PivotAt(wb).blocked().has_value());
   const Expected<void, Error> moved = wb.move_pivot(kPivotSheet, 0U, 30U, 0U);
-  ASSERT_TRUE(static_cast<bool>(moved)) << moved.error().message;
+  ASSERT_TRUE(static_cast<bool>(moved)) << moved.error().message();
   // Free at the destination, it renders there; the old anchor is gone.
   EXPECT_FALSE(PivotAt(wb).blocked().has_value());
   EXPECT_EQ(Extent(wb), (PivotRect{30U, control.col0, 30U + control.row1 - control.row0, control.col1}));
@@ -755,7 +756,7 @@ TEST(PivotBlocked, AFormatOnlyCellDoesNotBlockAndLosesItsFormatWhenTheReportRend
   const std::uint32_t custom = intern_cell_xf(wb.mutable_styles(), formatted);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_xf_index(kPivotSheet, control.row1, control.col1, custom)));
   const Expected<void, Error> edited = AddDataField(wb);
-  ASSERT_TRUE(static_cast<bool>(edited)) << edited.error().message;
+  ASSERT_TRUE(static_cast<bool>(edited)) << edited.error().message();
   EXPECT_FALSE(PivotAt(wb).blocked().has_value());
   EXPECT_EQ(PivotAt(wb).projected_extent(), std::optional<PivotRect>(control));
   const Cell* cell = wb.sheet(kPivotSheet).cell_at(control.row1, control.col1);
@@ -792,9 +793,9 @@ TEST(PivotBlocked, FieldlessReportWritesNoCellValues) {
   table->set_pivot_cache_id(kCacheId);
   table->set_anchor(4U, 0U, 1U, 1U);
   const Expected<std::size_t, Error> added = wb.add_pivot(kDataSheet, std::move(table));
-  ASSERT_TRUE(static_cast<bool>(added)) << added.error().message;
+  ASSERT_TRUE(static_cast<bool>(added)) << added.error().message();
   const Expected<void, Error> projected = wb.project_pivot(kDataSheet, added.value(), ReportPlacement::kRefuse);
-  ASSERT_TRUE(static_cast<bool>(projected)) << projected.error().message;
+  ASSERT_TRUE(static_cast<bool>(projected)) << projected.error().message();
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(kDataSheet, 0U, 4U, "=ISBLANK(A5)")));
   Recalc(wb);
   // A5:C22 holds styled empty cells only; the anchor carries no "Row Labels" caption.
@@ -834,7 +835,7 @@ std::size_t IndexOf(Workbook& wb, const char* name) {
 
 void AddAndProject(Workbook& wb, std::unique_ptr<PivotTable> table) {
   const Expected<std::size_t, Error> added = wb.add_pivot(kPivotSheet, std::move(table));
-  ASSERT_TRUE(static_cast<bool>(added)) << added.error().message;
+  ASSERT_TRUE(static_cast<bool>(added)) << added.error().message();
   ASSERT_TRUE(static_cast<bool>(wb.project_pivot(kPivotSheet, added.value(), ReportPlacement::kRefuse)));
 }
 
@@ -865,7 +866,7 @@ TEST(PivotBlocked, NewRangesMeetingOnlyEachOtherLeaveTheEarlierCreatedReportRend
       ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(kDataSheet, 3U, 0U, "West")));
       ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(kDataSheet, 1U, 0U, "Central")));
       const Expected<void, Error> refreshed = wb.refresh_pivot_cache(kCacheId, eval::default_registry());
-      ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message;
+      ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message();
       Recalc(wb);
       const PivotTable& earlier = PivotAt(wb, IndexOf(wb, columns_first ? "Cols" : "Rows"));
       const PivotTable& later = PivotAt(wb, IndexOf(wb, columns_first ? "Rows" : "Cols"));
@@ -886,7 +887,7 @@ void AddPageField(Workbook& wb) {
   table.set_field_axis(1U, PivotAxis::Page);
   pivot::clear_derived_state(table);
   const Expected<void, Error> projected = wb.project_pivot(kPivotSheet, 0U, ReportPlacement::kRefuse);
-  ASSERT_TRUE(static_cast<bool>(projected)) << projected.error().message;
+  ASSERT_TRUE(static_cast<bool>(projected)) << projected.error().message();
 }
 
 TEST(PivotBlocked, BlockedReportEmptiesItsPageCells) {

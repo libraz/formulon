@@ -85,7 +85,7 @@ TEST(PrefixedPackageRels, XlsxLoads) {
   ASSERT_TRUE(static_cast<bool>(saved));
   const std::vector<std::uint8_t> pkg = PrefixRels(saved.value());
   auto loaded = io::read_ooxml(test::span_of(pkg));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ExpectA1(loaded.value().workbook);
 }
 
@@ -94,7 +94,7 @@ TEST(PrefixedPackageRels, XlsbLoads) {
   ASSERT_TRUE(static_cast<bool>(saved));
   const std::vector<std::uint8_t> pkg = PrefixRels(saved.value());
   auto loaded = io::xlsb::read_xlsb(test::span_of(pkg));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ExpectA1(loaded.value().workbook);
 }
 
@@ -191,11 +191,11 @@ class PrefixedPart : public ::testing::TestWithParam<PrefixedCase> {};
                                  std::vector<std::uint8_t>* out) {
   auto loaded = io::internal::ReadOoxmlWithSaxThresholdForTesting(test::span_of(pkg), sax_threshold);
   if (!loaded) {
-    return ::testing::AssertionFailure() << "read failed: " << loaded.error().message;
+    return ::testing::AssertionFailure() << "read failed: " << loaded.error().message();
   }
   auto saved = loaded.value().workbook.save();
   if (!saved) {
-    return ::testing::AssertionFailure() << "save failed: " << saved.error().message;
+    return ::testing::AssertionFailure() << "save failed: " << saved.error().message();
   }
   *out = std::move(saved.value());
   return ::testing::AssertionSuccess();
@@ -288,9 +288,9 @@ TEST(PrefixedRichValueRel, IdsResolveByNamespaceInXlsxAndXlsb) {
   const std::string& first = fixture_parts.at("xl/media/image1.png");
   const std::string& second = fixture_parts.at("xl/media/image2.png");
   auto control = io::read_ooxml(test::span_of(fixture));
-  ASSERT_TRUE(static_cast<bool>(control)) << control.error().message;
+  ASSERT_TRUE(static_cast<bool>(control)) << control.error().message();
   auto xlsb = io::xlsb::write_xlsb(control.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
 
   const auto crossed = [](const std::vector<std::uint8_t>& pkg) {
     Parts parts = ReadParts(pkg);
@@ -305,10 +305,10 @@ TEST(PrefixedRichValueRel, IdsResolveByNamespaceInXlsxAndXlsb) {
   };
   const std::vector<std::uint8_t> xlsx_pkg = crossed(fixture);
   auto from_xlsx = io::read_ooxml(test::span_of(xlsx_pkg));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   const std::vector<std::uint8_t> xlsb_pkg = crossed(xlsb.value());
   auto from_xlsb = io::xlsb::read_xlsb(test::span_of(xlsb_pkg));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   for (const Workbook* wb : {&from_xlsx.value().workbook, &from_xlsb.value().workbook}) {
     EXPECT_EQ(picture(*wb, 1U), second);  // E2
     EXPECT_EQ(picture(*wb, 7U), first);   // E8

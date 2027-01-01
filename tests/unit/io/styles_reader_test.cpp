@@ -30,7 +30,7 @@ TEST(StylesReader, EmptyStyleSheetSelfClosing) {
   xml.append("<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"/>");
 
   auto result_or = read_styles(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message();
   // Default tables guarantee `xf_index = 0` always resolves: each list
   // carries at least one default entry even when the source document
   // has no children.
@@ -105,7 +105,7 @@ TEST(StylesReader, CollapsesXmlWhitespaceInNumbersAndAcceptsSignedLexicalForms) 
   xml.append("</cellXfs></styleSheet>");
 
   auto result_or = read_styles(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const CellXf& xf = result_or.value().cell_xfs[0];
   EXPECT_EQ(xf.font_index, 1U);
   EXPECT_EQ(xf.num_fmt_id, 14U);
@@ -142,7 +142,7 @@ TEST(StylesReader, ReadsCellXfProtection) {
   xml.append("</styleSheet>");
 
   auto result_or = read_styles(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message();
   const StylesTable& table = result_or.value();
   ASSERT_EQ(table.cell_xfs.size(), 2U);
   EXPECT_FALSE(table.cell_xfs[0].has_protection);
@@ -167,7 +167,7 @@ TEST(StylesReader, ReadsWhichProtectionAttributesAreStated) {
   xml.append("</styleSheet>");
 
   auto result_or = read_styles(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message();
   const std::vector<CellXf>& xfs = result_or.value().cell_xfs;
   ASSERT_EQ(xfs.size(), 4U);
   EXPECT_TRUE(xfs[0].has_protection);
@@ -198,7 +198,7 @@ TEST(StylesReader, ReadsOptionalAlignmentAttributesWithPresence) {
   xml.append("  </cellXfs>\n</styleSheet>");
 
   auto result_or = read_styles(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const auto& xfs = result_or.value().cell_xfs;
   ASSERT_EQ(xfs.size(), 3U);
   EXPECT_FALSE(xfs[0].has_text_rotation);
@@ -228,7 +228,7 @@ TEST(StylesReader, PreservesEmptyAlignmentPresence) {
   xml.append("<cellXfs count=\"2\"><xf/><xf><alignment/></xf></cellXfs></styleSheet>");
 
   auto result_or = read_styles(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   ASSERT_EQ(result_or.value().cell_xfs.size(), 2U);
   EXPECT_FALSE(result_or.value().cell_xfs[0].has_alignment);
   EXPECT_TRUE(result_or.value().cell_xfs[1].has_alignment);
@@ -260,8 +260,8 @@ TEST(StylesReader, RejectsMalformedAlignmentAttributesWithContext) {
     auto result_or = read_styles(Bytes(xml));
     ASSERT_FALSE(static_cast<bool>(result_or)) << alignment;
     EXPECT_EQ(result_or.error().code, FormulonErrorCode::kIoSheetCorrupt) << alignment;
-    EXPECT_NE(result_or.error().context.find("section=cellXfs"), std::string::npos) << alignment;
-    EXPECT_NE(result_or.error().context.find("index=0"), std::string::npos) << alignment;
+    EXPECT_NE(result_or.error().context().find("section=cellXfs"), std::string::npos) << alignment;
+    EXPECT_NE(result_or.error().context().find("index=0"), std::string::npos) << alignment;
   }
 }
 
@@ -272,7 +272,7 @@ TEST(StylesReader, KeepsATextRotationPastTheSettableRange) {
     xml.append("<cellXfs count=\"1\"><xf><alignment textRotation=\"" + std::to_string(rotation) + "\"/>");
     xml.append("</xf></cellXfs></styleSheet>");
     auto result_or = read_styles(Bytes(xml));
-    ASSERT_TRUE(static_cast<bool>(result_or)) << rotation << ": " << result_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(result_or)) << rotation << ": " << result_or.error().message();
     ASSERT_EQ(result_or.value().cell_xfs.size(), 1U);
     EXPECT_TRUE(result_or.value().cell_xfs[0].has_text_rotation);
     EXPECT_EQ(result_or.value().cell_xfs[0].text_rotation, rotation);
@@ -287,7 +287,7 @@ TEST(StylesReader, MalformedBooleanAttributesReadAsTheirSchemaDefault) {
   xml.append("<protection locked=\"False\" hidden=\"\"/></xf></cellXfs></styleSheet>");
 
   auto result_or = read_styles(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const CellXf& xf = result_or.value().cell_xfs[0];
   EXPECT_FALSE(xf.apply_font);
   EXPECT_FALSE(xf.quote_prefix);
@@ -318,7 +318,7 @@ TEST(StylesReader, NonFiniteFontSizeAndTintKeepTheirDefaults) {
     xml.append("</styleSheet>");
 
     auto result_or = read_styles(Bytes(xml));
-    ASSERT_TRUE(static_cast<bool>(result_or)) << spelling << ": " << result_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(result_or)) << spelling << ": " << result_or.error().message();
     ASSERT_EQ(result_or.value().fonts.size(), 1U) << spelling;
     EXPECT_EQ(result_or.value().fonts[0].size, 11.0) << spelling;
     EXPECT_EQ(result_or.value().fonts[0].color.tint, 0.0) << spelling;
@@ -333,7 +333,7 @@ TEST(StylesReader, NegativeTintIsKeptButNegativeFontSizeIsNot) {
   xml.append("</styleSheet>");
 
   auto result_or = read_styles(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message();
   ASSERT_EQ(result_or.value().fonts.size(), 1U);
   // ECMA-376 bounds `tint` to [-1.0, 1.0]; a darkening tint is ordinary.
   EXPECT_EQ(result_or.value().fonts[0].color.tint, -8191.0 / 32767.0);
@@ -350,7 +350,7 @@ TEST(StylesReader, ReadsColorSelectorsWithoutResolvingArgb) {
   xml.append("</styleSheet>");
 
   auto result_or = read_styles(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message();
   StylesTable& table = result_or.value();
   ASSERT_EQ(table.fonts.size(), 1U);
   EXPECT_EQ(table.fonts[0].color.kind, ColorSpec::Kind::kTheme);
@@ -385,7 +385,7 @@ TEST(StylesReader, ReadsFontVertAlignFamilyCharset) {
   xml.append("</styleSheet>");
 
   auto result_or = read_styles(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message();
   const StylesTable& table = result_or.value();
   ASSERT_EQ(table.fonts.size(), 1U);
   EXPECT_EQ(table.fonts[0].vert_align, 2U);  // subscript
@@ -414,12 +414,12 @@ TEST(StylesReader, FontFamilyAndCharsetKeepTheLowByteOfAnXsdInt) {
        {Case{"300", true, 44U}, Case{"65580", true, 44U}, Case{"+300", true, 44U}, Case{"-1", true, 255U},
         Case{"-300", true, 212U}, Case{"255", true, 255U}, Case{"256", false, 0U}, Case{"0", false, 0U}}) {
     const auto charset_or = read("2", c.text);
-    ASSERT_TRUE(static_cast<bool>(charset_or)) << c.text << ": " << charset_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(charset_or)) << c.text << ": " << charset_or.error().message();
     const FontRecord& by_charset = charset_or.value().fonts[0];
     EXPECT_EQ(by_charset.has_charset, c.present) << c.text;
     EXPECT_EQ(by_charset.charset, c.value) << c.text;
     const auto family_or = read(c.text, "128");
-    ASSERT_TRUE(static_cast<bool>(family_or)) << c.text << ": " << family_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(family_or)) << c.text << ": " << family_or.error().message();
     const FontRecord& by_family = family_or.value().fonts[0];
     EXPECT_EQ(by_family.has_family, c.present) << c.text;
     EXPECT_EQ(by_family.family, c.value) << c.text;
@@ -447,7 +447,7 @@ TEST(StylesReader, ReadsFontThemeScheme) {
   xml.append("</fonts>\n</styleSheet>");
 
   auto result_or = read_styles(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message();
   const StylesTable& table = result_or.value();
   ASSERT_EQ(table.fonts.size(), 3U);
   EXPECT_EQ(table.fonts[0].scheme, 2U);  // minor
@@ -615,7 +615,7 @@ TEST(StylesReader, MalformedXfIdsReadAsAbsent) {
     }
     xml.append("/></cellXfs></styleSheet>");
     auto result_or = read_styles(Bytes(xml));
-    ASSERT_TRUE(static_cast<bool>(result_or)) << bad << ": " << result_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(result_or)) << bad << ": " << result_or.error().message();
     const CellXf& xf = result_or.value().cell_xfs[0];
     EXPECT_EQ(xf.font_index, 0U) << bad;
     EXPECT_EQ(xf.fill_index, 0U) << bad;
@@ -634,7 +634,7 @@ TEST(StylesReader, XfNumFmtIdKeepsItsLow16Bits) {
   xml.append("<cellXfs count=\"3\"><xf numFmtId=\"65550\"/><xf numFmtId=\"65736\"/>");
   xml.append("<xf numFmtId=\"4294967295\"/></cellXfs></styleSheet>");
   auto result_or = read_styles(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const StylesTable& table = result_or.value();
   ASSERT_EQ(table.cell_xfs.size(), 3U);
   EXPECT_EQ(table.cell_xfs[0].num_fmt_id, 14U);
@@ -662,7 +662,7 @@ TEST(StylesReader, DanglingXfRecordIndicesFallBackToDefault) {
       "</styleSheet>");
 
   auto result_or = read_styles(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read failed: " << result_or.error().message();
   const StylesTable& table = result_or.value();
   ASSERT_EQ(table.cell_xfs.size(), 2U);
   // The in-range xf is untouched.
@@ -735,14 +735,14 @@ std::string GradientStyles(std::size_t stops, bool in_dxf) {
 TEST(StylesReader, GradientStopsAtTheCeilingLoadAndPastItFailTheLoad) {
   for (const bool in_dxf : {false, true}) {
     auto fits = read_styles(Bytes(GradientStyles(kMaxGradientStops, in_dxf)));
-    ASSERT_TRUE(static_cast<bool>(fits)) << in_dxf << ": " << fits.error().message;
+    ASSERT_TRUE(static_cast<bool>(fits)) << in_dxf << ": " << fits.error().message();
     const GradientFill& kept = in_dxf ? fits.value().dxfs[0].fill.gradient : fits.value().fills[0].gradient;
     EXPECT_EQ(kept.stops.size(), kMaxGradientStops);
 
     auto over = read_styles(Bytes(GradientStyles(kMaxGradientStops + 1U, in_dxf)));
     ASSERT_FALSE(static_cast<bool>(over)) << in_dxf;
     EXPECT_EQ(over.error().code, FormulonErrorCode::kSecurityResourceLimit);
-    EXPECT_EQ(over.error().context, "part=gradient_stops requested=1025 limit=1024");
+    EXPECT_EQ(over.error().context(), "part=gradient_stops requested=1025 limit=1024");
   }
 }
 
@@ -833,7 +833,7 @@ TEST(StylesReader, AbsentApplyAttributesIncludeTheGroupOnAStyleXf) {
   xml.append("<cellStyleXfs count=\"3\"><xf/><xf applyNumberFormat=\"0\" applyFill=\"0\"/><xf applyFont=\"1\"/>");
   xml.append("</cellStyleXfs><cellXfs count=\"1\"><xf/></cellXfs></styleSheet>");
   auto result_or = read_styles(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const StylesTable& table = result_or.value();
   ASSERT_EQ(table.cell_style_xfs.size(), 3U);
   for (std::size_t i = 0; i < table.cell_style_xfs.size(); ++i) {

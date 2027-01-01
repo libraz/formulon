@@ -92,12 +92,12 @@ std::string SheetXml(const Workbook& wb, int part) {
 void ExpectUneditedResaveKeepsTheDeadSlot(const char* fixture, const std::string& sheet_part, const char* formula) {
   const std::vector<std::uint8_t> source = Fixture(fixture);
   auto loaded = read_xlsb(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& wb = loaded.value().workbook;
   EXPECT_NE(SheetXml(wb, 1).find(formula), std::string::npos);
 
   auto written = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   EXPECT_EQ(XtiTable(written.value()), XtiTable(source));
   EXPECT_EQ(FutureRecords(Part(written.value(), sheet_part)), FutureRecords(Part(source, sheet_part)));
 }

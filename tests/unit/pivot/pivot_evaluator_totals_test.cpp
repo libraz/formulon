@@ -28,7 +28,7 @@ TEST(PivotEvaluator, GrandTotalWhenFlagged) {
   table.set_grand_totals(/*rows=*/true, /*cols=*/false);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_TRUE(r.grand_total.is_number());
@@ -49,7 +49,7 @@ TEST(PivotEvaluator, GrandTotalsCarryOneValuePerDataField) {
   table.set_grand_totals(/*rows=*/true, /*cols=*/true);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.grand_totals.size(), 2U);
@@ -67,7 +67,7 @@ TEST(PivotEvaluator, GrandTotalBlankWhenDisabled) {
   table.set_grand_totals(/*rows=*/false, /*cols=*/false);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   EXPECT_TRUE(r_or.value().grand_total.is_blank());
 }
 
@@ -79,7 +79,7 @@ TEST(PivotEvaluator, RowSubtotalEmittedWhenRequested) {
   table.mutable_fields()[0].subtotal_top = true;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Two regions -> two subtotal rows, each with one data field slot.
@@ -103,7 +103,7 @@ TEST(PivotEvaluator, ColSubtotalEmittedWhenRequested) {
   table.mutable_fields()[0].subtotal_top = true;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.col_subtotals.size(), 2U);
@@ -123,7 +123,7 @@ TEST(PivotEvaluator, OuterSubtotalEmittedByDefaultWithoutSubtotalTop) {
   PivotTable table = build_sum_amount_table(/*row=*/{0, 1}, /*col=*/{});
   // Do not touch subtotal_top; default_subtotal defaults to true.
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   // Region-level (depth 0) subtotals for North and South are present.
   ASSERT_EQ(r.row_subtotals.size(), 2U);
@@ -135,7 +135,7 @@ TEST(PivotEvaluator, DefaultSubtotalOffSuppressesOuterSubtotal) {
   PivotTable table = build_sum_amount_table(/*row=*/{0, 1}, /*col=*/{});
   table.mutable_fields()[0].default_subtotal = false;  // Region: no subtotal.
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   EXPECT_TRUE(r_or.value().row_subtotals.empty());
 }
 
@@ -145,7 +145,7 @@ TEST(PivotEvaluator, CustomSubtotalFunctionUsesSelectedAggregation) {
   // Region subtotal computed with Average instead of the data field's Sum.
   table.mutable_fields()[0].subtotal_fns = {SubtotalFn::Average};
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.row_subtotals.size(), 2U);
   // North amounts: 100, 50, 25 -> average 58.333..., not the Sum 175.
@@ -163,7 +163,7 @@ TEST(PivotEvaluator, ColumnCustomSubtotalFunctionUsesSelectedAggregation) {
   table.mutable_fields()[0].subtotal_fns = {SubtotalFn::Average};
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.col_subtotals.size(), 2U);
 
@@ -182,7 +182,7 @@ TEST(PivotEvaluator, NonAdditiveRowTotalReaggregates) {
   PivotTable table = build_sum_amount_table(/*row=*/{0}, /*col=*/{1});
   table.mutable_data_fields()[0].aggregation = Aggregation::Average;
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   const std::size_t north = row_index(r, "North");
   ASSERT_LT(north, r.row_leaf_totals.size());

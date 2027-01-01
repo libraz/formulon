@@ -57,7 +57,7 @@ std::uint16_t FontIdViaDom(std::string_view font_id) {
   Workbook wb = MakeHost();
   SheetReadContext ctx;
   auto rs = read_sheet_data(doc, 0U, wb, ctx, wb.mutable_text_storage());
-  EXPECT_TRUE(static_cast<bool>(rs)) << (rs ? "" : rs.error().message);
+  EXPECT_TRUE(static_cast<bool>(rs)) << (rs ? "" : rs.error().message());
   return FontIdOfA1(wb);
 }
 
@@ -67,7 +67,7 @@ std::uint16_t FontIdViaSax(std::string_view font_id) {
   SheetReadContext ctx;
   const ByteSpan span{reinterpret_cast<const std::uint8_t*>(xml.data()), xml.size()};
   auto rs = read_sheet_data_sax(span, 0U, wb, ctx, wb.mutable_text_storage());
-  EXPECT_TRUE(static_cast<bool>(rs)) << (rs ? "" : rs.error().message);
+  EXPECT_TRUE(static_cast<bool>(rs)) << (rs ? "" : rs.error().message());
   return FontIdOfA1(wb);
 }
 

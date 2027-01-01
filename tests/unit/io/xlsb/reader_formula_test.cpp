@@ -43,7 +43,7 @@ TEST(XlsbReader, DecodesFormulaAndPreservesCachedValue) {
 
   const std::vector<std::uint8_t> archive = BuildZip(parts);
   auto result = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
 
   const Cell* c = result.value().workbook.sheet(0).cell_at(0, 0);
   ASSERT_NE(c, nullptr);
@@ -69,7 +69,7 @@ TEST(XlsbReader, UndecodableFormulaPreservesCachedValueWithoutFakeFormula) {
 
   const std::vector<std::uint8_t> archive = BuildZip(parts);
   auto result = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
 
   const Cell* c = result.value().workbook.sheet(0).cell_at(0, 0);
   ASSERT_NE(c, nullptr);
@@ -101,7 +101,7 @@ TEST(XlsbReader, ExternalBookNameInCellFormulaKeepsCachedValueAndCounts) {
 
   const std::vector<std::uint8_t> archive = BuildZip(parts);
   auto result = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
 
   const Cell* c = result.value().workbook.sheet(0).cell_at(0, 0);
   ASSERT_NE(c, nullptr);
@@ -127,7 +127,7 @@ TEST(XlsbReader, DecodableDefinedNameRegistersAndCountsNothing) {
 
   const std::vector<std::uint8_t> archive = BuildZip(parts);
   auto result = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
 
   const std::vector<DefinedName>& names = result.value().workbook.defined_names();
   ASSERT_EQ(names.size(), 1U);
@@ -150,7 +150,7 @@ TEST(XlsbReader, StoragePlaceholderPrefixesAreCaseInsensitive) {
 
   const std::vector<std::uint8_t> archive = BuildZip(parts);
   auto result = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
 
   const std::vector<DefinedName>& names = result.value().workbook.defined_names();
   ASSERT_EQ(names.size(), 1U);
@@ -172,7 +172,7 @@ TEST(XlsbReader, DefinedNameCommentSurvivesDecode) {
 
   const std::vector<std::uint8_t> archive = BuildZip(parts);
   auto result = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
 
   const std::vector<DefinedName>& names = result.value().workbook.defined_names();
   ASSERT_EQ(names.size(), 1U);
@@ -194,7 +194,7 @@ TEST(XlsbReader, ExternalBookNameInDefinedNameIsSkippedAndCounted) {
 
   const std::vector<std::uint8_t> archive = BuildZip(parts);
   auto result = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
 
   EXPECT_TRUE(result.value().workbook.defined_names().empty());
   EXPECT_EQ(result.value().undecoded_defined_name_count, 1U);
@@ -213,7 +213,7 @@ TEST(XlsbReader, AnUnnamedDefinedNameIsDroppedAndCounted) {
 
   const std::vector<std::uint8_t> archive = BuildZip(parts);
   auto result = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
 
   const std::vector<DefinedName>& names = result.value().workbook.defined_names();
   ASSERT_EQ(names.size(), 1U);
@@ -255,7 +255,7 @@ TEST(XlsbReader, ReversedAreaCornersInACellKeepTheirStoredOrder) {
     parts.push_back({"xl/worksheets/sheet2.bin", SheetBinReal(1.0)});
     const std::vector<std::uint8_t> archive = BuildZip(parts);
     auto result = read_xlsb(SpanOf(archive));
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
     Workbook& wb = result.value().workbook;
     ASSERT_NE(wb.sheet(0).cell_at(0, 0), nullptr);
     EXPECT_EQ(wb.sheet(0).cell_at(0, 0)->formula_text, r.formula);
@@ -263,7 +263,7 @@ TEST(XlsbReader, ReversedAreaCornersInACellKeepTheirStoredOrder) {
 
     const auto saved_corners = [&](const Workbook& book) {
       auto saved = write_xlsb(book);
-      EXPECT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+      EXPECT_TRUE(static_cast<bool>(saved)) << saved.error().message();
       ZipReader zip;
       EXPECT_TRUE(static_cast<bool>(zip.open(SpanOf(saved.value()))));
       auto sheet = zip.read_entry("xl/worksheets/sheet1.bin");
@@ -283,7 +283,7 @@ TEST(XlsbReader, ReversedAreaCornersInACellKeepTheirStoredOrder) {
     EXPECT_TRUE(saved_corners(wb));
 
     auto xlsx = write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
     ZipReader zip;
     ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(xlsx.value()))));
     auto sheet_xml = zip.read_entry("xl/worksheets/sheet1.xml");
@@ -309,7 +309,7 @@ TEST(XlsbReader, NonFiniteStoredCellNumbersOpenAsNull) {
     parts.push_back({"xl/worksheets/sheet2.bin", SheetBinReal(bad)});
     const std::vector<std::uint8_t> archive = BuildZip(parts);
     auto result = read_xlsb(SpanOf(archive));
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
     const Workbook& wb = result.value().workbook;
     const Cell* formula = wb.sheet(0).cell_at(0, 0);
     const Cell* literal = wb.sheet(1).cell_at(0, 0);
@@ -322,9 +322,9 @@ TEST(XlsbReader, NonFiniteStoredCellNumbersOpenAsNull) {
     EXPECT_EQ(result.value().undecoded_formula_count, 0U);
 
     auto saved = write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     auto again = read_xlsb(SpanOf(saved.value()));
-    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
     EXPECT_EQ(again.value().workbook.sheet(0).cell_at(0, 0)->cached_value, Value::error(ErrorCode::Null));
     EXPECT_EQ(again.value().workbook.sheet(1).cell_at(0, 0)->cached_value, Value::error(ErrorCode::Null));
     EXPECT_EQ(again.value().skipped_feature_count, 0U);
@@ -348,7 +348,7 @@ TEST(XlsbReader, NonFiniteNumberLiteralLeavesTheFormulaUndecoded) {
   parts.push_back({"xl/worksheets/sheet2.bin", SheetBinReal(1.0)});
   const std::vector<std::uint8_t> archive = BuildZip(parts);
   auto result = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
   const Cell* c = result.value().workbook.sheet(0).cell_at(0, 0);
   ASSERT_NE(c, nullptr);
   EXPECT_TRUE(c->formula_text.empty());

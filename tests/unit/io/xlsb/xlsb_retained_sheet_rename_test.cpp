@@ -27,7 +27,7 @@ namespace {
 
 Workbook LoadXlsb(const std::vector<std::uint8_t>& bytes) {
   auto r = read_xlsb(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message);
+  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message());
   return r ? std::move(r.value().workbook) : Workbook::create_empty();
 }
 
@@ -38,7 +38,7 @@ Workbook LoadFixture(const char* name) {
 // Every worksheet part of `wb` saved as .xlsx, concatenated.
 std::string XlsxSheetParts(const Workbook& wb) {
   auto saved = write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   std::string out;
   if (!saved) {
     return out;
@@ -62,7 +62,7 @@ TEST(XlsbRetainedSheetRename, ReferencedSheetRenameSavesAndTheReferenceFollows) 
 
   ASSERT_TRUE(static_cast<bool>(wb.rename_sheet(1U, "Renamed")));
   auto written = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
 
   const Workbook back = LoadXlsb(written.value());
   ASSERT_EQ(back.sheet(1).name(), "Renamed");
@@ -75,7 +75,7 @@ TEST(XlsbRetainedSheetRename, RenamingTheOwningSheetSaves) {
   Workbook wb = LoadFixture("xlsb_feature_x14bars.xlsb");
   ASSERT_TRUE(static_cast<bool>(wb.rename_sheet(0U, "Renamed")));
   auto written = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   EXPECT_EQ(LoadXlsb(written.value()).sheet(0).name(), "Renamed");
 }
 

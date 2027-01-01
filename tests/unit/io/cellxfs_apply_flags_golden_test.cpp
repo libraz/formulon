@@ -62,7 +62,7 @@ std::unique_ptr<Workbook> LoadAuthored(const std::string& id) {
   const Bytes bytes = test::read_file_bytes(FixturePath(id, ".xlsx"));
   auto read = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
   if (!read) {
-    ADD_FAILURE() << "read_ooxml " << id << ": " << read.error().message;
+    ADD_FAILURE() << "read_ooxml " << id << ": " << read.error().message();
     return nullptr;
   }
   auto wb = std::make_unique<Workbook>(std::move(read.value().workbook));
@@ -130,7 +130,7 @@ void ForEachRecord(const std::string& part, Fn&& fn) {
   while (cursor.size > 0U) {
     auto rec = xlsb::read_record(cursor);
     if (!rec) {
-      ADD_FAILURE() << "record: " << rec.error().message;
+      ADD_FAILURE() << "record: " << rec.error().message();
       return;
     }
     fn(rec.value().type, rec.value().payload);
@@ -185,7 +185,7 @@ TEST_P(CellXfsApplyFlagsGolden, XlsxMatchesExcel) {
   const auto wb = LoadAuthored(GetParam());
   ASSERT_TRUE(wb);
   auto saved = write_ooxml(*wb);
-  ASSERT_TRUE(saved) << saved.error().message;
+  ASSERT_TRUE(saved) << saved.error().message();
   const BookFlags excel = ReadXlsx(test::read_file_bytes(FixturePath(GetParam(), ".out.xlsx")));
   const BookFlags ours = ReadXlsx(saved.value());
   EXPECT_EQ(excel.a1, ours.a1) << Msg();
@@ -196,7 +196,7 @@ TEST_P(CellXfsApplyFlagsGolden, XlsbMatchesExcel) {
   const auto wb = LoadAuthored(GetParam());
   ASSERT_TRUE(wb);
   auto saved = xlsb::write_xlsb(*wb);
-  ASSERT_TRUE(saved) << saved.error().message;
+  ASSERT_TRUE(saved) << saved.error().message();
   const BookFlags excel = ReadXlsb(test::read_file_bytes(FixturePath(GetParam(), ".out.xlsb")));
   const BookFlags ours = ReadXlsb(saved.value());
   EXPECT_EQ(excel.a1, ours.a1) << Msg();

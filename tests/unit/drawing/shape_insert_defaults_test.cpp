@@ -213,7 +213,7 @@ ShapeInfo ShapeWithId(const Workbook& wb, std::uint32_t id) {
 
 std::uint32_t Insert(Workbook& wb, const ShapeSpec& spec) {
   auto id = insert_shape(wb, 0, spec);
-  EXPECT_TRUE(static_cast<bool>(id)) << (id ? "" : id.error().message);
+  EXPECT_TRUE(static_cast<bool>(id)) << (id ? "" : id.error().message());
   return id ? id.value() : 0U;
 }
 
@@ -607,7 +607,7 @@ void RunAdd(Key key, Value value, Kind kind) {
     EXPECT_TRUE(DrawingBytes(wb).empty());
     return;
   }
-  ASSERT_TRUE(static_cast<bool>(id)) << id.error().message;
+  ASSERT_TRUE(static_cast<bool>(id)) << id.error().message();
   EXPECT_TRUE(ReadsAsGiven(ShapeWithId(wb, id.value()), spec, key));
   if (kind == Kind::kConnector) {
     pugi::xml_document doc;
@@ -631,7 +631,7 @@ void RunUpdate(Key key, Value value, Kind kind) {
     EXPECT_EQ(DrawingBytes(wb), before);
     return;
   }
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   if (value == Value::kSameAsRead || !takes_text) {
     EXPECT_EQ(DrawingBytes(wb), before);
   }
@@ -695,7 +695,7 @@ TEST(ShapeInsertDefaults, ReadThenUpdateChangesNothing) {
       spec.flip_h = info.flip_h;
       spec.flip_v = info.flip_v;
       const auto result = update_shape(wb, 0, info.object.object_id, spec);
-      ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+      ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
       EXPECT_EQ(DrawingBytes(wb), before);
     }
   }
@@ -716,7 +716,7 @@ void SetText(Workbook& wb, std::uint32_t id, const std::string& text) {
   spec.fields = shape_field::kText;
   spec.text = text;
   const auto result = update_shape(wb, 0, id, spec);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
 }
 
 TEST(ShapeInsertDefaults, SetTextKeepsADifferingParagraphMark) {

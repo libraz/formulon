@@ -86,13 +86,13 @@ void AddRule(Workbook& wb, std::size_t sheet, std::int32_t priority, std::option
 
 std::vector<std::uint8_t> Save(const Workbook& wb) {
   auto written = write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message());
   return written ? std::move(written.value()) : std::vector<std::uint8_t>{};
 }
 
 Workbook Load(const std::vector<std::uint8_t>& bytes) {
   auto r = read_xlsb(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message);
+  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message());
   return r ? std::move(r.value().workbook) : Workbook::create_empty();
 }
 

@@ -172,12 +172,12 @@ TEST(XlsbParityFontPlan, FontsAndSheetPhoneticsMatchExcel) {
       ReadOptions options;
       options.profile = locale.profile;
       auto loaded = read_ooxml(SpanOf(ReadFile(Fixture(stem + "_src.xlsx"))), options);
-      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
       Workbook& wb = loaded.value().workbook;
       auto xlsx = write_ooxml(wb);
-      ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+      ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
       auto xlsb = write_xlsb_with_result(wb);
-      ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+      ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
       const Bytes excel_xlsx = ReadFile(Fixture(stem + ".xlsx"));
       const Bytes excel_xlsb = ReadFile(Fixture(stem + ".xlsb"));
       const std::size_t sheets = wb.sheet_count();
@@ -261,12 +261,12 @@ TEST(XlsbParityFontPlan, LiteralFontsMatchExcel) {
       ReadOptions options;
       options.profile = locale.profile;
       auto loaded = read_ooxml(SpanOf(ReadFile(Fixture(stem + "_src.xlsx"))), options);
-      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
       Workbook& wb = loaded.value().workbook;
       auto xlsx = write_ooxml(wb);
-      ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+      ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
       auto xlsb = write_xlsb_with_result(wb);
-      ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+      ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
 
       std::vector<std::string> fonts = Literal(XlsxAllFonts(ReadFile(Fixture(stem + ".xlsx"))));
       std::vector<Bytes> bin_fonts = XlsbLiteralFonts(ReadFile(Fixture(stem + ".xlsb")));
@@ -291,12 +291,12 @@ TEST(XlsbParityFontPlan, LiteralFamilyCompletionMatchesExcel) {
   ReadOptions options;
   options.profile = ExcelProfile{ExcelHost::kMac365, ExcelLocale::kJaJP};
   auto loaded = read_ooxml(SpanOf(ReadFile(FontFamFixture("literal_no_family_src.xlsx"))), options);
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   auto xlsb = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
 
   EXPECT_EQ(Literal(XlsxAllFonts(xlsx.value())),
             Literal(XlsxAllFonts(ReadFile(FontFamFixture("literal_no_family.xlsx")))));
@@ -304,9 +304,9 @@ TEST(XlsbParityFontPlan, LiteralFamilyCompletionMatchesExcel) {
 
   // A reloaded save is completed already, so a second save writes the same fonts.
   auto reloaded = read_ooxml(SpanOf(xlsx.value()), options);
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   auto again = write_ooxml(reloaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
   EXPECT_EQ(Literal(XlsxAllFonts(again.value())), Literal(XlsxAllFonts(xlsx.value())));
 }
 
@@ -370,14 +370,14 @@ TEST(XlsbParityFontPlan, LiteralNormalFontOfAMeasuredFaceIsCompletedByTheLoad) {
   EXPECT_FALSE(plan.fonts()[0].has_charset);
 
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const std::vector<std::string> fonts = XlsxAllFonts(xlsx.value());
   ASSERT_FALSE(fonts.empty());
   EXPECT_EQ(fonts[0].find("<family"), std::string::npos) << fonts[0];
   EXPECT_EQ(fonts[0].find("<charset"), std::string::npos) << fonts[0];
 
   auto xlsb = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   const std::vector<Bytes> bin_fonts = XlsbLiteralFonts(xlsb.value().bytes);
   ASSERT_FALSE(bin_fonts.empty());
   ASSERT_GT(bin_fonts[0].size(), kCharsetOffset);
@@ -385,9 +385,9 @@ TEST(XlsbParityFontPlan, LiteralNormalFontOfAMeasuredFaceIsCompletedByTheLoad) {
   EXPECT_EQ(bin_fonts[0][kCharsetOffset], 0U);
 
   auto from_xlsx = read_ooxml(SpanOf(xlsx.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   auto from_xlsb = read_xlsb(SpanOf(xlsb.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   for (const FontRecord* font :
        {&from_xlsx.value().workbook.styles().fonts[0], &from_xlsb.value().workbook.styles().fonts[0]}) {
     EXPECT_TRUE(font->has_family);

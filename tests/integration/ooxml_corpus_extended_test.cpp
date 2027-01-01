@@ -780,34 +780,36 @@ TEST_P(OoxmlCorpusExtended, TwoCyclePipeline) {
 
   // (1) Build wb_a.
   auto wb_a_or = build_workbook(book_id, axes);
-  ASSERT_TRUE(static_cast<bool>(wb_a_or)) << "build failed: " << wb_a_or.error().message << " [" << ctx << "]";
+  ASSERT_TRUE(static_cast<bool>(wb_a_or)) << "build failed: " << wb_a_or.error().message() << " [" << ctx << "]";
   Workbook& wb_a = wb_a_or.value();
 
   // (2) Write -> bytes_a.
   auto bytes_a_or = wb_a.save();
-  ASSERT_TRUE(static_cast<bool>(bytes_a_or)) << "save_a failed: " << bytes_a_or.error().message << " [" << ctx << "]";
+  ASSERT_TRUE(static_cast<bool>(bytes_a_or)) << "save_a failed: " << bytes_a_or.error().message() << " [" << ctx << "]";
 
   // (3) Read bytes_a -> wb_b.
   auto read_b_or = io::read_ooxml(span_of(bytes_a_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_b_or)) << "read_b failed: " << read_b_or.error().message << " [" << ctx << "]";
+  ASSERT_TRUE(static_cast<bool>(read_b_or)) << "read_b failed: " << read_b_or.error().message() << " [" << ctx << "]";
   Workbook& wb_b = read_b_or.value().workbook;
 
   // (4) Recalc wb_b.
   auto stats_b_or = wb_b.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(stats_b_or)) << "recalc_b failed: " << stats_b_or.error().message << " [" << ctx << "]";
+  ASSERT_TRUE(static_cast<bool>(stats_b_or))
+      << "recalc_b failed: " << stats_b_or.error().message() << " [" << ctx << "]";
 
   // (5) Write wb_b -> bytes_b.
   auto bytes_b_or = wb_b.save();
-  ASSERT_TRUE(static_cast<bool>(bytes_b_or)) << "save_b failed: " << bytes_b_or.error().message << " [" << ctx << "]";
+  ASSERT_TRUE(static_cast<bool>(bytes_b_or)) << "save_b failed: " << bytes_b_or.error().message() << " [" << ctx << "]";
 
   // (6) Read bytes_b -> wb_c.
   auto read_c_or = io::read_ooxml(span_of(bytes_b_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_c_or)) << "read_c failed: " << read_c_or.error().message << " [" << ctx << "]";
+  ASSERT_TRUE(static_cast<bool>(read_c_or)) << "read_c failed: " << read_c_or.error().message() << " [" << ctx << "]";
   Workbook& wb_c = read_c_or.value().workbook;
 
   // (7) Recalc wb_c.
   auto stats_c_or = wb_c.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(stats_c_or)) << "recalc_c failed: " << stats_c_or.error().message << " [" << ctx << "]";
+  ASSERT_TRUE(static_cast<bool>(stats_c_or))
+      << "recalc_c failed: " << stats_c_or.error().message() << " [" << ctx << "]";
 
   // (8) Cross-cycle invariants.
   EXPECT_TRUE(sheet_shapes_match(wb_b, wb_c)) << ctx;

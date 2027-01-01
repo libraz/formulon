@@ -466,12 +466,12 @@ std::string TitleState(const Workbook& wb) {
 
 Workbook XlsbRoundTrip(const Workbook& wb) {
   auto saved = io::xlsb::write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   if (!saved) {
     return Workbook::create_empty();
   }
   auto read = io::xlsb::read_xlsb(io::ByteSpan{saved.value().data(), saved.value().size()});
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create_empty();
 }
 

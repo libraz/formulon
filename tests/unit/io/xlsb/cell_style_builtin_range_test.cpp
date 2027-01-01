@@ -29,7 +29,7 @@ std::vector<CellStyleRecord> RoundTrip(const std::vector<CellStyleRecord>& style
   table.cell_styles = styles;
   const std::vector<std::uint8_t> bytes = write_styles_bin(table).value();
   auto back = read_styles_bin(ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(back)) << (back ? "" : back.error().message);
+  EXPECT_TRUE(static_cast<bool>(back)) << (back ? "" : back.error().message());
   return back ? back.value().cell_styles : std::vector<CellStyleRecord>{};
 }
 

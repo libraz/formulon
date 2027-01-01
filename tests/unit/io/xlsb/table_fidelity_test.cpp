@@ -134,7 +134,7 @@ Workbook AuthoredBook() {
 
 std::vector<std::uint8_t> SaveXlsb(const Workbook& wb, WriteDiagnostics* diagnostics = nullptr) {
   auto result = write_xlsb_with_result(wb);
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   if (!result) {
     return {};
   }
@@ -146,7 +146,7 @@ std::vector<std::uint8_t> SaveXlsb(const Workbook& wb, WriteDiagnostics* diagnos
 
 Workbook LoadXlsb(const std::vector<std::uint8_t>& bytes) {
   auto r = read_xlsb(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message);
+  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message());
   return r ? std::move(r.value().workbook) : Workbook::create_empty();
 }
 
@@ -281,9 +281,9 @@ TEST(XlsxFormulaSpace, LeadingSpaceSurvivesOutsideCells) {
   icons.rules.push_back(rule);
   wb.sheet(0).mutable_conditional_formats().push_back(icons);
   auto bytes = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   auto read = read_ooxml(ByteSpan{bytes.value().data(), bytes.value().size()});
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   const Workbook& back = read.value().workbook;
   EXPECT_EQ(back.tables().at(0).columns.at(2).calculated_column_formula, " SUM(C3,1)");
   EXPECT_EQ(back.tables().at(0).columns.at(2).totals_row_formula, " SUM(D3:D6)");
@@ -307,7 +307,7 @@ TEST(XlsbTableFidelity, WrittenPartDecodes) {
   const std::vector<std::uint8_t> part = Entry(package, "xl/tables/table3.bin");
   TableFormulaBytes formulas;
   auto table = read_table_bin(SpanOf(part), 0, &formulas);
-  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message << " " << table.error().context;
+  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message() << " " << table.error().context();
   EXPECT_EQ(table.value().display_name, "Sales");
   EXPECT_FALSE(formulas.calculated.at(2).empty());
   EXPECT_FALSE(formulas.totals.at(2).empty());
@@ -341,7 +341,7 @@ TEST(XlsbTableFidelity, AShortListRecordHeadGivesTheFieldReadError) {
       auto table = read_table_bin(SpanOf(cut), 0, &formulas);
       ASSERT_FALSE(static_cast<bool>(table));
       EXPECT_EQ(table.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
-      EXPECT_EQ(table.error().message, FieldReadMessage(4U));
+      EXPECT_EQ(table.error().message(), FieldReadMessage(4U));
     }
   }
 }
@@ -435,7 +435,7 @@ TEST(XlsbTableFidelity, AColumnHeaderDxfOrStyleIsDroppedOnReadAndNeverWritten) {
   TableFormulaBytes formulas;
   ReadDiagnostics diagnostics;
   auto table = read_table_bin(SpanOf(patched), 0, &formulas, &diagnostics);
-  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message;
+  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message();
   for (const TableColumn& col : table.value().columns) {
     EXPECT_EQ(col.extra_attrs.find("headerRow"), std::string::npos) << col.extra_attrs;
   }
@@ -447,7 +447,7 @@ TEST(XlsbTableFidelity, AColumnHeaderDxfOrStyleIsDroppedOnReadAndNeverWritten) {
   EXPECT_EQ(diagnostics.skipped_feature_count, 2U);
 
   auto loaded = read_xlsb(SpanOf(RepackWithEntries(package, {{"xl/tables/table3.bin", patched}})));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   EXPECT_EQ(loaded.value().skipped_feature_count, 2U);
   ASSERT_EQ(loaded.value().workbook.tables().size(), 1U);
   for (const TableColumn& col : loaded.value().workbook.tables()[0].columns) {
@@ -457,7 +457,7 @@ TEST(XlsbTableFidelity, AColumnHeaderDxfOrStyleIsDroppedOnReadAndNeverWritten) {
 
 TEST(XlsbTableFidelity, AnXlsxColumnHeaderDxfOrStyleIsCountedOnLoad) {
   auto xlsx = write_ooxml(AuthoredBook());
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const std::string path = "xl/tables/table3.xml";
   std::string xml = EntryText(xlsx.value(), path);
   const std::string column = "<tableColumn id=\"";
@@ -469,7 +469,7 @@ TEST(XlsbTableFidelity, AnXlsxColumnHeaderDxfOrStyleIsCountedOnLoad) {
   xml.insert(first + 13U, "headerRowDxfId=\"0\" ");
   auto loaded =
       read_ooxml(SpanOf(RepackWithEntries(xlsx.value(), {{path, std::vector<std::uint8_t>(xml.begin(), xml.end())}})));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   EXPECT_EQ(loaded.value().diagnostics.skipped_feature_count, 2U);
   ASSERT_EQ(loaded.value().workbook.tables().size(), 1U);
   for (const TableColumn& col : loaded.value().workbook.tables()[0].columns) {
@@ -479,9 +479,9 @@ TEST(XlsbTableFidelity, AnXlsxColumnHeaderDxfOrStyleIsCountedOnLoad) {
 
 TEST(XlsbTableFidelity, XlsxTableSurvivesConversionToXlsb) {
   auto xlsx = write_ooxml(AuthoredBook());
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   auto loaded = read_ooxml(SpanOf(xlsx.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& from_xlsx = loaded.value().workbook;
   ASSERT_EQ(from_xlsx.tables().size(), 1U);
   WriteDiagnostics diagnostics;
@@ -512,7 +512,7 @@ TEST(XlsxTableCellStyles, OnlyNamesOfSavedCellStylesAreWritten) {
   wb.mutable_tables()[0].columns[1].extra_attrs = " dataCellStyle=\"Currency\"";
   wb.mutable_tables()[0].columns[0].extra_attrs = " dataCellStyle=\"Missing\"";
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const std::string xml = EntryText(xlsx.value(), "xl/tables/table3.xml");
   EXPECT_NE(xml.find("headerRowCellStyle=\"Heading 1\""), std::string::npos) << xml;
   EXPECT_NE(xml.find(" dataCellStyle=\"Normal\""), std::string::npos) << xml;
@@ -551,7 +551,7 @@ Workbook JaCellStyleBook() {
 // built-in spelling, even the stored name of a record.
 TEST(XlsxTableCellStyles, JaSaveKeepsLocaleBuiltinNamesAndDropsEnglishOnes) {
   auto xlsx = write_ooxml(JaCellStyleBook());
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const std::string xml = EntryText(xlsx.value(), "xl/tables/table3.xml");
   EXPECT_EQ(xml.find("headerRowCellStyle"), std::string::npos) << xml;
   EXPECT_NE(xml.find(" dataCellStyle=\"良い\""), std::string::npos) << xml;
@@ -622,9 +622,9 @@ TEST(XlsbTableFidelity, RevisionUidsTravelAsAcuidBlocks) {
   // And the `.xlsx` the uids reach stays well formed.
   AddAuthoredCellStyles(back);
   auto xlsx = write_ooxml(back);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   auto again = read_ooxml(SpanOf(xlsx.value()));
-  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
   ASSERT_EQ(again.value().workbook.tables().size(), 1U);
   const TableMetadata& reread = again.value().workbook.tables()[0];
   EXPECT_EQ(ByDxfContent(reread.root_extra_attrs, again.value().workbook.styles()),
@@ -807,7 +807,7 @@ TEST(XlsbTableFidelity, PartOutsideTheModelStaysVerbatim) {
   const std::vector<std::uint8_t> patched = WithUnknownFutureRecord(part);
   const std::vector<std::uint8_t> source = RepackWithEntries(package, {{"xl/tables/table3.bin", patched}});
   auto read = read_xlsb(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   EXPECT_EQ(read.value().skipped_feature_count, 0U);
   const Workbook wb = LoadXlsb(source);
   EXPECT_TRUE(wb.tables().empty());
@@ -864,7 +864,7 @@ TEST(XlsbTableFidelity, AVerbatimPartKeepsTheSheetItsFormulaNames) {
     std::vector<std::uint8_t> part;
     const Workbook kept = KeptTableBook(also_sheet3, &part);
     auto back = read_xlsb(SpanOf(RepackWithEntries(SaveXlsb(kept), {{"xl/tables/table3.bin", part}})));
-    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
     EXPECT_EQ(back.value().skipped_feature_count, 0U);
     ASSERT_EQ(back.value().workbook.tables().size(), 1U);
     EXPECT_EQ(back.value().workbook.tables()[0].columns[2].calculated_column_formula, "Sheet3!A1*2");
@@ -877,7 +877,7 @@ TEST(XlsbTableFidelity, ASheetRemovedSinceLoadStillSavesBesideAVerbatimPart) {
   Workbook kept = KeptTableBook(/*also_sheet3=*/true, &part);
   ASSERT_TRUE(static_cast<bool>(kept.remove_sheet(2)));
   auto saved = write_xlsb_with_result(kept);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(Entry(saved.value().bytes, "xl/tables/table3.bin"), WithUnknownFutureRecord(part));
 }
 
@@ -887,7 +887,7 @@ TEST(XlsbTableFidelity, AVerbatimPartIsKeptWithItsColumnHeaderSlotsCleared) {
   const std::vector<std::uint8_t> part = Entry(package, "xl/tables/table3.bin");
   const std::vector<std::uint8_t> patched = WithUnknownFutureRecord(WithColumnHeaderSlotsSet(part));
   auto loaded = read_xlsb(SpanOf(RepackWithEntries(package, {{"xl/tables/table3.bin", patched}})));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   EXPECT_TRUE(loaded.value().workbook.tables().empty());
   EXPECT_EQ(loaded.value().skipped_feature_count, 2U);
   EXPECT_EQ(Entry(SaveXlsb(loaded.value().workbook), "xl/tables/table3.bin"), WithUnknownFutureRecord(part));
@@ -899,7 +899,7 @@ TEST(XlsbTableFidelity, AnUnframeablePartIsDroppedWithItsRelationship) {
   std::vector<std::uint8_t> part = WithColumnHeaderSlotsSet(Entry(package, "xl/tables/table3.bin"));
   part.pop_back();
   auto loaded = read_xlsb(SpanOf(RepackWithEntries(package, {{"xl/tables/table3.bin", part}})));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& wb = loaded.value().workbook;
   EXPECT_TRUE(wb.tables().empty());
   EXPECT_EQ(loaded.value().skipped_feature_count, 1U);
@@ -938,7 +938,7 @@ TEST(XlsbTableFidelity, AnUnreadableColumnStillHasItsHeaderSlotsCleared) {
   const std::vector<std::uint8_t> part = Entry(package, "xl/tables/table3.bin");
   const std::vector<std::uint8_t> patched = with_unknown_totals_function(WithColumnHeaderSlotsSet(part));
   auto loaded = read_xlsb(SpanOf(RepackWithEntries(package, {{"xl/tables/table3.bin", patched}})));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   EXPECT_TRUE(loaded.value().workbook.tables().empty());
   EXPECT_EQ(loaded.value().skipped_feature_count, 2U);
   EXPECT_EQ(Entry(SaveXlsb(loaded.value().workbook), "xl/tables/table3.bin"), with_unknown_totals_function(part));
@@ -1011,7 +1011,7 @@ TEST(XlsbTableFidelity, ADroppedPartTakesItsRelsAndTheirOnlyTargetsWithIt) {
   std::vector<std::uint8_t> truncated = part;
   truncated.pop_back();
   auto dropped = read_xlsb(SpanOf(RepackWithEntries(with_query, {{"xl/tables/table3.bin", truncated}})));
-  ASSERT_TRUE(static_cast<bool>(dropped)) << dropped.error().message;
+  ASSERT_TRUE(static_cast<bool>(dropped)) << dropped.error().message();
   EXPECT_EQ(dropped.value().skipped_feature_count, 1U);
   const std::vector<std::string> paths = kept_paths(dropped.value().workbook);
   EXPECT_FALSE(contains(paths, "xl/tables/table3.bin"));
@@ -1120,20 +1120,20 @@ TEST(XlsbTableFidelity, ModelTablePartMovesOffAKeptPartPathInAnotherCase) {
 
 TEST(XlsxTableCellStyles, ModelTablePartMovesOffAKeptPartPathInAnotherCase) {
   auto source = write_ooxml(AuthoredBook());
-  ASSERT_TRUE(static_cast<bool>(source)) << source.error().message;
+  ASSERT_TRUE(static_cast<bool>(source)) << source.error().message();
   auto loaded = read_ooxml(SpanOf(WithAddedEntries(source.value(), {{"xl/tables/Table4.xml", "kept"}})));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook wb = std::move(loaded.value().workbook);
   ASSERT_EQ(wb.tables().size(), 1U);
   ASSERT_TRUE(std::any_of(wb.passthrough_parts().begin(), wb.passthrough_parts().end(),
                           [](const PassthroughPart& part) { return part.path == "xl/tables/Table4.xml"; }));
   wb.mutable_tables()[0].id = 4;
   auto saved = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(EntryText(saved.value(), "xl/tables/Table4.xml"), "kept");
   EXPECT_EQ(CaseFoldedDuplicates(saved.value()), std::vector<std::string>{});
   auto back = read_ooxml(SpanOf(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   ASSERT_EQ(back.value().workbook.tables().size(), 1U);
   EXPECT_EQ(back.value().workbook.tables()[0].display_name, "Sales");
 }
@@ -1173,7 +1173,7 @@ TEST(XlsbTableFidelity, NewTableAvoidsTheRangeOfAVerbatimPart) {
   added.columns[1].name = "b";
   auto overlap = wb.add_table(added);
   ASSERT_FALSE(overlap.has_value());
-  EXPECT_EQ(overlap.error().message, "table range overlaps another table");
+  EXPECT_EQ(overlap.error().message(), "table range overlaps another table");
   added.ref = "E7:F8";
   EXPECT_TRUE(wb.add_table(added).has_value());
 }
@@ -1315,11 +1315,11 @@ TEST(XlsbTableFidelity, ARetainedTableRefusesAnArrayFormulaAndAMergeOverIt) {
   const auto array_formula = wb.set_array_formula(sheet, rect->last_row, rect->last_col, 2U, 1U, "=1");
   ASSERT_FALSE(array_formula.has_value());
   EXPECT_EQ(array_formula.error().code, FormulonErrorCode::kPreconditionFailed);
-  EXPECT_EQ(array_formula.error().message, "range must not span several cells inside a table");
+  EXPECT_EQ(array_formula.error().message(), "range must not span several cells inside a table");
   const auto merge = wb.add_merge(sheet, *rect);
   ASSERT_FALSE(merge.has_value());
   EXPECT_EQ(merge.error().code, FormulonErrorCode::kPreconditionFailed);
-  EXPECT_EQ(merge.error().message, "merge overlaps a table");
+  EXPECT_EQ(merge.error().message(), "merge overlaps a table");
   EXPECT_TRUE(wb.set_array_formula(sheet, rect->last_row + 1U, rect->last_col, 2U, 1U, "=1").has_value());
 }
 
@@ -1368,7 +1368,7 @@ TEST(XlsbTableFidelity, StructuredRefsIntoADroppedPartCountAsUndecoded) {
     emit_record(part, rec.type, body);
   }
   auto loaded = read_xlsb(SpanOf(RepackWithEntries(package, {{"xl/tables/table4.bin", part}})));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& wb = loaded.value().workbook;
   EXPECT_EQ(loaded.value().skipped_feature_count, 1U);
   EXPECT_GT(loaded.value().undecoded_formula_count, 0U);
@@ -1463,9 +1463,9 @@ TEST(XlsbTableFidelity, CalculatedColumnPtgListHasExcelFlags) {
 
 TEST(XlsbTableFidelity, XlsxStructuredReferencesSurviveConversionToXlsb) {
   auto xlsx = write_ooxml(StructuredRefBook());
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   auto loaded = read_ooxml(SpanOf(xlsx.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& from_xlsx = loaded.value().workbook;
   WriteDiagnostics diagnostics;
   const Workbook back = LoadXlsb(SaveXlsb(from_xlsx, &diagnostics));
@@ -1493,13 +1493,13 @@ TEST(XlsbTableFidelity, AutoFilterRecordsMatchTheExcelXlsxTwin) {
     ASSERT_TRUE(static_cast<bool>(rec));
     if (rec.value().type == 161U) {
       auto filter = read_auto_filter_block(cursor, rec.value().payload);
-      ASSERT_TRUE(static_cast<bool>(filter)) << filter.error().message;
+      ASSERT_TRUE(static_cast<bool>(filter)) << filter.error().message();
       decoded = std::move(filter.value());
     }
   }
   ASSERT_TRUE(decoded.has_value());
   auto xlsx = read_ooxml(SpanOf(ReadFixtureFile(dir + "autofilter_0_base.xlsx")));
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const AutoFilter* expected = xlsx.value().workbook.sheet(0).auto_filter();
   ASSERT_NE(expected, nullptr);
   AutoFilter twin = *expected;
@@ -1551,7 +1551,7 @@ TEST(XlsbTableFidelity, EveryFilterCriterionKindRoundTrips) {
     auto begin = read_record(cursor);
     ASSERT_TRUE(static_cast<bool>(begin));
     auto back = read_auto_filter_block(cursor, begin.value().payload);
-    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
     EXPECT_EQ(serialize_auto_filter(back.value()), serialize_auto_filter(model));
     EXPECT_EQ(cursor.size, 0U);
   }
@@ -1645,7 +1645,7 @@ TEST(XlsbTableFidelity, DateGroupRecordLoadsExactlyWhenItsStatedFieldsAreInRange
 Workbook LoadExternalTableBook() {
   auto loaded = read_ooxml(
       SpanOf(ReadFixtureFile(std::string(FORMULON_FIXTURES_DIR) + "/excel/unknown_qualifier_load/LB2.xlsx")));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
@@ -1671,14 +1671,14 @@ TEST(XlsbTableFidelity, XlsxAndXlsbSavesOfExternalTableFormulasLoadAlike) {
   TableColumn& column = wb.mutable_tables()[0].columns[1];
   column.calculated_column_formula = "CONCAT([Gone]Gone!A1,\"x\")";
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const std::string part = EntryText(xlsx.value(), "xl/tables/table1.xml");
   EXPECT_NE(part.find("<calculatedColumnFormula>_xlfn.CONCAT([2]Gone!A1,&quot;x&quot;)</calculatedColumnFormula>"),
             std::string::npos)
       << part;
   EXPECT_NE(part.find("<totalsRowFormula>SUM([2]Gone!A1)</totalsRowFormula>"), std::string::npos) << part;
   auto from_xlsx = read_ooxml(SpanOf(xlsx.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   ExpectTableFormulas(from_xlsx.value().workbook, "CONCAT([Gone]Gone!A1,\"x\")", "SUM([Gone]Gone!A1)");
   ExpectTableFormulas(LoadXlsb(SaveXlsb(wb)), "CONCAT([Gone]Gone!A1,\"x\")", "SUM([Gone]Gone!A1)");
 }
@@ -1690,7 +1690,7 @@ std::vector<std::string> PayloadsOf(const std::string& part, std::uint16_t type)
   while (cursor.size > 0U) {
     auto record = read_record(cursor);
     if (!record) {
-      ADD_FAILURE() << record.error().message;
+      ADD_FAILURE() << record.error().message();
       break;
     }
     if (record.value().type == type) {

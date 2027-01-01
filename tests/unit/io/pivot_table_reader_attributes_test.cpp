@@ -36,7 +36,7 @@ TEST(PivotTableReader, ShowDataAsAttributesAreParsed) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const pivot::PivotTable& table = table_or.value();
   ASSERT_EQ(table.data_fields().size(), 1U);
   const pivot::PivotDataField& df = table.data_fields()[0];
@@ -63,7 +63,7 @@ TEST(PivotTableReader, GrandTotalsDefaultTrueWhenAbsent) {
   xml.append("<pivotFields count=\"0\"/>");
   xml.append("</pivotTableDefinition>");
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   EXPECT_TRUE(table_or.value().grand_totals_rows());
   EXPECT_TRUE(table_or.value().grand_totals_cols());
 }
@@ -75,7 +75,7 @@ TEST(PivotTableReader, GrandTotalsOffIsRead) {
   xml.append("<pivotFields count=\"0\"/>");
   xml.append("</pivotTableDefinition>");
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   EXPECT_FALSE(table_or.value().grand_totals_rows());
   EXPECT_FALSE(table_or.value().grand_totals_cols());
 }
@@ -88,7 +88,7 @@ TEST(PivotTableReader, LocationRequiredAttributesAreRead) {
   xml.append("<pivotFields count=\"0\"/>");
   xml.append("</pivotTableDefinition>");
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const pivot::PivotTable& table = table_or.value();
   ASSERT_TRUE(table.location_first_header_row().has_value());
   EXPECT_EQ(*table.location_first_header_row(), 1U);
@@ -109,7 +109,7 @@ TEST(PivotTableReader, LocationOptionalAttributesAbsentStayEmpty) {
   xml.append("<pivotFields count=\"0\"/>");
   xml.append("</pivotTableDefinition>");
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const pivot::PivotTable& table = table_or.value();
   EXPECT_FALSE(table.location_first_header_row().has_value());
   EXPECT_FALSE(table.location_first_data_row().has_value());
@@ -129,7 +129,7 @@ TEST(PivotTableReader, CustomSubtotalsAndDefaultSubtotalSurviveRoundTrip) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   const pivot::PivotTable& table = table_or.value();
   ASSERT_EQ(table.fields().size(), 1U);
   const pivot::PivotField& f = table.fields()[0];
@@ -141,7 +141,7 @@ TEST(PivotTableReader, CustomSubtotalsAndDefaultSubtotalSurviveRoundTrip) {
   // Write -> read again: the custom selection must not revert to default.
   const std::string round = write_pivot_table_definition(table);
   auto reparsed_or = read_pivot_table_definition(Bytes(round));
-  ASSERT_TRUE(static_cast<bool>(reparsed_or)) << reparsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(reparsed_or)) << reparsed_or.error().message();
   const pivot::PivotField& f2 = reparsed_or.value().fields()[0];
   EXPECT_FALSE(f2.default_subtotal);
   ASSERT_EQ(f2.subtotal_fns.size(), 2U);
@@ -155,7 +155,7 @@ TEST(PivotTableReader, DefaultSubtotalDefaultsTrueWhenAbsent) {
   xml.append("<pivotFields count=\"1\"><pivotField axis=\"axisRow\" name=\"R\"/></pivotFields>");
   xml.append("</pivotTableDefinition>");
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   const pivot::PivotField& f = table_or.value().fields()[0];
   EXPECT_TRUE(f.default_subtotal);
   EXPECT_TRUE(f.subtotal_fns.empty());
@@ -173,7 +173,7 @@ TEST(PivotTableReader, RowItemsAndColItemsSurviveRoundTrip) {
   xml.append("</pivotTableDefinition>");
 
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   // rowItems / colItems are binned into their schema-position buffers so
   // the writer can re-emit them before <dataFields> (a single tail buffer
   // would place them after <dataFields> and trip Excel's repair).
@@ -193,7 +193,7 @@ TEST(PivotTableReader, RowItemsAndColItemsSurviveRoundTrip) {
   ASSERT_NE(p_colitems, std::string::npos) << round;
   EXPECT_LT(p_rowitems, p_colitems);
   auto reparsed_or = read_pivot_table_definition(Bytes(round));
-  ASSERT_TRUE(static_cast<bool>(reparsed_or)) << reparsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(reparsed_or)) << reparsed_or.error().message();
   const pivot::PivotTable& reparsed = reparsed_or.value();
   EXPECT_NE(reparsed.raw_passthrough_after_row_fields().find("<rowItems"), std::string::npos);
   EXPECT_NE(reparsed.raw_col_items().find("<colItems"), std::string::npos);
@@ -229,7 +229,7 @@ TEST(PivotTableReader, ReportOptionAttributesAreModelled) {
   const std::string xml = OptionsDefinition(" grandTotalCaption=\"TOTAL\" useAutoFormatting=\"1\" enableDrill=\"0\"",
                                             "<pivotField axis=\"axisRow\"/>");
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   const pivot::PivotTable& table = table_or.value();
   ASSERT_TRUE(table.grand_total_caption().has_value());
   EXPECT_EQ(*table.grand_total_caption(), "TOTAL");
@@ -244,7 +244,7 @@ TEST(PivotTableReader, AbsentReportOptionsReadAsTheirSchemaDefaults) {
   // A table read without `useAutoFormatting` does not autofit, although a
   // table created in memory does.
   auto table_or = read_pivot_table_definition(Bytes(OptionsDefinition("", "<pivotField axis=\"axisRow\"/>")));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   EXPECT_FALSE(table_or.value().grand_total_caption().has_value());
   EXPECT_FALSE(table_or.value().auto_formatting());
   EXPECT_TRUE(table_or.value().enable_drill());
@@ -258,7 +258,7 @@ TEST(PivotTableReader, InsertBlankRowAndItemCaptionAndCollapseAreModelled) {
       "<item sd=\"0\" x=\"2\"/><item n=\"zz\" x=\"0\" s=\"1\"/><item x=\"1\"/><item t=\"default\" sd=\"0\"/>"
       "</items></pivotField>");
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   const pivot::PivotField& field = table_or.value().fields()[0];
   EXPECT_TRUE(field.insert_blank_row);
   EXPECT_FALSE(HasPassthrough(field.passthrough_attrs, "insertBlankRow"));
@@ -284,7 +284,7 @@ TEST(PivotTableReader, X14PivotFieldExtensionIsSplitAndOtherExtensionsKeptVerbat
       "\"><x14:pivotField fillDownLabels=\"1\" ignore=\"1\"><x14:child/></x14:pivotField></ext></extLst>"
       "</pivotField>");
   auto table_or = read_pivot_table_definition(Bytes(OptionsDefinition("", field_xml)));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   const pivot::PivotField& field = table_or.value().fields()[0];
   // The upper-case URI spelling is the same extension.
   EXPECT_TRUE(field.fill_down_labels);
@@ -307,7 +307,7 @@ TEST(PivotTableReader, ColItemsAreBinnedAndPageFieldsAreModelled) {
   xml.append("<pageFields count=\"1\"><pageField fld=\"1\" hier=\"-1\"/></pageFields>");
   xml.append("</pivotTableDefinition>");
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   EXPECT_NE(table_or.value().raw_col_items().find("<colItems"), std::string::npos);
   EXPECT_EQ(table_or.value().raw_col_items().find("<pageFields"), std::string::npos);
   ASSERT_EQ(table_or.value().page_fields().size(), 1U);

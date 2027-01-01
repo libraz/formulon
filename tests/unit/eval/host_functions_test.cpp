@@ -102,7 +102,7 @@ TEST(HostFunctionTable, FindsTheRegisteredSpellingIgnoringCase) {
   OwnedHostFunctionTable table;
   const std::uint64_t before = table.generation();
   auto added = table.add(MakeSpec("My.Fn_2"), default_registry());
-  ASSERT_TRUE(added) << added.error().message;
+  ASSERT_TRUE(added) << added.error().message();
   EXPECT_EQ(table.size(), 1U);
   EXPECT_GT(table.generation(), before);
   EXPECT_EQ(added.value()->spec.name, "My.Fn_2");
@@ -264,7 +264,7 @@ TEST(HostFunctionTable, AcceptsDefinedNameSpellingsVerbatim) {
         "N\xCC\x83"
         "andu\xCC\x81"}) {
     auto added = table.add(MakeSpec(name), default_registry());
-    ASSERT_TRUE(added) << name << ": " << added.error().message;
+    ASSERT_TRUE(added) << name << ": " << added.error().message();
     EXPECT_EQ(added.value()->spec.name, name);
     EXPECT_EQ(table.find(name), added.value()) << name;
   }
@@ -280,7 +280,7 @@ TEST(HostFunctionTable, WideFoldTwinsCollideInBothDirections) {
                                                                "e"}}) {
     OwnedHostFunctionTable table;
     auto first = table.add(MakeSpec(pair.first), default_registry());
-    ASSERT_TRUE(first) << first.error().message;
+    ASSERT_TRUE(first) << first.error().message();
     const auto twin = table.add(MakeSpec(pair.second), default_registry());
     ASSERT_FALSE(twin) << pair.second;
     EXPECT_EQ(twin.error().code, FormulonErrorCode::kAlreadyExists) << pair.second;
@@ -296,11 +296,11 @@ TEST(HostFunctionTable, WideFoldTwinsCollideInBothDirections) {
 TEST(HostFunctionTable, DottedAndDotlessIAreDistinctNames) {
   OwnedHostFunctionTable table;
   auto dotted = table.add(MakeSpec("\xC4\xB0stanbul"), default_registry());  // İstanbul
-  ASSERT_TRUE(dotted) << dotted.error().message;
+  ASSERT_TRUE(dotted) << dotted.error().message();
   auto plain = table.add(MakeSpec("istanbul"), default_registry());
-  ASSERT_TRUE(plain) << plain.error().message;
+  ASSERT_TRUE(plain) << plain.error().message();
   auto dotless = table.add(MakeSpec("\xC4\xB1stanbul"), default_registry());  // ıstanbul
-  ASSERT_TRUE(dotless) << dotless.error().message;
+  ASSERT_TRUE(dotless) << dotless.error().message();
   EXPECT_EQ(table.find("ISTANBUL"), plain.value());
   EXPECT_EQ(table.find("\xC4\xB0STANBUL"), dotted.value());
   EXPECT_EQ(table.find("\xC4\xB1STANBUL"), dotless.value());
@@ -680,7 +680,7 @@ testing::AssertionResult CallRegisteredHostFunction(const HostFunctionSpec& spec
   OwnedHostFunctionTable table;
   const auto added = table.add(spec, default_registry());
   if (!added) {
-    return testing::AssertionFailure() << added.error().message;
+    return testing::AssertionFailure() << added.error().message();
   }
   const HostFunctionEntry* entry = table.find(spec.name);
   if (entry == nullptr) {

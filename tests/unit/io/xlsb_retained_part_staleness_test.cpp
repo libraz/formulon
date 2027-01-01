@@ -62,7 +62,7 @@ std::vector<std::uint8_t> ReadFileBytes(const std::string& path) {
 Workbook LoadFixture() {
   const std::vector<std::uint8_t> bytes = ReadFileBytes(FixturePath());
   auto result_or = io::xlsb::read_xlsb(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(result_or)) << "read_xlsb failed: " << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << "read_xlsb failed: " << (result_or ? "" : result_or.error().message());
   if (!result_or) {
     return Workbook::create_empty();
   }
@@ -75,7 +75,7 @@ TEST(XlsbRetainedPartStaleness, UnmodifiedRoundTripSavesCleanly) {
   ASSERT_EQ(wb.sheet(0).pivot_tables().size(), 1U);
 
   auto result = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
 }
 
 /// The parts of `package` whose names start with `prefix`, by name.
@@ -101,7 +101,7 @@ std::vector<std::pair<std::string, std::vector<std::uint8_t>>> PartsUnder(const 
 
 Workbook Reload(const std::vector<std::uint8_t>& bytes) {
   auto result_or = io::xlsb::read_xlsb(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message());
   return result_or ? std::move(result_or.value().workbook) : Workbook::create_empty();
 }
 
@@ -112,7 +112,7 @@ TEST(XlsbRetainedPartStaleness, AMutatedPivotTableIsWrittenFromTheModel) {
   wb.sheet(0).mutable_pivot_tables()[0]->set_data_caption("Changed");
 
   auto result = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const Workbook back = Reload(result.value().bytes);
   ASSERT_EQ(back.sheet(0).pivot_tables().size(), 1U);
   EXPECT_EQ(back.sheet(0).pivot_tables()[0]->data_caption(), "Changed");
@@ -131,7 +131,7 @@ TEST(XlsbRetainedPartStaleness, AMutatedPivotCacheIsWrittenFromTheModel) {
   wb.mutable_pivot_caches()[0]->mutable_fields()[0].name = "Changed";
 
   auto result = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const Workbook back = Reload(result.value().bytes);
   ASSERT_EQ(back.pivot_caches().size(), 1U);
   ASSERT_FALSE(back.pivot_caches()[0]->fields().empty());
@@ -148,7 +148,7 @@ TEST(XlsbRetainedPartStaleness, AMutatedPivotCacheIsWrittenFromTheModel) {
 TEST(XlsbRetainedPartStaleness, AMutatedPivotTheBridgesRefuseIsLeftOutAndCounted) {
   const Workbook unchanged = LoadFixture();
   auto baseline = io::xlsb::write_xlsb_with_result(unchanged);
-  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message();
 
   Workbook wb = LoadFixture();
   ASSERT_EQ(wb.sheet(0).pivot_tables().size(), 1U);
@@ -157,7 +157,7 @@ TEST(XlsbRetainedPartStaleness, AMutatedPivotTheBridgesRefuseIsLeftOutAndCounted
   wb.sheet(0).mutable_pivot_tables()[0]->mutable_fields()[0].x14_attrs.emplace_back("ignore", "1");
 
   auto result = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.deferred_feature_count,
             baseline.value().diagnostics.deferred_feature_count + 1U);
   EXPECT_TRUE(PartsUnder(result.value().bytes, "xl/pivotTables/").empty());
@@ -171,14 +171,14 @@ TEST(XlsbRetainedPartStaleness, AMutatedPivotTheBridgesRefuseIsLeftOutAndCounted
 TEST(XlsbRetainedPartStaleness, AMutatedTableAttributeTheXmlLeavesOutIsLeftOutAndCounted) {
   const Workbook unchanged = LoadFixture();
   auto baseline = io::xlsb::write_xlsb_with_result(unchanged);
-  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message();
 
   Workbook wb = LoadFixture();
   ASSERT_EQ(wb.sheet(0).pivot_tables().size(), 1U);
   wb.sheet(0).mutable_pivot_tables()[0]->mutable_passthrough_attrs().emplace_back("dataPosition", "0");
 
   auto result = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.deferred_feature_count,
             baseline.value().diagnostics.deferred_feature_count + 1U);
   EXPECT_TRUE(PartsUnder(result.value().bytes, "xl/pivotTables/").empty());
@@ -191,10 +191,10 @@ TEST(XlsbRetainedPartStaleness, AMutatedCacheAttributeTheXmlLeavesOutIsLeftOutAn
   ASSERT_EQ(flagged.pivot_caches().size(), 1U);
   flagged.mutable_pivot_caches()[0]->set_refresh_on_load(true);
   auto saved = io::xlsb::write_xlsb_with_result(flagged);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const Workbook unchanged = Reload(saved.value().bytes);
   auto baseline = io::xlsb::write_xlsb_with_result(unchanged);
-  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message();
 
   Workbook wb = Reload(saved.value().bytes);
   ASSERT_EQ(wb.pivot_caches().size(), 1U);
@@ -202,7 +202,7 @@ TEST(XlsbRetainedPartStaleness, AMutatedCacheAttributeTheXmlLeavesOutIsLeftOutAn
   wb.mutable_pivot_caches()[0]->mutable_passthrough_attrs().emplace_back("refreshOnLoad", "0");
 
   auto result = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.deferred_feature_count,
             baseline.value().diagnostics.deferred_feature_count + 1U);
   EXPECT_TRUE(PartsUnder(result.value().bytes, "xl/pivotTables/").empty());
@@ -219,9 +219,9 @@ TEST(XlsbRetainedPartStaleness, MutatingAStyleRegeneratesStylesBin) {
   styles.fonts[0].size = new_size;
 
   auto result = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   auto reread = io::xlsb::read_xlsb(io::ByteSpan{result.value().bytes.data(), result.value().bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
   const Workbook& back = reread.value().workbook;
   ASSERT_FALSE(back.styles().fonts.empty());
   EXPECT_EQ(back.styles().fonts[0].size, new_size);
@@ -238,7 +238,7 @@ TEST(XlsbRetainedPartStaleness, MutatingAnUnrelatedCellValueStillSavesCleanly) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 50, 50, Value::number(42.0))));
 
   auto result = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
 }
 
 }  // namespace

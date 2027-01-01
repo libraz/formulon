@@ -173,7 +173,7 @@ std::vector<std::uint8_t> ClearUnused(std::vector<std::uint8_t> rgce) {
 
 Workbook Load(const std::vector<std::uint8_t>& package) {
   auto result = read_xlsb(ByteSpan{package.data(), package.size()});
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   return result ? std::move(result.value().workbook) : Workbook::create_empty();
 }
 
@@ -191,7 +191,7 @@ TEST(XlsbRangeChainFixture, SaveWritesExcelsTokens) {
   const std::map<std::uint32_t, Streams> excel = ReadStreams(package);
   Workbook wb = Load(package);
   auto saved = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::map<std::uint32_t, Streams> ours = ReadStreams(saved.value());
   for (std::uint32_t i = 0; i < kFormulaCount; ++i) {
     const auto e = excel.find(i);
@@ -209,7 +209,7 @@ TEST(XlsbRangeChainFixture, TypedChainsSurviveSaveAndLoad) {
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, i, 1U, kFormulas[i]))) << kFormulas[i];
   }
   auto saved = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const Workbook back = Load(saved.value());
   for (std::uint32_t i = 0; i < kFormulaCount; ++i) {
     const Cell* cell = back.sheet(0).cell_at(i, 1U);

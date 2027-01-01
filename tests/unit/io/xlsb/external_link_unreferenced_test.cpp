@@ -91,7 +91,7 @@ std::size_t SupBookCount(const std::vector<std::uint8_t>& xlsb) {
   while (cursor.size > 0U) {
     auto rec = read_record(cursor);
     if (!rec) {
-      ADD_FAILURE() << rec.error().message;
+      ADD_FAILURE() << rec.error().message();
       break;
     }
     n += rec.value().type == kSupBookSrc ? 1U : 0U;
@@ -107,13 +107,13 @@ Workbook LoadAuthored() {
 
 std::vector<std::uint8_t> SaveXlsx(const Workbook& wb) {
   auto saved = write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : std::vector<std::uint8_t>{};
 }
 
 std::vector<std::uint8_t> SaveXlsb(const Workbook& wb) {
   auto saved = write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : std::vector<std::uint8_t>{};
 }
 
@@ -306,7 +306,7 @@ std::vector<std::pair<std::uint16_t, std::string>> ExternalsBlock(const std::vec
   while (cursor.size > 0U) {
     auto rec = read_record(cursor);
     if (!rec) {
-      ADD_FAILURE() << rec.error().message;
+      ADD_FAILURE() << rec.error().message();
       break;
     }
     inside = inside || rec.value().type == kBeginExternals;
@@ -414,7 +414,7 @@ TEST(ExternalLinkUnreferenced, ALinkOnlyAFunctionCallReferencesIsKeptAndRenumber
   const std::vector<std::uint8_t> replaced_sheet(sheet_xml.begin(), sheet_xml.end());
   const std::vector<std::uint8_t> package = RepackWithEntries(fixture, {{"xl/worksheets/sheet1.xml", replaced_sheet}});
   auto loaded = read_ooxml(SpanOf(package));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook wb = std::move(loaded.value().workbook);
   ASSERT_EQ(wb.external_links().size(), 2U);
   // The load numbers links by first use, so the called book, the file's link 2, is now link 1.

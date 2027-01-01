@@ -33,19 +33,19 @@ void Number(Workbook& wb, std::uint32_t row, std::uint32_t col, double value) {
 
 void Recalc(Workbook& wb) {
   const auto result = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
 }
 
 void RecalcParallel(Workbook& wb) {
   eval::SchedulerConfig cfg;
   cfg.num_threads = 4U;
   const auto result = wb.recalc_parallel(eval::default_registry(), cfg, nullptr);
-  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
 }
 
 void RecalcFull(Workbook& wb) {
   const auto result = wb.recalc_full(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
 }
 
 double At(const Workbook& wb, std::uint32_t row, std::uint32_t col) {

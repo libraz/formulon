@@ -95,7 +95,7 @@ TEST(XlsbChartLinkNumber, TheOwnRecordCounts) {
   for (const Case& c : cases) {
     SCOPED_TRACE(c.name);
     auto loaded = read_ooxml(ByteSpan{source.data(), source.size()});
-    ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
+    ASSERT_TRUE(loaded.has_value()) << loaded.error().message();
     Workbook& wb = loaded.value().workbook;
     const std::string target = ChartTarget(wb);
     ASSERT_FALSE(target.empty());
@@ -103,24 +103,24 @@ TEST(XlsbChartLinkNumber, TheOwnRecordCounts) {
       wb.sheet(c.sheet).set_cell_formula(c.row, 0U, kOwnReference);
     }
     auto saved = write_xlsb(wb);
-    ASSERT_TRUE(saved.has_value()) << saved.error().message;
+    ASSERT_TRUE(saved.has_value()) << saved.error().message();
     EXPECT_EQ(SupportingBooks(saved.value()), c.books);
     EXPECT_EQ(SavedNumber(saved.value()), c.number);
     EXPECT_EQ(ChartTarget(wb), target);
 
     // A load of an .xlsb may order the links anew, so from here the book the chart names is compared.
     auto again = read_xlsb(ByteSpan{saved.value().data(), saved.value().size()});
-    ASSERT_TRUE(again.has_value()) << again.error().message;
+    ASSERT_TRUE(again.has_value()) << again.error().message();
     EXPECT_EQ(ChartTarget(again.value().workbook), target);
     auto resaved = write_xlsb(again.value().workbook);
-    ASSERT_TRUE(resaved.has_value()) << resaved.error().message;
+    ASSERT_TRUE(resaved.has_value()) << resaved.error().message();
     auto third = read_xlsb(ByteSpan{resaved.value().data(), resaved.value().size()});
-    ASSERT_TRUE(third.has_value()) << third.error().message;
+    ASSERT_TRUE(third.has_value()) << third.error().message();
     EXPECT_EQ(ChartTarget(third.value().workbook), target);
     auto xlsx = write_ooxml(again.value().workbook);
-    ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+    ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
     auto reopened = read_ooxml(ByteSpan{xlsx.value().data(), xlsx.value().size()});
-    ASSERT_TRUE(reopened.has_value()) << reopened.error().message;
+    ASSERT_TRUE(reopened.has_value()) << reopened.error().message();
     EXPECT_EQ(ChartTarget(reopened.value().workbook), target);
   }
 }
@@ -130,7 +130,7 @@ TEST(XlsbChartLinkNumber, TheOwnRecordBehindTheBooksChangesNothing) {
   const tc::Bytes source =
       tc::ReadBytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/link_holder_order/chart_sheet2_cf_sheet3_saved.xlsx");
   auto loaded = read_ooxml(ByteSpan{source.data(), source.size()});
-  ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
+  ASSERT_TRUE(loaded.has_value()) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   const std::string target = ChartTarget(wb);
   // Cells that read each book, in order, then the own reference.
@@ -139,11 +139,11 @@ TEST(XlsbChartLinkNumber, TheOwnRecordBehindTheBooksChangesNothing) {
     wb.sheet(0).set_cell_formula(row++, 1U, text);
   }
   auto saved = write_xlsb(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(SupportingBooks(saved.value()), "BBBS");
   EXPECT_EQ(SavedNumber(saved.value()), 2U);
   auto again = read_xlsb(ByteSpan{saved.value().data(), saved.value().size()});
-  ASSERT_TRUE(again.has_value()) << again.error().message;
+  ASSERT_TRUE(again.has_value()) << again.error().message();
   EXPECT_EQ(ChartTarget(again.value().workbook), target);
 }
 

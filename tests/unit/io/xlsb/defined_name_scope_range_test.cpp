@@ -19,13 +19,13 @@ namespace {
 
 std::vector<DefinedName> RoundTripNames(const Workbook& wb) {
   auto saved = write_xlsb_with_result(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   if (!saved) {
     return {};
   }
   const std::vector<std::uint8_t>& bytes = saved.value().bytes;
   auto loaded = read_xlsb(ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? loaded.value().workbook.defined_names() : std::vector<DefinedName>{};
 }
 

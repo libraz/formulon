@@ -49,13 +49,13 @@ Workbook ReadXlsx(const std::string& name) {
   const std::vector<std::uint8_t> bytes =
       ReadFileBytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsb_feature_" + name + ".xlsx");
   auto result = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   return result ? std::move(result.value().workbook) : Workbook::create_empty();
 }
 
 std::string PartXml(const Workbook& wb, const char* part) {
   auto saved = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   if (!saved) {
     return {};
   }
@@ -68,7 +68,7 @@ std::string PartXml(const Workbook& wb, const char* part) {
 
 std::string SheetXml(const Workbook& wb) {
   auto saved = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   if (!saved) {
     return {};
   }

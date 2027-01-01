@@ -133,7 +133,7 @@ std::vector<std::uint8_t> BuildMacroPackage() {
 TEST(OoxmlDefaultPassthrough, VbaProjectBytesAndDefaultRoundTrip) {
   const std::vector<std::uint8_t> source = BuildMacroPackage();
   auto load_or = io::read_ooxml(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
 
   // The reader must have captured the Default-typed part.
   const std::vector<PassthroughPart>& parts = load_or.value().workbook.passthrough_parts();
@@ -147,7 +147,7 @@ TEST(OoxmlDefaultPassthrough, VbaProjectBytesAndDefaultRoundTrip) {
   EXPECT_TRUE(saw_vba) << "vbaProject.bin not captured as passthrough";
 
   auto save_or = load_or.value().workbook.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
   const std::vector<std::uint8_t>& out = save_or.value();
 
   io::ZipReader zip;
@@ -278,7 +278,7 @@ std::vector<std::uint8_t> BuildDrawingPackage() {
 TEST(OoxmlDefaultPassthrough, DrawingAndMediaRoundTrip) {
   const std::vector<std::uint8_t> source = BuildDrawingPackage();
   auto load_or = io::read_ooxml(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
 
   // Sheet captured the drawing reference target.
   const Workbook& wb = load_or.value().workbook;
@@ -286,7 +286,7 @@ TEST(OoxmlDefaultPassthrough, DrawingAndMediaRoundTrip) {
   EXPECT_EQ(wb.sheet(0).drawing_rel_target(), "xl/drawings/drawing1.xml");
 
   auto save_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
   const std::vector<std::uint8_t>& out = save_or.value();
 
   io::ZipReader zip;
@@ -400,10 +400,10 @@ std::vector<std::uint8_t> BuildVmlPackage() {
 TEST(OoxmlDefaultPassthrough, VmlPartRoundTrip) {
   const std::vector<std::uint8_t> source = BuildVmlPackage();
   auto load_or = io::read_ooxml(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
 
   auto save_or = load_or.value().workbook.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
   const std::vector<std::uint8_t>& out = save_or.value();
 
   io::ZipReader zip;

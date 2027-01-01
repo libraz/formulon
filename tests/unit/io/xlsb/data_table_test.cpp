@@ -69,7 +69,7 @@ std::uint32_t U32At(ByteSpan payload, std::size_t at) {
 TEST(XlsbDataTable, WritesTheTableRecordBeforeItsAnchorsValueRecord) {
   Workbook wb = BuildMultiplicationTable();
   auto bytes = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   const std::vector<std::uint8_t> sheet = SheetBin(bytes.value());
   ByteSpan records{sheet.data(), sheet.size()};
   std::size_t tables = 0;
@@ -122,9 +122,9 @@ TEST(XlsbDataTable, TableAtTheSheetCornerSurvivesAWriteReadCycle) {
   table.r1.col = 2;
   wb.sheet(0).mutable_data_tables().push_back(table);
   auto bytes = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   auto read = read_xlsb(SpanOf(bytes.value()));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   const Sheet& back = read.value().workbook.sheet(0);
   ASSERT_EQ(back.data_tables().size(), 1U);
   EXPECT_EQ(back.data_tables()[0].ref, table.ref);
@@ -136,9 +136,9 @@ TEST(XlsbDataTable, TableAtTheSheetCornerSurvivesAWriteReadCycle) {
 TEST(XlsbDataTable, SurvivesAWriteReadCycle) {
   Workbook wb = BuildMultiplicationTable();
   auto bytes = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   auto read = read_xlsb(SpanOf(bytes.value()));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   Workbook& back = read.value().workbook;
 
   ASSERT_EQ(back.sheet(0).data_tables().size(), 1U);
@@ -190,9 +190,9 @@ TEST(XlsbDataTable, KeepsOneVariableOrientationAndDeletedInputs) {
   EXPECT_EQ(wb.sheet(0).cell_at(1, 4)->cached_value.as_number(), 3.0);
 
   auto bytes = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   auto read = read_xlsb(SpanOf(bytes.value()));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   const DataTable& table = read.value().workbook.sheet(0).data_tables()[0];
   EXPECT_FALSE(table.two_dimensional);
   EXPECT_TRUE(table.row_oriented);
@@ -269,7 +269,7 @@ TEST(XlsbDataTable, ReadsATableCellAndSavesItAgain) {
   parts.push_back({"xl/worksheets/sheet2.bin", rts::SheetBinReal(0.0)});
   const std::vector<std::uint8_t> archive = rts::BuildZip(parts);
   auto read = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message << " | " << read.error().context;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message() << " | " << read.error().context();
 
   const auto check = [](const Workbook& wb) {
     const std::vector<DataTable>& tables = wb.sheet(0).data_tables();
@@ -298,9 +298,9 @@ TEST(XlsbDataTable, ReadsATableCellAndSavesItAgain) {
 
   // xlsb -> xlsb: the text anchor goes out as BrtCellSt and the tables come back.
   auto bytes = write_xlsb(read.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   auto again = read_xlsb(SpanOf(bytes.value()));
-  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
   check(again.value().workbook);
 }
 
@@ -318,13 +318,13 @@ TEST(XlsbDataTable, AnXlsxTableSurvivesAnXlsbSave) {
   const std::vector<std::uint8_t> package =
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), sheet_xml);
   auto loaded = read_ooxml(SpanOf(package));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ASSERT_EQ(loaded.value().workbook.sheet(0).data_tables().size(), 1U);
 
   auto bytes = write_xlsb(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   auto read = read_xlsb(SpanOf(bytes.value()));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   Workbook& back = read.value().workbook;
   ASSERT_EQ(back.sheet(0).data_tables().size(), 1U);
   const DataTable& table = back.sheet(0).data_tables()[0];
@@ -367,7 +367,7 @@ TEST(XlsbDataTable, ATableRecordThatDoesNotDecodeIsCountedAsSkipped) {
   parts.push_back({"xl/worksheets/sheet2.bin", rts::SheetBinReal(0.0)});
   const std::vector<std::uint8_t> archive = rts::BuildZip(parts);
   auto read = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message << " | " << read.error().context;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message() << " | " << read.error().context();
   EXPECT_TRUE(read.value().workbook.sheet(0).data_tables().empty());
   // Counted once, as a skipped feature, not again as a dropped record.
   EXPECT_EQ(read.value().skipped_feature_count, 1U);

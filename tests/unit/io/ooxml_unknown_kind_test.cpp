@@ -144,7 +144,7 @@ TEST(OoxmlUnknownKind, FallsBackToXlsxAndDoesNotFailRead) {
   auto result_or = read_ooxml(SpanOf(bytes));
 
   ASSERT_TRUE(static_cast<bool>(result_or))
-      << "read_ooxml unexpectedly failed for unknown workbook content type: " << result_or.error().message;
+      << "read_ooxml unexpectedly failed for unknown workbook content type: " << result_or.error().message();
   EXPECT_EQ(result_or.value().workbook.kind(), WorkbookKind::kXlsx);
 
   // The structured-log warning is the secondary signal: guessing `kXlsx`

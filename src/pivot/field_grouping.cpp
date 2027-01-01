@@ -818,9 +818,7 @@ PivotCacheField era_year_group_field(PivotCache& cache, std::size_t base, bool d
 namespace detail {
 
 Error group_error(FormulonErrorCode code, std::string message, std::string context) {
-  Error err = make_error(code, std::move(message));
-  err.context = std::move(context);
-  return err;
+  return make_error(code, std::move(message), std::move(context));
 }
 
 Expected<GroupRun, Error> group_run(const PivotCache& cache, std::size_t base) {

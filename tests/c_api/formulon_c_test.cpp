@@ -107,7 +107,7 @@ void ExpectOpaqueAutoFilterRefUpdate(std::string raw_xml, std::string expected_x
   formulon::io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(formulon::io::ByteSpan{saved.data, saved.len})));
   auto table_part = zip.read_entry("xl/tables/table1.xml");
-  ASSERT_TRUE(static_cast<bool>(table_part)) << table_part.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_part)) << table_part.error().message();
   const std::string table_xml(table_part.value().begin(), table_part.value().end());
   EXPECT_NE(table_xml.find(expected_xml), std::string::npos);
 }
@@ -377,7 +377,7 @@ TEST(FormulonCApi, TableUpdatePreservesRawMetadataAcrossSaveLoad) {
   formulon::io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(formulon::io::ByteSpan{saved.data, saved.len})));
   auto table_part_or = zip.read_entry("xl/tables/table1.xml");
-  ASSERT_TRUE(static_cast<bool>(table_part_or)) << table_part_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_part_or)) << table_part_or.error().message();
   const std::string table_xml(table_part_or.value().begin(), table_part_or.value().end());
   const std::size_t auto_filter_pos = table_xml.find("<autoFilter");
   const std::size_t sort_state_pos = table_xml.find("<sortState");

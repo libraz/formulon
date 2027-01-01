@@ -88,7 +88,7 @@ Bytes BaseXlsb() {
   wb.add_sheet("Sheet1");
   wb.sheet(0).set_cell_value(0U, 0U, Value::number(42.0));
   auto bytes_or = io::xlsb::write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   return bytes_or ? bytes_or.value() : Bytes{};
 }
 
@@ -278,7 +278,7 @@ TEST(XlsbDefaultPassthrough, CapturesDefaultsAndRoundTripsTwoCycles) {
       RelationshipSignatures(source_zip, "xl/worksheets/_rels/sheet1.bin.rels");
 
   auto first_or = io::xlsb::read_xlsb(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(first_or)) << first_or.error().message << " | " << first_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(first_or)) << first_or.error().message() << " | " << first_or.error().context();
   EXPECT_EQ(first_or.value().dropped_part_count, 0U);
   const Workbook& first = first_or.value().workbook;
   const PassthroughPart* image = FindPart(first, "xl/media/image1.PNG");
@@ -295,7 +295,7 @@ TEST(XlsbDefaultPassthrough, CapturesDefaultsAndRoundTripsTwoCycles) {
   EXPECT_EQ(custom->bytes, ToBytes("<custom>formulon</custom>"));
 
   auto save1_or = io::xlsb::write_xlsb(first);
-  ASSERT_TRUE(static_cast<bool>(save1_or)) << save1_or.error().message << " | " << save1_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(save1_or)) << save1_or.error().message() << " | " << save1_or.error().context();
   io::ZipReader zip1;
   ASSERT_TRUE(static_cast<bool>(zip1.open(SpanOf(save1_or.value()))));
   EXPECT_EQ(InventoryNames(zip1), source_inventory);
@@ -311,10 +311,10 @@ TEST(XlsbDefaultPassthrough, CapturesDefaultsAndRoundTripsTwoCycles) {
   EXPECT_EQ(RelationshipSignatures(zip1, "xl/worksheets/_rels/sheet1.bin.rels"), source_sheet_rels);
 
   auto second_or = io::xlsb::read_xlsb(SpanOf(save1_or.value()));
-  ASSERT_TRUE(static_cast<bool>(second_or)) << second_or.error().message << " | " << second_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(second_or)) << second_or.error().message() << " | " << second_or.error().context();
   EXPECT_EQ(second_or.value().dropped_part_count, 0U);
   auto save2_or = io::xlsb::write_xlsb(second_or.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(save2_or)) << save2_or.error().message << " | " << save2_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(save2_or)) << save2_or.error().message() << " | " << save2_or.error().context();
   io::ZipReader zip2;
   ASSERT_TRUE(static_cast<bool>(zip2.open(SpanOf(save2_or.value()))));
   EXPECT_EQ(InventoryNames(zip2), source_inventory);
@@ -330,7 +330,7 @@ TEST(XlsbDefaultPassthrough, CapturesDefaultsAndRoundTripsTwoCycles) {
   EXPECT_EQ(RelationshipSignatures(zip2, "xl/worksheets/_rels/sheet1.bin.rels"), source_sheet_rels);
 
   auto third_or = io::xlsb::read_xlsb(SpanOf(save2_or.value()));
-  ASSERT_TRUE(static_cast<bool>(third_or)) << third_or.error().message << " | " << third_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(third_or)) << third_or.error().message() << " | " << third_or.error().context();
   EXPECT_EQ(third_or.value().dropped_part_count, 0U);
   for (const std::string_view path :
        {"xl/media/image1.PNG", "xl/embeddings/oleObject1.bin", "xl/customXml/item1.xml"}) {
@@ -350,7 +350,7 @@ TEST(XlsbDefaultPassthrough, CoalescesDuplicateOverrides) {
   auto result = io::xlsb::read_xlsb(
       SpanOf(DefaultPackage(/*conflicting_defaults=*/false, /*add_orphan=*/false, /*add_unsafe=*/false,
                             /*duplicate_override=*/true)));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
   EXPECT_EQ(result.value().dropped_part_count, 0U);
 }
 
@@ -372,14 +372,14 @@ TEST(XlsbDefaultPassthrough, UnsafeResidualPathIsRejected) {
 TEST(XlsbDefaultPassthrough, DirectoryMarkerIsNotAnUnresolvedPart) {
   const Bytes archive = RewriteZip(DefaultPackage(), {}, {{"xl/media/", Bytes{}}});
   auto result = io::xlsb::read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
   EXPECT_EQ(result.value().dropped_part_count, 0U);
 }
 
 TEST(XlsbDefaultPassthrough, UnresolvedResidualIsDroppedAndDoesNotRoundTrip) {
   const Bytes source = DefaultPackage(/*conflicting_defaults=*/false, /*add_orphan=*/true);
   auto load_or = io::xlsb::read_xlsb(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message();
   EXPECT_EQ(load_or.value().dropped_part_count, 1U);
   EXPECT_EQ(FindPart(load_or.value().workbook, "orphan.unknown"), nullptr);
   auto save_or = io::xlsb::write_xlsb(load_or.value().workbook);
@@ -394,7 +394,7 @@ TEST(XlsbDefaultPassthrough, RejectsDuplicateCriticalPart) {
   auto result = io::xlsb::read_xlsb(SpanOf(archive));
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kIoZipCorrupt);
-  EXPECT_NE(result.error().context.find("duplicate_entry=xl/workbook.bin"), std::string::npos);
+  EXPECT_NE(result.error().context().find("duplicate_entry=xl/workbook.bin"), std::string::npos);
 }
 
 TEST(XlsbDefaultPassthrough, RejectsDuplicateModelledPart) {
@@ -402,7 +402,7 @@ TEST(XlsbDefaultPassthrough, RejectsDuplicateModelledPart) {
   auto result = io::xlsb::read_xlsb(SpanOf(archive));
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kIoZipCorrupt);
-  EXPECT_NE(result.error().context.find("duplicate_entry=xl/worksheets/sheet1.bin"), std::string::npos);
+  EXPECT_NE(result.error().context().find("duplicate_entry=xl/worksheets/sheet1.bin"), std::string::npos);
 }
 
 TEST(XlsbDefaultPassthrough, RejectsDuplicatePassthroughPart) {
@@ -410,7 +410,7 @@ TEST(XlsbDefaultPassthrough, RejectsDuplicatePassthroughPart) {
   auto result = io::xlsb::read_xlsb(SpanOf(archive));
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kIoZipCorrupt);
-  EXPECT_NE(result.error().context.find("duplicate_entry=xl/media/image1.PNG"), std::string::npos);
+  EXPECT_NE(result.error().context().find("duplicate_entry=xl/media/image1.PNG"), std::string::npos);
 }
 
 TEST(XlsbDefaultPassthrough, WriterDropsGeneratedPathCollision) {
@@ -421,7 +421,7 @@ TEST(XlsbDefaultPassthrough, WriterDropsGeneratedPathCollision) {
                             PassthroughPart{"xl/media/image1.png", "", ToBytes("image")},
                             PassthroughPart{"xl/media/image1.png", "", ToBytes("duplicate")}});
   auto save_or = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message << " | " << save_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message() << " | " << save_or.error().context();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
   EXPECT_TRUE(zip.has_entry("xl/workbook.bin"));

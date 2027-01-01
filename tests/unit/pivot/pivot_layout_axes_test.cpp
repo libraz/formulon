@@ -86,10 +86,10 @@ TEST(PivotLayout, ProjectsOneRowOneColumnPivotToAbsoluteGrid) {
   PivotTable table = build_table(/*row=*/{0}, /*col=*/{1});
 
   auto result_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
 
   auto cells_or = layout(table, result_or.value());
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   const PivotCells& cells = cells_or.value();
 
   EXPECT_EQ(cells.top, 2U);
@@ -144,10 +144,10 @@ TEST(PivotLayout, AddsDataFieldHeaderRowForMultipleValueFields) {
   table.mutable_data_fields().push_back(std::move(count_amount));
 
   auto result_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
 
   auto cells_or = layout(table, result_or.value());
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   const PivotCells& cells = cells_or.value();
 
   EXPECT_EQ(cells.rows, 5U);  // data-field headers + row header + 2 rows + col grand total.
@@ -192,11 +192,11 @@ TEST(PivotLayout, TabularLayoutWidensToColumnFieldPivot) {
   PivotTable table = build_region_product_by_quarter_table(PivotLayout::Tabular);
 
   auto result_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
 
   PivotLayoutOptions options = ja_jp_layout_options();
   auto cells_or = layout(table, result_or.value(), options);
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message << " " << cells_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message() << " " << cells_or.error().context();
   const PivotCells& cells = cells_or.value();
 
   EXPECT_EQ(cells.rows, 9U);
@@ -288,11 +288,11 @@ TEST(PivotLayout, OutlineLayoutWidensToColumnFieldPivot) {
   PivotTable table = build_region_product_by_quarter_table(PivotLayout::Outline);
 
   auto result_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
 
   PivotLayoutOptions options = ja_jp_layout_options();
   auto cells_or = layout(table, result_or.value(), options);
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message << " " << cells_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message() << " " << cells_or.error().context();
   const PivotCells& cells = cells_or.value();
 
   EXPECT_EQ(cells.rows, 9U);
@@ -430,11 +430,11 @@ TEST(PivotLayout, TabularLayoutTwoColumnFieldsNamesOneColumnPerDepth) {
   table.mutable_data_fields().push_back(std::move(sum_amount));
 
   auto result_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
 
   PivotLayoutOptions options = ja_jp_layout_options();
   auto cells_or = layout(table, result_or.value(), options);
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message << " " << cells_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message() << " " << cells_or.error().context();
   const PivotCells& cells = cells_or.value();
 
   EXPECT_EQ(cells.rows, 10U);
@@ -521,9 +521,9 @@ TEST(PivotLayout, ColumnFieldWithoutDataFieldsLaysOutItemsAndTotalColumn) {
   table.mutable_col_field_order() = {2};
 
   auto result_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   auto cells_or = layout(table, result_or.value(), ja_jp_layout_options());
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message << " " << cells_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message() << " " << cells_or.error().context();
   const PivotCells& cells = cells_or.value();
 
   EXPECT_EQ(cells.top, 2U);
@@ -604,12 +604,12 @@ PivotCells project_column_field_only(PivotLayout layout_mode) {
   table.mutable_col_field_order() = {1};
 
   auto result_or = evaluate(table, cache);
-  EXPECT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   if (!result_or) {
     return {};
   }
   auto cells_or = layout(table, result_or.value(), ja_jp_layout_options());
-  EXPECT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message << " " << cells_or.error().context;
+  EXPECT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message() << " " << cells_or.error().context();
   return cells_or ? std::move(cells_or.value()) : PivotCells{};
 }
 

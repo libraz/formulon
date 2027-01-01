@@ -49,7 +49,7 @@ namespace {
 /// step does not complete.
 std::string SavedPart(const Workbook& wb, const char* part) {
   auto saved = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   if (!saved) {
     return {};
   }
@@ -200,9 +200,9 @@ TEST(OoxmlColumns, AdjacentEqualColumnsAreWrittenAsOneSpan) {
             std::string::npos)
       << xml;
   auto bin = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+  ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message();
   auto back = io::xlsb::read_xlsb(test::span_of(bin.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   const std::vector<ColumnLayout>& cols = back.value().workbook.sheet(0).layout().columns;
   ASSERT_EQ(cols.size(), 3U);
   EXPECT_EQ(cols[0].first, 1U);
@@ -220,18 +220,18 @@ TEST(OoxmlColumns, TheBestFitMarkOfAColumnSurvivesEverySave) {
     Workbook wb = Workbook::create_empty();
     if (from_xlsb) {
       auto loaded = io::xlsb::read_xlsb(test::span_of(bytes));
-      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
       wb = std::move(loaded.value().workbook);
     } else {
       auto loaded = io::read_ooxml(test::span_of(bytes));
-      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
       wb = std::move(loaded.value().workbook);
     }
     EXPECT_NE(SavedPart(wb, "xl/worksheets/sheet1.xml").find(kExcelCol), std::string::npos);
     auto bin = io::xlsb::write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+    ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message();
     auto back = io::xlsb::read_xlsb(test::span_of(bin.value()));
-    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
     EXPECT_NE(SavedPart(back.value().workbook, "xl/worksheets/sheet1.xml").find(kExcelCol), std::string::npos);
   }
 }
@@ -279,9 +279,9 @@ TEST(OoxmlColumns, AdjacentColumnsDifferingInOneAttributeStayTwoSpans) {
     EXPECT_NE(xml.find("<col min=\"2\" max=\"2\""), std::string::npos) << xml;
     EXPECT_NE(xml.find("<col min=\"3\" max=\"3\""), std::string::npos) << xml;
     auto bin = io::xlsb::write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+    ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message();
     auto back = io::xlsb::read_xlsb(test::span_of(bin.value()));
-    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
     const std::vector<ColumnLayout>& cols = back.value().workbook.sheet(0).layout().columns;
     ASSERT_EQ(cols.size(), 2U);
     EXPECT_EQ(cols[0].last, 1U);
@@ -312,7 +312,7 @@ TEST(OoxmlDynamicArrayMetadata, SpillAnchorsFromARealFixtureKeepCmOnResave) {
       test::read_file_bytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/formula_corpus.xlsx");
   ASSERT_FALSE(bytes.empty());
   auto loaded = io::read_ooxml(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
 
   const std::string saved_sheet = SavedPart(loaded.value().workbook, "xl/worksheets/sheet1.xml");
   EXPECT_NE(saved_sheet.find("<c r=\"G1\" cm=\"1\""), std::string::npos) << saved_sheet;
@@ -1108,9 +1108,9 @@ TEST(OoxmlDynamicArrayMetadata, FreshWorkbookGeneratesTheMetadataItsCmNames) {
   // The mark survives a reload. The reader consumes the standard part rather
   // than keeping it verbatim, and the resave generates the same part again.
   auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto reloaded = io::read_ooxml(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   EXPECT_TRUE(reloaded.value().workbook.sheet(0).cell_at(0, 1)->dynamic_array);
   for (const PassthroughPart& part : reloaded.value().workbook.passthrough_parts()) {
     EXPECT_NE(part.path, "xl/metadata.xml");
@@ -1309,7 +1309,7 @@ TEST(OoxmlPrinterSettings, PresentBodyPartKeepsTheRelationship) {
 TEST(OoxmlPrinterSettings, MissingBodyPartDropsTheRelationshipAndTheReference) {
   const Workbook wb = WorkbookWithPrinterSettings(/*with_body_part=*/false);
   auto saved = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
 
   std::string sheet_xml;
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value().bytes), "xl/worksheets/sheet1.xml", &sheet_xml));
@@ -1399,7 +1399,7 @@ TEST(OoxmlDrawing, PresentBodyPartKeepsTheRelationship) {
 TEST(OoxmlDrawing, MissingBodyPartDropsTheRelationshipAndTheReference) {
   const Workbook wb = WorkbookWithDrawing(/*with_body_part=*/false);
   auto saved = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
 
   std::string sheet_xml;
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value().bytes), "xl/worksheets/sheet1.xml", &sheet_xml));
@@ -1440,7 +1440,7 @@ TEST(OoxmlSheetRels, EveryInternalRelationshipNamesAWrittenPart) {
   wb.set_external_links({link});
 
   auto saved = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::vector<std::uint8_t>& package = saved.value().bytes;
 
   // Enumerated from the archive rather than from a fixed list, so a rels
@@ -1501,7 +1501,7 @@ TEST(OoxmlSheetRels, DroppedUnknownRelationshipIsCounted) {
   wb.sheet(0).set_unknown_relationships({rel});
 
   auto saved = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   // The package never had the part, so dropping the relationship loses nothing.
   EXPECT_EQ(saved.value().diagnostics.dropped_relationship_count, 0U);
 }
@@ -1517,7 +1517,7 @@ TEST(OoxmlExternalLinks, PresentBodyPartKeepsBothHalvesOfTheReference) {
 TEST(OoxmlExternalLinks, MissingBodyPartIsGeneratedFromTheModel) {
   const Workbook wb = WorkbookWithExternalLink(/*with_body_part=*/false);
   auto saved = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const io::ByteSpan pkg = test::span_of(saved.value().bytes);
 
   std::string workbook_xml;
@@ -1569,7 +1569,7 @@ TEST(OoxmlWorkbookRelationships, RootCustomXmlUsesWorkbookRelativeTargetAndSurvi
   wb.sheet(0).set_unknown_relationships({UnknownRelationship{"rId7", custom_type, sheet_custom_xml.path, false}});
 
   auto first = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
   std::string first_rels;
   ASSERT_TRUE(test::extract_part(test::span_of(first.value()), "xl/_rels/workbook.xml.rels", &first_rels));
   EXPECT_NE(first_rels.find("Target=\"../customXml/item1.xml\""), std::string::npos) << first_rels;
@@ -1581,7 +1581,7 @@ TEST(OoxmlWorkbookRelationships, RootCustomXmlUsesWorkbookRelativeTargetAndSurvi
   EXPECT_NE(first_sheet_rels.find("Target=\"../../customXml/item2.xml\""), std::string::npos) << first_sheet_rels;
 
   auto loaded = io::read_ooxml(test::span_of(first.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ASSERT_EQ(loaded.value().workbook.unknown_workbook_rels().size(), 2U);
   EXPECT_EQ(loaded.value().workbook.unknown_workbook_rels()[0].target, custom_xml.path);
   EXPECT_EQ(loaded.value().workbook.unknown_workbook_rels()[1].target, "https://example.test/book.xlsx");
@@ -1590,7 +1590,7 @@ TEST(OoxmlWorkbookRelationships, RootCustomXmlUsesWorkbookRelativeTargetAndSurvi
   EXPECT_EQ(loaded.value().workbook.sheet(0).unknown_relationships()[0].target, sheet_custom_xml.path);
 
   auto second = io::write_ooxml(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message;
+  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message();
   std::string second_rels;
   ASSERT_TRUE(test::extract_part(test::span_of(second.value()), "xl/_rels/workbook.xml.rels", &second_rels));
   EXPECT_NE(second_rels.find("Target=\"../customXml/item1.xml\""), std::string::npos) << second_rels;
@@ -1635,7 +1635,7 @@ TEST(OoxmlWorkbookPr, DateFlagSyncsCanonicalAttributesAndPreservesMalformedLegac
     wb.set_date1904(c.date1904);
 
     auto saved = io::write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     std::string workbook_xml;
     ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/workbook.xml", &workbook_xml));
     EXPECT_NE(workbook_xml.find(c.required), std::string::npos) << workbook_xml;
@@ -1645,7 +1645,7 @@ TEST(OoxmlWorkbookPr, DateFlagSyncsCanonicalAttributesAndPreservesMalformedLegac
 
     if (c.reload) {
       auto reloaded = io::read_ooxml(test::span_of(saved.value()));
-      ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+      ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
       EXPECT_EQ(reloaded.value().workbook.date1904(), c.date1904);
       EXPECT_NE(reloaded.value().workbook.workbook_pr_xml().find("codeName=\"Book\""), std::string::npos);
     }
@@ -1699,14 +1699,14 @@ TEST(WorksheetChildren, RealExcelSheetKeepsAnUnmodelledChildAndItsRelationship) 
   const std::vector<std::uint8_t> bytes = test::read_file_bytes(kCustomPropertiesWorkbook);
   ASSERT_FALSE(bytes.empty());
   auto loaded = io::read_ooxml(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
 
   const std::string saved_sheet = SavedPart(loaded.value().workbook, "xl/worksheets/sheet1.xml");
   ASSERT_NE(saved_sheet.find("<customProperties>"), std::string::npos) << saved_sheet;
   EXPECT_NE(saved_sheet.find("name=\"OrphanNamesChecked\""), std::string::npos) << saved_sheet;
 
   auto saved = io::write_ooxml(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string sheet_rels;
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/_rels/sheet1.xml.rels", &sheet_rels));
   EXPECT_NE(sheet_rels.find("customProperty1.bin"), std::string::npos) << sheet_rels;
@@ -1732,7 +1732,7 @@ TEST(WorksheetChildren, SavedSheetChildrenFollowTheSchemaSequence) {
     const std::vector<std::uint8_t> bytes = test::read_file_bytes(std::string(FORMULON_FIXTURES_DIR) + fixture);
     ASSERT_FALSE(bytes.empty()) << fixture;
     auto loaded = io::read_ooxml(test::span_of(bytes));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << fixture << ": " << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << fixture << ": " << loaded.error().message();
 
     const std::string saved_sheet = SavedPart(loaded.value().workbook, "xl/worksheets/sheet1.xml");
     pugi::xml_document doc;
@@ -1755,7 +1755,7 @@ TEST(WorksheetChildren, UnmodelledChildIsPreservedWithoutBeingNamedInAdvance) {
       test::read_file_bytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsb_fidelity_base.xlsx");
   ASSERT_FALSE(bytes.empty());
   auto loaded = io::read_ooxml(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
 
   Workbook wb = std::move(loaded.value().workbook);
   WorksheetRawExtensions& raw = wb.sheet(0).mutable_raw_extensions();
@@ -1800,9 +1800,9 @@ TEST(OoxmlDefinedNames, FormulaGainsTheFutureFunctionStoragePrefix) {
       << wb_xml;
 
   auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto loaded = io::read_ooxml(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ASSERT_EQ(loaded.value().workbook.defined_names().size(), 1U);
   EXPECT_EQ(loaded.value().workbook.defined_names()[0].formula, "XLOOKUP(A1,B1:B10,C1:C10)");
 }
@@ -1822,9 +1822,9 @@ TEST(OoxmlDefinedNames, FormulaControlCharacterSurvivesTheOoxmlEscape) {
   EXPECT_EQ(wb_xml.find('\x01'), std::string::npos) << "a raw control byte must not reach the XML part";
 
   auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto loaded = io::read_ooxml(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ASSERT_EQ(loaded.value().workbook.defined_names().size(), 1U);
   EXPECT_EQ(loaded.value().workbook.defined_names()[0].formula, formula);
 }

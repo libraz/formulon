@@ -79,7 +79,7 @@ std::string ExcelFixture(std::string_view relative) {
 Workbook LoadXlsx(std::string_view relative) {
   const std::vector<std::uint8_t> bytes = ReadFileBytes(ExcelFixture(relative));
   auto read_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read_or)) << relative << ": " << (read_or ? "" : read_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(read_or)) << relative << ": " << (read_or ? "" : read_or.error().message());
   if (!read_or) {
     return Workbook::create_empty();
   }
@@ -93,7 +93,7 @@ Workbook LoadXlsx(std::string_view relative) {
 Workbook LoadXlsb(std::string_view relative) {
   const std::vector<std::uint8_t> bytes = ReadFileBytes(ExcelFixture(relative));
   auto read_or = io::xlsb::read_xlsb(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read_or)) << relative << ": " << (read_or ? "" : read_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(read_or)) << relative << ": " << (read_or ? "" : read_or.error().message());
   if (!read_or) {
     return Workbook::create_empty();
   }
@@ -142,7 +142,7 @@ std::map<std::string, std::string> Entries(const std::vector<std::uint8_t>& arch
 SavedPivot SaveXlsx(const Workbook& wb) {
   SavedPivot saved;
   auto bytes_or = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(bytes_or)) << (bytes_or ? "" : bytes_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(bytes_or)) << (bytes_or ? "" : bytes_or.error().message());
   if (!bytes_or) {
     return saved;
   }
@@ -251,7 +251,7 @@ TEST(PivotSaveItems, OffAxisTextFieldKeepsABareSharedItemsAndInlineRecords) {
   Workbook wb = LoadXlsx("pivot_autosort/as1.xlsx");
   ASSERT_NE(FirstPivot(wb), nullptr);
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   std::string cache;
   std::string records;
   for (const auto& [entry, body] : Entries(bytes_or.value())) {
@@ -278,7 +278,7 @@ TEST(PivotSaveItems, UneditedXlsbPivotKeepsItsRetainedPartFingerprint) {
   }
   EXPECT_EQ(checked, 1U);
   auto saved = io::xlsb::write_xlsb_with_result(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
 }
 
 // Excel saves a cache holding rich values with its records in a richPivotRecords part (pivotCacheRecords schema)
@@ -294,7 +294,7 @@ TEST(PivotSaveItems, RichPivotRecordsAreReadAndWrittenBackInExcelsShape) {
     EXPECT_EQ(wb.pivot_caches().front()->records().size(), 4U);
 
     auto bytes_or = io::write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
     const std::map<std::string, std::string> saved = Entries(bytes_or.value());
     EXPECT_EQ(saved.count("xl/pivotCache/pivotCacheRecords1.xml"), 0U);
     ASSERT_EQ(saved.count("xl/pivotCache/richPivotRecords1.xml"), 1U);
@@ -318,7 +318,7 @@ TEST(PivotSaveItems, RichPivotRecordsAreReadAndWrittenBackInExcelsShape) {
     EXPECT_TRUE(Contains(definition, "<xprd:richInfo pivotCacheGuid=")) << definition;
 
     auto reread = io::read_ooxml(io::ByteSpan{bytes_or.value().data(), bytes_or.value().size()});
-    ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+    ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
     ASSERT_EQ(reread.value().workbook.pivot_caches().size(), 1U);
     EXPECT_EQ(reread.value().workbook.pivot_caches().front()->records().size(), 4U);
   }
@@ -356,7 +356,7 @@ TEST(PivotSaveItems, OlderCacheSavesExcel16118sAutorefreshExtension) {
     const std::string_view older(c.older);
     Workbook wb = older.substr(older.size() - 5) == ".xlsb" ? LoadXlsb(older) : LoadXlsx(older);
     auto bytes_or = io::write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
     EXPECT_EQ(CacheExtensions(Entries(bytes_or.value())), expected);
   }
 }
@@ -394,7 +394,7 @@ TEST(PivotSaveItems, ExternalSourceCacheLoadsSavesAsReadAndRefusesRefresh) {
   const std::vector<std::uint8_t> package = Pack(entries);
 
   auto read_or = io::read_ooxml(io::ByteSpan{package.data(), package.size()});
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   Workbook wb = std::move(read_or.value().workbook);
   ASSERT_NE(FirstPivot(wb), nullptr);
   ASSERT_EQ(wb.pivot_caches().size(), 1U);
@@ -536,14 +536,14 @@ TEST(PivotSaveItems, UnreadablePivotGroupLoadsUnmodelledAndSavesAsRead) {
   const std::map<std::string, std::string> fixture = Entries(ReadFileBytes(ExcelFixture("pivot_blank_item.xlsx")));
   const std::vector<std::uint8_t> clean = Pack(fixture);
   auto baseline = io::read_ooxml(io::ByteSpan{clean.data(), clean.size()});
-  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message();
   for (const PivotCorruption& c : kPivotCorruptions) {
     SCOPED_TRACE(c.what);
     std::map<std::string, std::string> entries = fixture;
     ASSERT_TRUE(ReplaceIn(entries, c.part, c.from, c.to));
     const std::vector<std::uint8_t> package = Pack(entries);
     auto read_or = io::read_ooxml(io::ByteSpan{package.data(), package.size()});
-    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
     EXPECT_EQ(read_or.value().diagnostics.skipped_feature_count,
               baseline.value().diagnostics.skipped_feature_count + 2U);
     Workbook wb = std::move(read_or.value().workbook);
@@ -556,13 +556,13 @@ TEST(PivotSaveItems, UnreadablePivotGroupLoadsUnmodelledAndSavesAsRead) {
     EXPECT_NE(wb.sheet(0).cell_at(2, 0), nullptr);
 
     auto bytes_or = io::write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
     const std::map<std::string, std::string> written = Entries(bytes_or.value());
     ExpectSourceGroupKept(entries, written);
 
     // The saved book loads again, the group still unmodelled.
     auto again = io::read_ooxml(io::ByteSpan{bytes_or.value().data(), bytes_or.value().size()});
-    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
     EXPECT_TRUE(again.value().workbook.pivot_caches().empty());
   }
 }
@@ -574,7 +574,7 @@ TEST(PivotSaveItems, UnreadablePivotGroupLeavesAnotherGroupModelled) {
   ASSERT_TRUE(ReplaceIn(entries, kTablePart, "<location ", "<location<"));
   const std::vector<std::uint8_t> package = Pack(entries);
   auto read_or = io::read_ooxml(io::ByteSpan{package.data(), package.size()});
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   Workbook wb = std::move(read_or.value().workbook);
   ASSERT_EQ(wb.pivot_caches().size(), 1U);
   EXPECT_EQ(wb.pivot_caches().front()->cache_id(), 13U);
@@ -582,7 +582,7 @@ TEST(PivotSaveItems, UnreadablePivotGroupLeavesAnotherGroupModelled) {
   EXPECT_EQ(wb.sheet(0).pivot_tables().front()->pivot_cache_id(), 13U);
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   const std::map<std::string, std::string> written = Entries(bytes_or.value());
   ExpectSourceGroupKept(entries, written);
   EXPECT_FALSE(AttrAfter(written.at("xl/workbook.xml"), "<pivotCache cacheId=\"13\"", "r:id").empty());
@@ -596,7 +596,7 @@ TEST(PivotSaveItems, UnreadablePivotGroupLeavesAnotherGroupModelled) {
   EXPECT_EQ(definitions, 2U);
 
   auto again = io::read_ooxml(io::ByteSpan{bytes_or.value().data(), bytes_or.value().size()});
-  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
   ASSERT_EQ(again.value().workbook.pivot_caches().size(), 1U);
   EXPECT_EQ(again.value().workbook.pivot_caches().front()->cache_id(), 13U);
   EXPECT_EQ(again.value().workbook.sheet(0).pivot_tables().size(), 1U);
@@ -608,9 +608,9 @@ TEST(PivotSaveItems, UnreadablePivotGroupIsLeftOutOfAnXlsbSave) {
   ASSERT_TRUE(ReplaceIn(entries, kDefinitionPart, "<cacheFields ", "<cacheFields<"));
   const std::vector<std::uint8_t> package = Pack(entries);
   auto read_or = io::read_ooxml(io::ByteSpan{package.data(), package.size()});
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   auto saved = io::xlsb::write_xlsb_with_result(read_or.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_GE(saved.value().diagnostics.deferred_feature_count, 2U);
   EXPECT_EQ(saved.value().diagnostics.dropped_relationship_count, 0U);
   for (const auto& [name, body] : Entries(saved.value().bytes)) {
@@ -618,7 +618,7 @@ TEST(PivotSaveItems, UnreadablePivotGroupIsLeftOutOfAnXlsbSave) {
     EXPECT_FALSE(Contains(body, "pivotTable+xml")) << name;
   }
   auto reread = io::xlsb::read_xlsb(io::ByteSpan{saved.value().bytes.data(), saved.value().bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
 }
 
 constexpr const char* kGroupParts[] = {kTablePart, kTableRels, kDefinitionPart, kDefinitionRels, kRecordsPart};
@@ -646,14 +646,14 @@ std::map<std::string, std::string> UnmodelledXlsbGroupSource() {
 Workbook ReadXlsxEntries(const std::map<std::string, std::string>& entries) {
   const std::vector<std::uint8_t> package = Pack(entries);
   auto read_or = io::read_ooxml(io::ByteSpan{package.data(), package.size()});
-  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message());
   return read_or ? std::move(read_or.value().workbook) : Workbook::create_empty();
 }
 
 Workbook ReadXlsbEntries(const std::map<std::string, std::string>& entries) {
   const std::vector<std::uint8_t> package = Pack(entries);
   auto read_or = io::xlsb::read_xlsb(io::ByteSpan{package.data(), package.size()});
-  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message());
   return read_or ? std::move(read_or.value().workbook) : Workbook::create_empty();
 }
 
@@ -678,7 +678,7 @@ constexpr PivotCorruption kRecordsCorruptions[] = {
 /// The records part a save writes for `wb`, or empty.
 std::string SavedRecords(const Workbook& wb) {
   auto bytes_or = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(bytes_or)) << (bytes_or ? "" : bytes_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(bytes_or)) << (bytes_or ? "" : bytes_or.error().message());
   if (!bytes_or) {
     return {};
   }
@@ -701,7 +701,7 @@ TEST(PivotSaveItems, UnreadableRecordsKeepTheGroupModelledAndSaveAsRead) {
   ASSERT_FALSE(refreshed_records.empty());
   const std::vector<std::uint8_t> clean_package = Pack(fixture);
   auto baseline = io::read_ooxml(io::ByteSpan{clean_package.data(), clean_package.size()});
-  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message();
 
   for (const PivotCorruption& c : kRecordsCorruptions) {
     SCOPED_TRACE(c.what);
@@ -709,7 +709,7 @@ TEST(PivotSaveItems, UnreadableRecordsKeepTheGroupModelledAndSaveAsRead) {
     ASSERT_TRUE(ReplaceIn(entries, c.part, c.from, c.to));
     const std::vector<std::uint8_t> package = Pack(entries);
     auto read_or = io::read_ooxml(io::ByteSpan{package.data(), package.size()});
-    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
     EXPECT_EQ(read_or.value().diagnostics.skipped_feature_count,
               baseline.value().diagnostics.skipped_feature_count + 1U);
     Workbook wb = std::move(read_or.value().workbook);
@@ -731,7 +731,7 @@ TEST(PivotSaveItems, UnreadableRecordsKeepTheGroupModelledAndSaveAsRead) {
     }
 
     auto bytes_or = io::write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
     const std::map<std::string, std::string> written = Entries(bytes_or.value());
     ASSERT_EQ(written.count(kRecordsPart), 1U);
     EXPECT_EQ(written.at(kRecordsPart), entries.at(kRecordsPart));
@@ -744,15 +744,15 @@ TEST(PivotSaveItems, UnreadableRecordsKeepTheGroupModelledAndSaveAsRead) {
 
     // The saved book loads into the same state.
     auto again = io::read_ooxml(io::ByteSpan{bytes_or.value().data(), bytes_or.value().size()});
-    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
     ASSERT_EQ(again.value().workbook.pivot_caches().size(), 1U);
     EXPECT_EQ(again.value().workbook.pivot_caches().front()->unread_records_xml(), entries.at(kRecordsPart));
 
     // An .xlsb save cannot carry XML records: the cache is written with its records invalid.
     auto xlsb = io::xlsb::write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
     auto xlsb_again = io::xlsb::read_xlsb(io::ByteSpan{xlsb.value().bytes.data(), xlsb.value().bytes.size()});
-    ASSERT_TRUE(static_cast<bool>(xlsb_again)) << xlsb_again.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb_again)) << xlsb_again.error().message();
     ASSERT_EQ(xlsb_again.value().workbook.pivot_caches().size(), 1U);
     EXPECT_TRUE(xlsb_again.value().workbook.pivot_caches().front()->records_invalid());
     EXPECT_TRUE(xlsb_again.value().workbook.pivot_caches().front()->unread_records_xml().empty());
@@ -815,18 +815,18 @@ TEST(PivotSaveItems, UnreadableXlsbRecordsKeepTheGroupModelledAndSaveAsRead) {
 
   const std::vector<std::uint8_t> clean_package = Pack(fixture);
   auto clean_or = io::xlsb::read_xlsb(SpanOf(clean_package));
-  ASSERT_TRUE(static_cast<bool>(clean_or)) << clean_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(clean_or)) << clean_or.error().message();
   const Workbook& clean = clean_or.value().workbook;
   ASSERT_EQ(clean.pivot_caches().size(), 1U);
   const std::size_t record_count = clean.pivot_caches().front()->records().size();
   const std::uint32_t cache_id = clean.pivot_caches().front()->cache_id();
   auto clean_saved = io::xlsb::write_xlsb_with_result(clean);
-  ASSERT_TRUE(static_cast<bool>(clean_saved)) << clean_saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(clean_saved)) << clean_saved.error().message();
   const std::map<std::string, std::string> clean_written = Entries(clean_saved.value().bytes);
   Workbook clean_refreshed = ReadXlsbEntries(fixture);
   ASSERT_TRUE(clean_refreshed.refresh_pivot_cache(cache_id, eval::default_registry()).has_value());
   auto refreshed_saved = io::xlsb::write_xlsb_with_result(clean_refreshed);
-  ASSERT_TRUE(static_cast<bool>(refreshed_saved)) << refreshed_saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(refreshed_saved)) << refreshed_saved.error().message();
   const std::string refreshed_records = Entries(refreshed_saved.value().bytes).at(kXlsbRecords);
 
   const struct {
@@ -838,7 +838,7 @@ TEST(PivotSaveItems, UnreadableXlsbRecordsKeepTheGroupModelledAndSaveAsRead) {
     const std::string& bad = c.entries->at(kXlsbRecords);
     const std::vector<std::uint8_t> package = Pack(*c.entries);
     auto read_or = io::xlsb::read_xlsb(SpanOf(package));
-    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
     EXPECT_EQ(read_or.value().skipped_feature_count, clean_or.value().skipped_feature_count + 1U);
     Workbook wb = std::move(read_or.value().workbook);
     EXPECT_TRUE(wb.unmodelled_pivot_caches().empty());
@@ -863,7 +863,7 @@ TEST(PivotSaveItems, UnreadableXlsbRecordsKeepTheGroupModelledAndSaveAsRead) {
 
     // An .xlsb save writes the stream as read and the definition the clean book saves.
     auto saved = io::xlsb::write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     const std::map<std::string, std::string> written = Entries(saved.value().bytes);
     ASSERT_EQ(written.count(kXlsbRecords), 1U);
     EXPECT_EQ(written.at(kXlsbRecords), bad);
@@ -875,22 +875,22 @@ TEST(PivotSaveItems, UnreadableXlsbRecordsKeepTheGroupModelledAndSaveAsRead) {
     auto parts = io::xlsb::pivot_cache_to_xlsb(cache, {}, false, ExcelHost::kMac365, "rId1");
     auto clean_parts =
         io::xlsb::pivot_cache_to_xlsb(*clean.pivot_caches().front(), {}, false, ExcelHost::kMac365, "rId1");
-    ASSERT_TRUE(static_cast<bool>(parts)) << parts.error().message;
-    ASSERT_TRUE(static_cast<bool>(clean_parts)) << clean_parts.error().message;
+    ASSERT_TRUE(static_cast<bool>(parts)) << parts.error().message();
+    ASSERT_TRUE(static_cast<bool>(clean_parts)) << clean_parts.error().message();
     EXPECT_EQ(parts.value().definition, clean_parts.value().definition);
     EXPECT_EQ(std::string(parts.value().records.begin(), parts.value().records.end()), bad);
 
     // The saved book loads into the same state.
     auto again = io::xlsb::read_xlsb(SpanOf(saved.value().bytes));
-    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
     ASSERT_EQ(again.value().workbook.pivot_caches().size(), 1U);
     EXPECT_EQ(again.value().workbook.pivot_caches().front()->unread_records_xlsb(), cache.unread_records_xlsb());
 
     // An .xlsx save cannot carry binary records: the cache is written with its records invalid.
     auto xlsx = io::write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
     auto xlsx_again = io::read_ooxml(SpanOf(xlsx.value()));
-    ASSERT_TRUE(static_cast<bool>(xlsx_again)) << xlsx_again.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx_again)) << xlsx_again.error().message();
     ASSERT_EQ(xlsx_again.value().workbook.pivot_caches().size(), 1U);
     EXPECT_TRUE(xlsx_again.value().workbook.pivot_caches().front()->records_invalid());
     EXPECT_TRUE(xlsx_again.value().workbook.pivot_caches().front()->unread_records_xml().empty());
@@ -902,7 +902,7 @@ TEST(PivotSaveItems, UnreadableXlsbRecordsKeepTheGroupModelledAndSaveAsRead) {
     EXPECT_TRUE(wb.pivot_caches().front()->unread_records_xlsb().empty());
     EXPECT_EQ(wb.pivot_caches().front()->records().size(), record_count);
     auto after = io::xlsb::write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(after)) << after.error().message;
+    ASSERT_TRUE(static_cast<bool>(after)) << after.error().message();
     EXPECT_EQ(Entries(after.value().bytes).at(kXlsbRecords), refreshed_records);
   }
 }
@@ -1044,7 +1044,7 @@ std::vector<ReferenceEdit> XlsxReferenceEdits() {
        },
        [](Workbook& wb) {
          auto moved = wb.move_cells(1, MergeRange{40, 10, 40, 10}, 42, 10);
-         EXPECT_TRUE(static_cast<bool>(moved)) << (moved ? std::string() : moved.error().message);
+         EXPECT_TRUE(static_cast<bool>(moved)) << (moved ? std::string() : moved.error().message());
          return moved.has_value();
        }},
       {"resize_table", AddSalesTable,
@@ -1099,17 +1099,17 @@ TEST(PivotSaveItems, StaleUnmodelledPivotGroupIsLeftOutAfterEachReferenceEdit) {
     ASSERT_TRUE(c.setup(wb));
     ASSERT_EQ(wb.reference_epoch(), 0U);
     auto xlsx_baseline = io::write_ooxml_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsx_baseline)) << xlsx_baseline.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx_baseline)) << xlsx_baseline.error().message();
     ExpectSourceGroupKept(source, Entries(xlsx_baseline.value().bytes));
     auto xlsb_baseline = io::xlsb::write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsb_baseline)) << xlsb_baseline.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb_baseline)) << xlsb_baseline.error().message();
 
     ASSERT_TRUE(c.edit(wb));
     EXPECT_NE(wb.reference_epoch(), 0U);
 
     LogCapture log;
     auto xlsx = io::write_ooxml_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
     EXPECT_TRUE(Contains(log.records(), "pivot.skipped")) << log.records();
     EXPECT_TRUE(Contains(log.records(), "dropped at save after a reference edit")) << log.records();
     EXPECT_EQ(xlsx.value().diagnostics.deferred_feature_count,
@@ -1118,19 +1118,19 @@ TEST(PivotSaveItems, StaleUnmodelledPivotGroupIsLeftOutAfterEachReferenceEdit) {
     const std::vector<std::string> xlsx_findings = test::ValidateXlsxPackage(SpanOf(xlsx.value().bytes));
     EXPECT_TRUE(xlsx_findings.empty()) << xlsx_findings.front();
     auto reread = io::read_ooxml(SpanOf(xlsx.value().bytes));
-    ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+    ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
     EXPECT_TRUE(reread.value().workbook.unmodelled_pivot_caches().empty());
 
     // An .xlsb save already leaves the .xlsx group out; the edit does not count it twice.
     auto xlsb = io::xlsb::write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
     EXPECT_EQ(xlsb.value().diagnostics.deferred_feature_count,
               xlsb_baseline.value().diagnostics.deferred_feature_count);
     ExpectNoPivotGroup(Entries(xlsb.value().bytes), "xl/workbook.bin");
     const std::vector<std::string> xlsb_findings = test::ValidateXlsbPackage(SpanOf(xlsb.value().bytes));
     EXPECT_TRUE(xlsb_findings.empty()) << xlsb_findings.front();
     auto reread_xlsb = io::xlsb::read_xlsb(SpanOf(xlsb.value().bytes));
-    ASSERT_TRUE(static_cast<bool>(reread_xlsb)) << reread_xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(reread_xlsb)) << reread_xlsb.error().message();
   }
 }
 
@@ -1160,12 +1160,12 @@ TEST(PivotSaveItems, StaleUnmodelledPivotGroupIsLeftOutAfterAPivotEdit) {
     ASSERT_EQ(twin.sheet(0).pivot_tables().size(), 1U);
     ASSERT_TRUE(c.edit(twin));
     auto baseline = io::write_ooxml_with_result(twin);
-    ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+    ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message();
 
     ASSERT_TRUE(c.edit(wb));
     EXPECT_NE(wb.reference_epoch(), 0U);
     auto saved = io::write_ooxml_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(saved.value().diagnostics.deferred_feature_count,
               baseline.value().diagnostics.deferred_feature_count + 1U);
     const std::map<std::string, std::string> written = Entries(saved.value().bytes);
@@ -1189,7 +1189,7 @@ TEST(PivotSaveItems, StaleUnmodelledPivotGroupIsLeftOutAfterAPivotEdit) {
     const std::vector<std::string> findings = test::ValidateXlsxPackage(SpanOf(saved.value().bytes));
     EXPECT_TRUE(findings.empty()) << findings.front();
     auto reread = io::read_ooxml(SpanOf(saved.value().bytes));
-    ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+    ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
     EXPECT_EQ(reread.value().workbook.sheet(0).pivot_tables().size(), wb.sheet(0).pivot_tables().size());
     EXPECT_TRUE(reread.value().workbook.unmodelled_pivot_caches().empty());
   }
@@ -1213,25 +1213,25 @@ TEST(PivotSaveItems, StaleUnmodelledXlsbPivotGroupIsLeftOutAfterAReferenceEdit) 
     ASSERT_TRUE(wb.pivot_caches().empty());
     ASSERT_TRUE(c.setup(wb));
     auto xlsb_baseline = io::xlsb::write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsb_baseline)) << xlsb_baseline.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb_baseline)) << xlsb_baseline.error().message();
     auto xlsx_baseline = io::write_ooxml_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsx_baseline)) << xlsx_baseline.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx_baseline)) << xlsx_baseline.error().message();
 
     ASSERT_TRUE(c.edit(wb));
     EXPECT_NE(wb.reference_epoch(), 0U);
     auto xlsb = io::xlsb::write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
     EXPECT_EQ(xlsb.value().diagnostics.deferred_feature_count,
               xlsb_baseline.value().diagnostics.deferred_feature_count + 1U);
     ExpectNoPivotGroup(Entries(xlsb.value().bytes), "xl/workbook.bin");
     const std::vector<std::string> findings = test::ValidateXlsbPackage(SpanOf(xlsb.value().bytes));
     EXPECT_TRUE(findings.empty()) << findings.front();
     auto reread = io::xlsb::read_xlsb(SpanOf(xlsb.value().bytes));
-    ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+    ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
 
     // An .xlsx save already leaves the binary group out; the edit does not count it twice.
     auto xlsx = io::write_ooxml_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
     EXPECT_EQ(xlsx.value().diagnostics.deferred_feature_count,
               xlsx_baseline.value().diagnostics.deferred_feature_count);
     ExpectNoPivotGroup(Entries(xlsx.value().bytes), "xl/workbook.xml");
@@ -1262,9 +1262,9 @@ TEST(PivotSaveItems, AStaleUnmodelledGroupLeavesItsPartNumbersToTheGeneratedGrou
   ASSERT_TRUE(twin.move_pivot(0, 0, 20, 3).has_value());
 
   auto saved = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto baseline = io::write_ooxml_with_result(twin);
-  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message();
   const std::vector<std::string> names = PivotPartNames(Entries(saved.value().bytes));
   EXPECT_EQ(names, PivotPartNames(Entries(baseline.value().bytes)));
   EXPECT_EQ(std::count(names.begin(), names.end(), std::string("xl/pivotTables/pivotTable1.xml")), 1);
@@ -1301,9 +1301,9 @@ TEST(PivotSaveItems, AStaleUnmodelledXlsbGroupLeavesItsPartNumbersToTheGenerated
   ASSERT_TRUE(twin.move_pivot(sheet, 0, 60, 12).has_value());
 
   auto saved = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto baseline = io::xlsb::write_xlsb_with_result(twin);
-  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message();
   const std::vector<std::string> names = PivotPartNames(Entries(saved.value().bytes));
   EXPECT_EQ(names, PivotPartNames(Entries(baseline.value().bytes)));
   EXPECT_EQ(std::count(names.begin(), names.end(), std::string("xl/pivotTables/pivotTable1.bin")), 1);
@@ -1324,15 +1324,15 @@ TEST(PivotSaveItems, UnmodelledPivotGroupIsKeptVerbatimAcrossNonReferenceEdits) 
   wb.sheet(1).mutable_raw_extensions() = WorksheetRawExtensions{};
   ASSERT_TRUE(wb.set_cell_value(1, 40, 10, Value::number(7)).has_value());
   auto copied = wb.copy_cells(1, MergeRange{40, 10, 40, 10}, 42, 10);
-  ASSERT_TRUE(static_cast<bool>(copied)) << copied.error().message;
+  ASSERT_TRUE(static_cast<bool>(copied)) << copied.error().message();
   EXPECT_EQ(wb.reference_epoch(), 0U);
 
   auto saved = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   ExpectSourceGroupKept(source, Entries(saved.value().bytes));
 
   auto reread = io::read_ooxml(SpanOf(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
   const Workbook& again = reread.value().workbook;
   EXPECT_EQ(again.reference_epoch(), 0U);
   for (const char* path : kGroupParts) {
@@ -1341,7 +1341,7 @@ TEST(PivotSaveItems, UnmodelledPivotGroupIsKeptVerbatimAcrossNonReferenceEdits) 
     EXPECT_EQ(part->retained_origin, PassthroughPart::RetainedOrigin::kUnmodelledPivot) << path;
   }
   auto resaved = io::write_ooxml_with_result(again);
-  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message;
+  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message();
   ExpectSourceGroupKept(source, Entries(resaved.value().bytes));
 }
 
@@ -1355,7 +1355,7 @@ TEST(PivotSaveItems, UnmodelledXlsbPivotGroupIsKeptVerbatimAcrossNonReferenceEdi
   ASSERT_TRUE(wb.recalc(eval::default_registry()).has_value());
   EXPECT_EQ(wb.reference_epoch(), 0U);
   auto saved = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::map<std::string, std::string> written = Entries(saved.value().bytes);
   for (const char* path : kXlsbGroupParts) {
     const auto it = written.find(path);
@@ -1401,7 +1401,7 @@ TEST(PivotSaveItems, RefusedOrNoOpReferenceEditKeepsTheUnmodelledPivotGroup) {
     EXPECT_EQ(c.edit(wb), c.succeeds);
     EXPECT_EQ(wb.reference_epoch(), 0U);
     auto saved = io::write_ooxml_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     ExpectSourceGroupKept(source, Entries(saved.value().bytes));
   }
 }
@@ -1418,7 +1418,7 @@ TEST(PivotSaveItems, PivotMoveOntoItsOwnAnchorKeepsTheUnmodelledPivotGroup) {
   ASSERT_TRUE(wb.move_pivot(0, 0, row, col).has_value());
   EXPECT_EQ(wb.reference_epoch(), 0U);
   auto saved = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::map<std::string, std::string> written = Entries(saved.value().bytes);
   bool kept = false;
   for (const auto& [name, body] : written) {

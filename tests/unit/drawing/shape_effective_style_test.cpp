@@ -45,7 +45,7 @@ Workbook ReadFixture(const std::string& name) {
 ShapeEffectiveStyle Style(const Workbook& wb, std::size_t sheet, std::uint32_t id) {
   auto style = shape_effective_style(wb, sheet, id);
   if (!style) {
-    ADD_FAILURE() << "shape_effective_style failed: " << style.error().message;
+    ADD_FAILURE() << "shape_effective_style failed: " << style.error().message();
     return {};
   }
   if (!style.value()) {

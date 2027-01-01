@@ -88,7 +88,7 @@ TEST_P(PivotShowAsFixture, EngineMatchesTheValuesExcelSaved) {
   const std::vector<std::uint8_t> bytes = ReadFileBytes(path);
   ASSERT_FALSE(bytes.empty()) << "could not read " << path;
   auto read_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   const Workbook& workbook = read_or.value().workbook;
 
   const Sheet* sheet = nullptr;
@@ -106,9 +106,9 @@ TEST_P(PivotShowAsFixture, EngineMatchesTheValuesExcelSaved) {
   ASSERT_TRUE(parse_excel_profile_id("mac-365-ja_JP", &profile));
   const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(profile, TextIndexUnit::kCodePoints);
   auto result_or = pivot::evaluate(table, *cache, options);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   auto cells_or = pivot::layout(table, result_or.value(), options);
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
 
   // Excel keeps an item list without `sortType` in its authored order, so cells
   // are compared as a multiset of rendered values rather than by position.
@@ -184,15 +184,15 @@ TEST(PivotShowAsRoundTrip, X14ModeAndBaseFieldSurviveSave) {
         ReadFileBytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/pivot_show_as/" + c.file);
     ASSERT_FALSE(bytes.empty()) << c.file;
     auto first = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-    ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+    ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
     const pivot::PivotDataField* before = data_field_of(first.value().workbook);
     ASSERT_NE(before, nullptr) << c.file;
     EXPECT_EQ(before->show_as, c.mode) << c.file;
 
     auto saved = io::write_ooxml(first.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     auto second = io::read_ooxml(io::ByteSpan{saved.value().data(), saved.value().size()});
-    ASSERT_TRUE(static_cast<bool>(second)) << second.error().message;
+    ASSERT_TRUE(static_cast<bool>(second)) << second.error().message();
     const pivot::PivotDataField* after = data_field_of(second.value().workbook);
     ASSERT_NE(after, nullptr) << c.file;
     EXPECT_EQ(after->show_as, c.mode) << c.file;

@@ -93,13 +93,13 @@ std::vector<std::string> ContainerLines(const Bytes& package, bool group_records
 
 Workbook LoadXlsx(const std::string& file) {
   auto loaded = read_ooxml(SpanOf(ReadFixtureFile(Fixture(file))));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << file << ": " << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << file << ": " << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
 Bytes SaveXlsb(const Workbook& wb) {
   auto saved = write_xlsb_with_result(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value().bytes) : Bytes{};
 }
 
@@ -172,7 +172,7 @@ TEST(XlsbParitySparklineTwins, ReadMatchesXlsxTwin) {
   for (const char* c : kOpened) {
     SCOPED_TRACE(c);
     auto read = read_xlsb(SpanOf(ReadFixtureFile(Fixture(std::string(c) + ".xlsb"))));
-    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
     EXPECT_EQ(read.value().skipped_feature_count, 0U);
     ExpectSameGroups(Groups(read.value().workbook), Groups(LoadXlsx(std::string(c) + ".xlsx")));
   }
@@ -183,7 +183,7 @@ TEST(XlsbParitySparklineTwins, ResaveMatchesExcel) {
     SCOPED_TRACE(c);
     const Bytes excel = ReadFixtureFile(Fixture(std::string(c) + ".xlsb"));
     auto read = read_xlsb(SpanOf(excel));
-    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
     EXPECT_EQ(ContainerLines(SaveXlsb(read.value().workbook)), ContainerLines(excel));
   }
 }
@@ -214,7 +214,7 @@ TEST(XlsbParitySparklineTwins, RefError) {
   }
   EXPECT_EQ(mine, theirs);
   auto back = read_xlsb(SpanOf(ours));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   const std::vector<SparklineGroup> groups = Groups(back.value().workbook);
   ASSERT_EQ(groups.size(), 1U);
   EXPECT_EQ(groups[0].items.at(0).formula, "");
@@ -224,11 +224,11 @@ TEST(XlsbParitySparklineTwins, RefError) {
 TEST(XlsbParitySparklineTwins, AbsentColour) {
   // Excel's absent-colour slots read back absent and stay absent through an xlsx save.
   auto read = read_xlsb(SpanOf(ReadFixtureFile(Fixture("no_color.xlsb"))));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   auto xlsx = write_ooxml(read.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   auto back = read_ooxml(SpanOf(xlsx.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   const std::string& xml = back.value().workbook.sheet(0).ext_lst_xml();
   EXPECT_EQ(xml.find("colorSeries"), std::string::npos) << xml;
   const std::vector<SparklineGroup> groups = Groups(back.value().workbook);
@@ -246,7 +246,7 @@ TEST(XlsbParitySparkline, RefusedSourceIsNotWritable) {
     auto saved = write_xlsb_with_result(wb);
     ASSERT_FALSE(static_cast<bool>(saved));
     EXPECT_EQ(saved.error().code, FormulonErrorCode::kIoFeatureNotWritable);
-    EXPECT_EQ(saved.error().context, "context=write_xlsb kind=sparklines sheet_index=0");
+    EXPECT_EQ(saved.error().context(), "context=write_xlsb kind=sparklines sheet_index=0");
   }
 }
 
@@ -263,7 +263,7 @@ TEST(XlsbParitySparkline, UndecodableGroupIsSkippedAndCounted) {
   }
   ASSERT_TRUE(patched);
   auto read = read_xlsb(SpanOf(RepackWithEntries(excel, {{kSheet, sheet}})));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   EXPECT_EQ(read.value().skipped_feature_count, 1U);
   EXPECT_TRUE(Groups(read.value().workbook).empty());
   EXPECT_TRUE(ContainerLines(SaveXlsb(read.value().workbook)).empty());

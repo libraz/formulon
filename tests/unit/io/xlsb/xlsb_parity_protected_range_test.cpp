@@ -63,13 +63,13 @@ Bytes Fixture(const std::string& name) {
 
 Workbook LoadXlsx(const Bytes& package) {
   auto loaded = read_ooxml(SpanOf(package));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   return loaded ? std::move(loaded.value().workbook) : Workbook::create();
 }
 
 Workbook LoadXlsb(const Bytes& package) {
   auto loaded = read_xlsb(SpanOf(package));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   return loaded ? std::move(loaded.value().workbook) : Workbook::create();
 }
 
@@ -126,9 +126,9 @@ void ExpectSameRanges(const std::vector<ProtectedRange>& got, const std::vector<
 void ExpectNotWritable(const Workbook& wb, const std::string& kind) {
   auto saved = write_xlsb_with_result(wb);
   ASSERT_FALSE(static_cast<bool>(saved));
-  EXPECT_EQ(saved.error().code, FormulonErrorCode::kIoFeatureNotWritable) << saved.error().message;
-  EXPECT_NE(saved.error().context.find("kind=" + kind), std::string::npos) << saved.error().context;
-  EXPECT_NE(saved.error().context.find("sheet_index=0"), std::string::npos) << saved.error().context;
+  EXPECT_EQ(saved.error().code, FormulonErrorCode::kIoFeatureNotWritable) << saved.error().message();
+  EXPECT_NE(saved.error().context().find("kind=" + kind), std::string::npos) << saved.error().context();
+  EXPECT_NE(saved.error().context().find("sheet_index=0"), std::string::npos) << saved.error().context();
 }
 
 /// Record types of the first worksheet part from the first BrtFRTBegin on.
@@ -157,7 +157,7 @@ TEST(XlsbParityProtectedRange, RecordsMatchExcel) {
     SCOPED_TRACE(name);
     const Workbook wb = LoadXlsx(Fixture(std::string(name) + "_src.xlsx"));
     auto saved = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     const auto ours = RangeRecords(saved.value().bytes);
     const auto theirs = RangeRecords(Fixture(std::string(name) + ".xlsb"));
     ASSERT_FALSE(theirs.empty());
@@ -184,7 +184,7 @@ TEST(XlsbParityProtectedRange, DescriptorRecordMatchesExcelResave) {
   ASSERT_EQ(ranges.size(), 1U);
   EXPECT_EQ(ranges[0].security_descriptor, "O:WDG:WDD:(A;;CC;;;WD)");
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const auto ours = RangeRecords(saved.value().bytes);
   const auto theirs = RangeRecords(Fixture("sddl.2.xlsb"));
   ASSERT_EQ(theirs.size(), 1U);
@@ -264,7 +264,7 @@ TEST(XlsbParityProtectedRange, RectsPastCapGoToFutureRecords) {
   // Past 8191 areas Excel writes BrtRangeProtection14 in its own FRT block, ahead of the sheet's revision uid.
   const Workbook wb = LoadXlsx(Fixture("rects_8192_src.xlsx"));
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(FutureRecordTypes(saved.value().bytes), FutureRecordTypes(Fixture("rects_8192.xlsb")));
 }
 
@@ -272,7 +272,7 @@ TEST(XlsbParityProtectedRange, RectsPastCapReadAndResaveAsExcel) {
   const Workbook wb = LoadXlsb(Fixture("rects_8192.xlsb"));
   ExpectSameRanges(Ranges(wb), Ranges(LoadXlsx(Fixture("rects_8192_src.xlsx"))));
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const auto ours = RangeRecords(saved.value().bytes);
   const auto theirs = RangeRecords(Fixture("rects_8192.2.xlsb"));
   ASSERT_EQ(theirs.size(), 2U);
@@ -297,14 +297,14 @@ TEST(XlsbParityProtectedRange, HashedRectsPastCapAreNotWritable) {
 TEST(XlsbParityProtectedRange, LegacyPasswordBesideAHashIsCountedAsDeferred) {
   Workbook wb = LoadXlsx(Fixture("hash_sha512_src.xlsx"));
   auto plain = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message;
+  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message();
   std::vector<ProtectedRange> ranges = Ranges(wb);
   ASSERT_EQ(ranges.size(), 1U);
   ASSERT_FALSE(ranges[0].hash_value.empty());
   ranges[0].password = "CC3D";
   write_protected_ranges(wb.sheet(0).mutable_raw_extensions(), ranges);
   auto both = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(both)) << both.error().message;
+  ASSERT_TRUE(static_cast<bool>(both)) << both.error().message();
   EXPECT_EQ(both.value().diagnostics.deferred_feature_count, plain.value().diagnostics.deferred_feature_count + 1U);
   EXPECT_EQ(RangeRecords(both.value().bytes), RangeRecords(plain.value().bytes));
 }
@@ -598,7 +598,7 @@ TEST(XlsbParityProtectedRange, DomainRelativeAliasKeepsTheRangeWithoutDescriptor
     ranges[0].security_descriptor = sddl;
     write_protected_ranges(wb.sheet(0).mutable_raw_extensions(), ranges);
     auto saved = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     const auto records = RangeRecords(saved.value().bytes);
     ASSERT_EQ(records.size(), 1U);
     EXPECT_EQ(records[0].second, excel_record);
@@ -986,7 +986,7 @@ TEST(XlsbParityProtectedRange, DescriptorRoundTripsWithHashAndPastTheRectCap) {
     ranges[0].security_descriptor = "O:BAG:SYD:(A;;CC;;;AU)";
     write_protected_ranges(wb.sheet(0).mutable_raw_extensions(), ranges);
     auto saved = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     const Workbook back = LoadXlsb(saved.value().bytes);
     ExpectSameRanges(Ranges(back), ranges);
   }

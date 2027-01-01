@@ -96,7 +96,7 @@ Report RefreshedItems(const std::string& locale, const std::vector<std::uint16_t
   table->set_anchor(2U, 0U, 1U, 1U);
   EXPECT_TRUE(static_cast<bool>(wb.add_pivot(kPivotSheet, std::move(table))));
   const Expected<void, Error> refreshed = wb.refresh_pivot_cache(kCacheId, eval::default_registry());
-  EXPECT_TRUE(static_cast<bool>(refreshed)) << (refreshed ? std::string() : refreshed.error().message);
+  EXPECT_TRUE(static_cast<bool>(refreshed)) << (refreshed ? std::string() : refreshed.error().message());
   const PivotTable& pivot = *wb.sheet(kPivotSheet).pivot_tables().front();
   if (pivot.projection_pending() || !pivot.projected_extent().has_value()) {
     EXPECT_TRUE(static_cast<bool>(wb.project_pivot(kPivotSheet, 0U, ReportPlacement::kBlock)));
@@ -399,7 +399,7 @@ Workbook NumbersBesideDatesOfTheirSerials(bool outer_shows_all, bool on_columns 
   table->set_anchor(2U, 0U, 1U, 1U);
   EXPECT_TRUE(static_cast<bool>(wb.add_pivot(kPivotSheet, std::move(table))));
   const Expected<void, Error> refreshed = wb.refresh_pivot_cache(kCacheId, eval::default_registry());
-  EXPECT_TRUE(static_cast<bool>(refreshed)) << (refreshed ? std::string() : refreshed.error().message);
+  EXPECT_TRUE(static_cast<bool>(refreshed)) << (refreshed ? std::string() : refreshed.error().message());
   const PivotTable& pivot = *wb.sheet(kPivotSheet).pivot_tables().front();
   if (pivot.projection_pending() || !pivot.projected_extent().has_value()) {
     EXPECT_TRUE(static_cast<bool>(wb.project_pivot(kPivotSheet, 0U, ReportPlacement::kBlock)));

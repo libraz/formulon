@@ -58,7 +58,7 @@ TEST(StatusMacrosTest, AssignOrReturnPropagatesError) {
   Expected<std::string> r = BuildLabel(true, false);
   ASSERT_FALSE(r.has_value());
   EXPECT_EQ(FormulonErrorCode::kInvalidArgument, r.error().code);
-  EXPECT_EQ("fetch failed", r.error().message);
+  EXPECT_EQ("fetch failed", r.error().message());
 }
 
 // Exercises per-call-site uniqueness of the internal tmp variable. If

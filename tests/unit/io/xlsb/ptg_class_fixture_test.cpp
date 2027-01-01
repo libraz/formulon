@@ -176,7 +176,7 @@ ExcelTokens ReadExcelTokens(const std::vector<std::uint8_t>& package) {
 
 Workbook LoadFixture(const std::vector<std::uint8_t>& package) {
   auto result = read_xlsb(ByteSpan{package.data(), package.size()});
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   return result ? std::move(result.value().workbook) : Workbook::create_empty();
 }
 
@@ -373,7 +373,7 @@ TEST(XlsbPtgClassFixture, DefinedNameTokensMatchExcel) {
 TEST(XlsbPtgClassFixture, LegacyFormulasIntersectAndEncodeAsExcel) {
   const std::vector<std::uint8_t> legacy = ReadFixture("xlsb_ptg_class_legacy.xlsx");
   auto loaded = read_ooxml(ByteSpan{legacy.data(), legacy.size()});
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& wb = loaded.value().workbook;
   const ExcelTokens excel = ReadExcelTokens(ReadFixture("xlsb_ptg_class_legacy_resaved.xlsb"));
   // Excel's formula2 text of each, one every third row of column E.

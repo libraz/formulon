@@ -31,7 +31,7 @@ TEST(ExpectedTest, ErrorHeldOnFailure) {
   Expected<int> e = err;
   ASSERT_FALSE(e.has_value());
   EXPECT_EQ(FormulonErrorCode::kInvalidArgument, e.error().code);
-  EXPECT_EQ("bad", e.error().message);
+  EXPECT_EQ("bad", e.error().message());
 }
 
 TEST(ExpectedTest, BoolConversionReflectsState) {
@@ -103,7 +103,7 @@ TEST(ExpectedTest, VoidErr) {
   Expected<void> e = Expected<void>::Err(make_error(FormulonErrorCode::kInternalError, "boom"));
   ASSERT_FALSE(e.has_value());
   EXPECT_EQ(FormulonErrorCode::kInternalError, e.error().code);
-  EXPECT_EQ("boom", e.error().message);
+  EXPECT_EQ("boom", e.error().message());
 }
 
 TEST(ExpectedTest, FactoryOkAndErr) {

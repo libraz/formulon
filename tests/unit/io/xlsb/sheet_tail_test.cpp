@@ -380,12 +380,12 @@ std::vector<std::uint8_t> PartOf(const std::vector<std::uint8_t>& archive, const
 /// Reads a package and writes it straight back out.
 std::vector<std::uint8_t> ReadThenWrite(const std::vector<std::uint8_t>& archive) {
   auto read_or = read_xlsb(SpanOf(archive));
-  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message());
   if (!read_or) {
     return {};
   }
   auto write_or = write_xlsb(read_or.value().workbook);
-  EXPECT_TRUE(static_cast<bool>(write_or)) << (write_or ? "" : write_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(write_or)) << (write_or ? "" : write_or.error().message());
   return write_or ? write_or.value() : std::vector<std::uint8_t>{};
 }
 
@@ -397,7 +397,7 @@ TEST(XlsbSheetTail, ReaderRetainsRecordsAfterTheCellTable) {
   const std::vector<std::uint8_t> archive = BuildZip(SourceParts(
       /*with_merges=*/true, /*with_sheet_rels=*/true, /*with_drawing_part=*/true));
   auto read_or = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
 
   const XlsbSheetTail& tail = read_or.value().workbook.sheet(0).xlsb_tail();
   const auto& hyperlinks = read_or.value().workbook.sheet(0).hyperlinks();
@@ -429,13 +429,13 @@ TEST(XlsbSheetTail, XlsxSaveCountsRetainedFormatAndValidationBlocks) {
   const std::vector<std::uint8_t> archive = BuildZip(SourceParts(
       /*with_merges=*/true, /*with_sheet_rels=*/false, /*with_drawing_part=*/false));
   auto read_or = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   Workbook wb = std::move(read_or.value().workbook);
   auto kept = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(kept)) << kept.error().message;
+  ASSERT_TRUE(static_cast<bool>(kept)) << kept.error().message();
   wb.sheet(0).set_xlsb_tail({});
   auto cleared = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(cleared)) << cleared.error().message;
+  ASSERT_TRUE(static_cast<bool>(cleared)) << cleared.error().message();
   // The raw AutoFilter, conditional-format and data-validation blocks have no .xlsx form.
   EXPECT_EQ(kept.value().diagnostics.deferred_feature_count, cleared.value().diagnostics.deferred_feature_count + 3U);
 }
@@ -477,12 +477,12 @@ TEST(XlsbSheetTail, TailSurvivesACellEdit) {
   const std::vector<std::uint8_t> archive = BuildZip(SourceParts(
       /*with_merges=*/false, /*with_sheet_rels=*/false, /*with_drawing_part=*/false));
   auto read_or = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   Workbook wb = std::move(read_or.value().workbook);
   wb.sheet(0).set_cell_value(0U, 0U, Value::number(99.0));
 
   auto write_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message();
   const std::vector<std::uint16_t> types = RecordTypes(PartOf(write_or.value(), "xl/worksheets/sheet1.bin"));
   EXPECT_EQ(CountOfType(types, kBrtBeginCondFmt), 1U);
   EXPECT_EQ(CountOfType(types, kBrtDVal), 1U);
@@ -532,7 +532,7 @@ TEST(XlsbSheetTail, NoMergeTailKeepsRecordsAfterHyperlinkAfterModelBlock) {
   const std::vector<std::uint8_t> archive = BuildZip(SourceParts(
       /*with_merges=*/false, /*with_sheet_rels=*/true, /*with_drawing_part=*/false));
   auto read_or = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const XlsbSheetTail& tail = read_or.value().workbook.sheet(0).xlsb_tail();
   EXPECT_EQ(RecordTypes(tail.after_merges_before_hyperlinks),
             (std::vector<std::uint16_t>{kBrtBeginCondFmt, kBrtBeginCFRule, kBrtEndCFRule, kBrtEndCondFmt,
@@ -540,7 +540,7 @@ TEST(XlsbSheetTail, NoMergeTailKeepsRecordsAfterHyperlinkAfterModelBlock) {
   EXPECT_EQ(RecordTypes(tail.after_hyperlinks), (std::vector<std::uint16_t>{kBrtPrintOptions}));
 
   auto write_or = write_xlsb(read_or.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message();
   const std::vector<std::uint16_t> types = RecordTypes(PartOf(write_or.value(), "xl/worksheets/sheet1.bin"));
   EXPECT_LT(IndexOfType(types, kBrtEndSheetData), IndexOfType(types, kBrtHLink));
   EXPECT_LT(IndexOfType(types, kBrtHLink), IndexOfType(types, kBrtPrintOptions));
@@ -551,14 +551,14 @@ TEST(XlsbSheetTail, AddingMergeToNoMergeSourceUsesGrammarMergeSlot) {
   const std::vector<std::uint8_t> archive = BuildZip(SourceParts(
       /*with_merges=*/false, /*with_sheet_rels=*/true, /*with_drawing_part=*/false));
   auto read_or = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const XlsbSheetTail original_tail = read_or.value().workbook.sheet(0).xlsb_tail();
   Workbook wb = std::move(read_or.value().workbook);
 
   auto unchanged_write_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(unchanged_write_or)) << unchanged_write_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(unchanged_write_or)) << unchanged_write_or.error().message();
   auto unchanged_read_or = read_xlsb(SpanOf(unchanged_write_or.value()));
-  ASSERT_TRUE(static_cast<bool>(unchanged_read_or)) << unchanged_read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(unchanged_read_or)) << unchanged_read_or.error().message();
   const XlsbSheetTail& unchanged_tail = unchanged_read_or.value().workbook.sheet(0).xlsb_tail();
   EXPECT_EQ(unchanged_tail.before_merges, original_tail.before_merges);
   EXPECT_EQ(unchanged_tail.after_merges_before_hyperlinks, original_tail.after_merges_before_hyperlinks);
@@ -567,7 +567,7 @@ TEST(XlsbSheetTail, AddingMergeToNoMergeSourceUsesGrammarMergeSlot) {
   wb.sheet(0).mutable_merges().push_back(MergeRange{1U, 1U, 2U, 2U});
 
   auto write_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message();
   const std::vector<std::uint16_t> types = RecordTypes(PartOf(write_or.value(), "xl/worksheets/sheet1.bin"));
 
   EXPECT_EQ(CountOfType(types, kBrtBeginMergeCells), 1U);
@@ -586,7 +586,7 @@ TEST(XlsbSheetTail, NoSourceHyperlinkKeepsPostHyperlinkTailAfterNewModelLink) {
       /*with_merges=*/false, /*with_sheet_rels=*/false, /*with_drawing_part=*/false,
       /*with_post_hyperlink_tail=*/true));
   auto read_or = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   Workbook wb = std::move(read_or.value().workbook);
   ASSERT_TRUE(wb.sheet(0).hyperlinks().empty());
 
@@ -599,7 +599,7 @@ TEST(XlsbSheetTail, NoSourceHyperlinkKeepsPostHyperlinkTailAfterNewModelLink) {
   wb.sheet(0).mutable_hyperlinks().push_back(std::move(hyperlink));
 
   auto write_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message << " | " << write_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message() << " | " << write_or.error().context();
   const std::vector<std::uint16_t> types = RecordTypes(PartOf(write_or.value(), "xl/worksheets/sheet1.bin"));
   EXPECT_EQ(CountOfType(types, kBrtHLink), 1U);
   EXPECT_EQ(CountOfType(types, kBrtPrintOptions), 1U);
@@ -620,7 +620,7 @@ TEST(XlsbSheetTail, KeepsHyperlinkLocationAndTooltipPastTheSavedLength) {
   auto read_or = read_xlsb(SpanOf(BuildZip(SourceParts(
       /*with_merges=*/true, /*with_sheet_rels=*/true, /*with_drawing_part=*/false,
       /*with_post_hyperlink_tail=*/false, long_location, long_tooltip))));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   const auto& hyperlinks = read_or.value().workbook.sheet(0).hyperlinks();
   ASSERT_EQ(hyperlinks.size(), 1U);
   EXPECT_EQ(hyperlinks[0].location, long_location);
@@ -660,7 +660,7 @@ TEST(XlsbSheetTail, HyperlinkWithoutAResolvingRelationshipLoadsWithoutATarget) {
       }
     }
     auto read_or = read_xlsb(SpanOf(BuildZip(parts)));
-    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
     const Sheet& sheet = read_or.value().workbook.sheet(0);
     ASSERT_EQ(sheet.hyperlinks().size(), 1U);
     EXPECT_EQ(sheet.hyperlinks()[0].target, "https://example.invalid/a");
@@ -680,7 +680,7 @@ TEST(XlsbSheetTail, HyperlinkWithoutAResolvingRelationshipLoadsWithoutATarget) {
       }
     }
     auto read_or = read_xlsb(SpanOf(BuildZip(parts)));
-    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
     const Sheet& sheet = read_or.value().workbook.sheet(0);
     ASSERT_EQ(sheet.hyperlinks().size(), 1U);
     EXPECT_EQ(sheet.hyperlinks()[0].rid, "rIdHyperlink");
@@ -696,7 +696,7 @@ TEST(XlsbSheetTail, HyperlinkWithoutAResolvingRelationshipLoadsWithoutATarget) {
                                [](const PartFile& part) { return part.path == "xl/worksheets/_rels/sheet1.bin.rels"; }),
                 no_rels.end());
   auto read_or = read_xlsb(SpanOf(BuildZip(no_rels)));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   ASSERT_EQ(read_or.value().workbook.sheet(0).hyperlinks().size(), 1U);
   EXPECT_TRUE(read_or.value().workbook.sheet(0).hyperlinks()[0].target.empty());
 }
@@ -742,7 +742,7 @@ TEST(XlsbSheetTail, SmartTagsAreNeitherRetainedNorWritten) {
 
   const std::vector<std::uint8_t> archive = BuildZip(parts);
   auto read_or = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   EXPECT_EQ(read_or.value().dropped_record_count, 0U);
   const XlsbSheetTail& tail = read_or.value().workbook.sheet(0).xlsb_tail();
   for (const auto* block : {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
@@ -752,7 +752,7 @@ TEST(XlsbSheetTail, SmartTagsAreNeitherRetainedNorWritten) {
   }
 
   auto write_or = write_xlsb(read_or.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message();
   const std::vector<std::uint16_t> types = RecordTypes(PartOf(write_or.value(), "xl/worksheets/sheet1.bin"));
   for (std::uint16_t type = 589U; type <= 595U; ++type) {
     EXPECT_EQ(CountOfType(types, type), 0U) << "record type " << type;
@@ -768,7 +768,7 @@ TEST(XlsbSheetTail, ModelBuiltWorkbookCarriesNoTail) {
   EXPECT_TRUE(wb.sheet(0).xlsb_tail().empty());
 
   auto write_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message();
   const std::vector<std::uint16_t> types = RecordTypes(PartOf(write_or.value(), "xl/worksheets/sheet1.bin"));
   EXPECT_EQ(CountOfType(types, kBrtBeginCondFmt), 0U);
   EXPECT_EQ(CountOfType(types, kBrtHLink), 0U);

@@ -65,13 +65,13 @@ std::vector<std::uint8_t> FixtureBytes() {
 Workbook LoadAndRecalc() {
   const std::vector<std::uint8_t> bytes = FixtureBytes();
   auto loaded = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   if (!loaded) {
     return Workbook::create_empty();
   }
   Workbook wb = std::move(loaded.value().workbook);
   auto stats = wb.recalc_full(eval::default_registry());
-  EXPECT_TRUE(static_cast<bool>(stats)) << (stats ? "" : stats.error().message);
+  EXPECT_TRUE(static_cast<bool>(stats)) << (stats ? "" : stats.error().message());
   return wb;
 }
 
@@ -136,7 +136,7 @@ TEST(MacroSheetReference, APrefixedMacroSheetReadsTheSameCachedValues) {
   const std::vector<std::uint8_t> variant =
       test::replace_part(io::ByteSpan{input.data(), input.size()}, "xl/macrosheets/sheet1.xml", prefixed);
   auto loaded = io::read_ooxml(test::span_of(variant));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Sheet& macro = loaded.value().workbook.sheet(1);
   EXPECT_EQ(macro.resolve_cell_value(0U, 0U), Value::number(5.0));
   EXPECT_EQ(macro.resolve_cell_value(1U, 0U), Value::text("txt"));
@@ -149,9 +149,9 @@ TEST(MacroSheetReference, APrefixedMacroSheetReadsTheSameCachedValues) {
 TEST(MacroSheetReference, SavingKeepsTheMacroSheetPartByteIdentical) {
   const std::vector<std::uint8_t> input = FixtureBytes();
   auto loaded = io::read_ooxml(io::ByteSpan{input.data(), input.size()});
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   auto saved = io::write_ooxml(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string before;
   std::string after;
   ASSERT_TRUE(test::extract_part(io::ByteSpan{input.data(), input.size()}, "xl/macrosheets/sheet1.xml", &before));
@@ -165,14 +165,14 @@ TEST(MacroSheetReference, AnXlsxSaveKeepsTheMacroSheetSharedStrings) {
   for (const bool worksheet_text : {false, true}) {
     const std::vector<std::uint8_t> input = FixtureBytes();
     auto loaded = io::read_ooxml(io::ByteSpan{input.data(), input.size()});
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     if (worksheet_text) {
       loaded.value().workbook.sheet(0).set_cell_value(20U, 0U, Value::text("first"));
     }
     auto saved = io::write_ooxml(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     auto back = io::read_ooxml(test::span_of(saved.value()));
-    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
     EXPECT_EQ(back.value().workbook.sheet(1).resolve_cell_value(1U, 0U), Value::text("txt")) << worksheet_text;
   }
 }
@@ -211,15 +211,15 @@ std::size_t SiCount(const std::string& sst) {
 TEST(MacroSheetReference, AnXlsxSaveDoesNotSizeTheSharedStringsToAnIndexPastTheTable) {
   for (const char* index : {"1", "100000", "4294967295"}) {
     auto loaded = io::read_ooxml(test::span_of(WithStringIndexCells({index})));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     EXPECT_EQ(loaded.value().workbook.sheet(1).resolve_cell_value(0U, 2U), Value::blank()) << index;
     auto saved = io::write_ooxml(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     const std::string sst = SavedSst(saved.value());
     EXPECT_NE(sst.find("count=\"2\" uniqueCount=\"1\""), std::string::npos) << index << " " << sst.substr(0, 200);
     EXPECT_EQ(SiCount(sst), 1U) << index;
     auto back = io::read_ooxml(test::span_of(saved.value()));
-    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
     EXPECT_EQ(back.value().workbook.sheet(1).resolve_cell_value(1U, 0U), Value::text("txt")) << index;
     EXPECT_EQ(back.value().workbook.sheet(1).resolve_cell_value(0U, 2U), Value::blank()) << index;
   }
@@ -235,15 +235,15 @@ TEST(MacroSheetReference, AStringAddedOnSaveDoesNotTakeAReservedIndex) {
   const Case cases[] = {{{"1"}, 1U}, {{"1", "2"}, 2U}, {{"2", "1", "2"}, 2U}};
   for (const Case& c : cases) {
     auto loaded = io::read_ooxml(test::span_of(WithStringIndexCells(c.indices)));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     Workbook& wb = loaded.value().workbook;
     wb.sheet(0).set_cell_text(0U, 0U, "new");
     auto saved = io::write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     const std::string sst = SavedSst(saved.value());
     EXPECT_NE(sst.find("uniqueCount=\"" + std::to_string(SiCount(sst)) + "\""), std::string::npos) << sst;
     auto back = io::read_ooxml(test::span_of(saved.value()));
-    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
     const Workbook& reopened = back.value().workbook;
     EXPECT_EQ(reopened.sheet(0).resolve_cell_value(0U, 0U), Value::text("new")) << c.reserved;
     EXPECT_EQ(reopened.sheet(1).resolve_cell_value(1U, 0U), Value::text("txt")) << c.reserved;
@@ -259,28 +259,28 @@ TEST(MacroSheetReference, AStringAddedOnSaveDoesNotTakeAReservedIndex) {
 TEST(MacroSheetReference, AnEditedMacroSheetCellDoesNotChangeTheSlotItsPartNames) {
   for (const char* index : {"100000", "4294967295"}) {
     auto loaded = io::read_ooxml(test::span_of(WithStringIndexCells({index})));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     Workbook& wb = loaded.value().workbook;
     wb.sheet(1).set_cell_text(0U, 2U, "x");
     auto saved = io::write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     const std::string sst = SavedSst(saved.value());
     EXPECT_NE(sst.find("count=\"2\" uniqueCount=\"1\""), std::string::npos) << index << " " << sst.substr(0, 200);
     auto back = io::read_ooxml(test::span_of(saved.value()));
-    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
     EXPECT_EQ(back.value().workbook.sheet(1).resolve_cell_value(0U, 2U), Value::blank()) << index;
   }
   auto loaded = io::read_ooxml(test::span_of(WithStringIndexCells({"0"})));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   wb.sheet(1).set_cell_text(1U, 0U, "edited");
   auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::string sst = SavedSst(saved.value());
   EXPECT_EQ(SiCount(sst), 1U) << sst;
   EXPECT_EQ(sst.find("edited"), std::string::npos) << sst;
   auto back = io::read_ooxml(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   EXPECT_EQ(back.value().workbook.sheet(1).resolve_cell_value(1U, 0U), Value::text("txt"));
   EXPECT_EQ(back.value().workbook.sheet(1).resolve_cell_value(0U, 2U), Value::text("txt"));
 }
@@ -297,10 +297,10 @@ TEST(MacroSheetReference, ADialogSheetKeepsItsSharedStringTextThroughAnXlsxSave)
   const std::vector<std::uint8_t> dialog =
       test::replace_part(io::ByteSpan{input.data(), input.size()}, "xl/_rels/workbook.xml.rels", rels);
   auto loaded = io::read_ooxml(test::span_of(dialog));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ASSERT_EQ(loaded.value().workbook.sheet(1).kind(), SheetKind::kDialogsheet);
   auto saved = io::write_ooxml(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::string sst = SavedSst(saved.value());
   EXPECT_EQ(SiCount(sst), 1U) << sst;
   EXPECT_NE(sst.find(">txt</t></si>"), std::string::npos) << sst;
@@ -309,7 +309,7 @@ TEST(MacroSheetReference, ADialogSheetKeepsItsSharedStringTextThroughAnXlsxSave)
 // The macro sheet part's shared-string record cannot go stale: replacing its bytes is refused and the part is kept.
 TEST(MacroSheetReference, AMacroSheetPartWithStringCellsCannotBeReplaced) {
   auto loaded = io::read_ooxml(test::span_of(WithStringIndexCells({"0"})));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   const std::string replacement = "<worksheet/>";
   const auto replaced = wb.replace_passthrough_part("xl/macrosheets/sheet1.xml",
@@ -317,9 +317,9 @@ TEST(MacroSheetReference, AMacroSheetPartWithStringCellsCannotBeReplaced) {
   ASSERT_FALSE(static_cast<bool>(replaced));
   EXPECT_EQ(replaced.error().code, FormulonErrorCode::kInvalidArgument);
   auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto back = io::read_ooxml(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   EXPECT_EQ(back.value().workbook.sheet(1).resolve_cell_value(0U, 2U), Value::text("txt"));
 }
 
@@ -346,11 +346,11 @@ TEST(MacroSheetReference, SharedStringsSkipReservedSlots) {
 TEST(MacroSheetReference, AnXlsbSaveWritesTheMacroSheetAsAWorksheetOfItsStoredValues) {
   const std::vector<std::uint8_t> input = FixtureBytes();
   auto loaded = io::read_ooxml(io::ByteSpan{input.data(), input.size()});
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   auto saved = io::xlsb::write_xlsb(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto back = io::xlsb::read_xlsb(io::ByteSpan{saved.value().data(), saved.value().size()});
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   const Workbook& wb = back.value().workbook;
   ASSERT_EQ(wb.sheet_count(), 2U);
   EXPECT_EQ(wb.sheet(1).kind(), SheetKind::kWorksheet);
@@ -413,7 +413,7 @@ TEST(MacroSheetReference, AnXlsbMacroSheetLoadsItsStoredValues) {
   const std::vector<std::uint8_t> body = ExcelMacroSheetBin();
   ASSERT_FALSE(body.empty());
   auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(kMacroRel, &body)));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   ASSERT_EQ(wb.sheet(1).kind(), SheetKind::kMacrosheet);
   EXPECT_EQ(SecondSheetColumnA(wb, {0U, 1U, 2U, 3U, 5U}),
@@ -426,7 +426,7 @@ TEST(MacroSheetReference, AnXlsbMacroSheetLoadsItsStoredValues) {
     EXPECT_TRUE(cell->formula_text.empty()) << "row " << row;
   }
   auto stats = wb.recalc_full(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(stats)) << stats.error().message;
+  ASSERT_TRUE(static_cast<bool>(stats)) << stats.error().message();
   EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 2U), Value::number(5.0));
   EXPECT_EQ(wb.sheet(0).resolve_cell_value(5U, 2U), Value::number(10.0));
 }
@@ -436,15 +436,15 @@ TEST(MacroSheetReference, AnXlsbMacroSheetLoadsItsStoredValues) {
 TEST(MacroSheetReference, AnXlsxSaveWritesAnXlsbMacroSheetAsAWorksheetOfItsStoredValues) {
   const std::vector<std::uint8_t> body = ExcelMacroSheetBin();
   auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(kMacroRel, &body)));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   auto saved = io::write_ooxml(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string rels;
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/_rels/workbook.xml.rels", &rels));
   EXPECT_EQ(rels.find(".bin"), std::string::npos) << rels;
   EXPECT_EQ(rels.find("xlMacrosheet"), std::string::npos) << rels;
   auto back = io::read_ooxml(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   const Workbook& wb = back.value().workbook;
   ASSERT_EQ(wb.sheet_count(), 2U);
   EXPECT_EQ(wb.sheet(1).kind(), SheetKind::kWorksheet);
@@ -458,13 +458,13 @@ TEST(MacroSheetReference, AnXlsxSaveWritesAnXlsbMacroSheetAsAWorksheetOfItsStore
 TEST(MacroSheetReference, AnXlsxSaveWritesAnXlsbDialogSheetAsAnEmptyWorksheet) {
   auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(
       "http://schemas.openxmlformats.org/officeDocument/2006/relationships/dialogsheet", nullptr)));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ASSERT_EQ(loaded.value().workbook.sheet(1).kind(), SheetKind::kDialogsheet);
   EXPECT_EQ(loaded.value().workbook.sheet(1).cell_at(0U, 0U), nullptr);
   auto saved = io::write_ooxml(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto back = io::read_ooxml(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   EXPECT_EQ(back.value().workbook.sheet(1).kind(), SheetKind::kWorksheet);
   EXPECT_EQ(back.value().workbook.sheet(1).cell_at(0U, 0U), nullptr);
 }
@@ -491,7 +491,7 @@ TEST(MacroSheetReference, ASaveThatLosesTheSheetKindCountsTheSheet) {
   for (const std::string_view rel_type : rel_types) {
     SCOPED_TRACE(rel_type);
     auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(rel_type, &body)));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     EXPECT_EQ(deferred(loaded.value().workbook, false), 1U);
     EXPECT_EQ(deferred(loaded.value().workbook, true), 0U);
   }
@@ -508,9 +508,9 @@ TEST(MacroSheetReference, AnXlsbSaveOfAnXlsbMacroSheetAddsNoSharedString) {
       kMacroRel, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/dialogsheet"};
   for (std::size_t k = 0; k < 2U; ++k) {
     auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(rel_types[k], &body)));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     auto saved = io::xlsb::write_xlsb(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     has_sst[k] = test::extract_part(test::span_of(saved.value()), "xl/sharedStrings.bin", &sst[k]);
     std::string part;
     ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet2.bin", &part));
@@ -525,13 +525,13 @@ TEST(MacroSheetReference, AnXlsbSaveOfAnXlsbMacroSheetAddsNoSharedString) {
 TEST(MacroSheetReference, AnXlsbSaveKeepsTheSharedStringsAKeptMacroSheetNames) {
   const std::vector<std::uint8_t> body = ExcelMacroSheetBin();
   auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(kMacroRel, &body)));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   wb.sheet(0).set_cell_text(0U, 0U, "new");
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto back = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   const Workbook& reopened = back.value().workbook;
   EXPECT_EQ(reopened.sheet(0).resolve_cell_value(0U, 0U), Value::text("new"));
   EXPECT_EQ(reopened.sheet(1).resolve_cell_value(1U, 0U), Value::text("txt"));
@@ -545,15 +545,15 @@ TEST(MacroSheetReference, AnXlsbSaveDoesNotGiveAReservedIndexToAnAddedString) {
       0x07, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,   // BrtCellIsst A1 0
       0x07, 0x0C, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00};  // BrtCellIsst B1 3
   auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(kMacroRel, &body)));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   for (std::uint32_t row = 0; row < 3U; ++row) {
     wb.sheet(0).set_cell_text(row, 0U, std::string(1, static_cast<char>('a' + row)));
   }
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto back = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   const Workbook& reopened = back.value().workbook;
   EXPECT_EQ(reopened.sheet(0).resolve_cell_value(2U, 0U), Value::text("c"));
   EXPECT_EQ(reopened.sheet(1).resolve_cell_value(0U, 0U), Value::text("txt"));
@@ -570,7 +570,7 @@ TEST(MacroSheetReference, AnUndecodableXlsbMacroSheetRecordIsSkipped) {
       0x02, 0x0C, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1E, 0x00, 0x00, 0x00,  // BrtCellRk B1 7
       0x02, 0x40, 0x02, 0x00};                                                             // truncated record
   auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(kMacroRel, &body)));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& wb = loaded.value().workbook;
   EXPECT_EQ(wb.sheet(1).resolve_cell_value(0U, 0U), Value::blank());
   EXPECT_EQ(wb.sheet(1).resolve_cell_value(0U, 1U), Value::number(7.0));
@@ -581,17 +581,17 @@ TEST(MacroSheetReference, AnUndecodableXlsbMacroSheetRecordIsSkipped) {
 TEST(MacroSheetReference, AnXlsbSaveMovesAWorksheetOffAKeptMacroSheetPath) {
   const std::vector<std::uint8_t> body = ExcelMacroSheetBin();
   auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(kMacroRel, &body)));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   ASSERT_TRUE(static_cast<bool>(wb.move_sheet(1U, 0U)));
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string part;
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet2.bin", &part));
   EXPECT_EQ(part, std::string(reinterpret_cast<const char*>(body.data()), body.size()));
   EXPECT_EQ(test::ValidateXlsbPackage(test::span_of(saved.value())), std::vector<std::string>{});
   auto back = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   const Workbook& reopened = back.value().workbook;
   ASSERT_EQ(reopened.sheet_count(), 2U);
   EXPECT_EQ(reopened.sheet(0).kind(), SheetKind::kMacrosheet);
@@ -646,17 +646,17 @@ std::vector<std::uint8_t> XlsmWithTheMacroSheetAtWorksheetOne() {
 TEST(MacroSheetReference, AnXlsxSaveMovesAWorksheetOffAKeptMacroSheetPath) {
   const std::vector<std::uint8_t> input = XlsmWithTheMacroSheetAtWorksheetOne();
   auto loaded = io::read_ooxml(test::span_of(input));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ASSERT_EQ(loaded.value().workbook.sheet(1).kind(), SheetKind::kMacrosheet);
   auto saved = io::write_ooxml(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string before;
   std::string after;
   ASSERT_TRUE(test::extract_part(test::span_of(input), "xl/worksheets/sheet1.xml", &before));
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &after));
   EXPECT_EQ(before, after);
   auto back = io::read_ooxml(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   const Workbook& reopened = back.value().workbook;
   ASSERT_EQ(reopened.sheet_count(), 2U);
   EXPECT_EQ(reopened.sheet(1).kind(), SheetKind::kMacrosheet);

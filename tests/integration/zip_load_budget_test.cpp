@@ -77,12 +77,12 @@ Bytes BasePackage(bool xlsb) {
   Workbook workbook = Workbook::create();
   if (xlsb) {
     auto written = io::xlsb::write_xlsb(workbook);
-    EXPECT_TRUE(static_cast<bool>(written)) << "write_xlsb failed: " << written.error().message;
+    EXPECT_TRUE(static_cast<bool>(written)) << "write_xlsb failed: " << written.error().message();
     return written ? written.value() : Bytes{};
   }
 
   auto written = io::write_ooxml(workbook);
-  EXPECT_TRUE(static_cast<bool>(written)) << "write_ooxml failed: " << written.error().message;
+  EXPECT_TRUE(static_cast<bool>(written)) << "write_ooxml failed: " << written.error().message();
   return written ? written.value() : Bytes{};
 }
 
@@ -146,7 +146,7 @@ void ExpectBudgetEntriesFitIndividually(const Bytes& package) {
     io::ZipReader zip;
     ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(package)))) << "package open failed";
     auto body = zip.read_entry(name);
-    ASSERT_TRUE(static_cast<bool>(body)) << "standalone read failed for " << name << ": " << body.error().message;
+    ASSERT_TRUE(static_cast<bool>(body)) << "standalone read failed for " << name << ": " << body.error().message();
     EXPECT_EQ(body.value().size(), kBudgetEntryBytes);
   }
 }
@@ -159,8 +159,8 @@ TEST(ZipLoadBudget, OoxmlReaderRejectsCumulativePayload) {
   auto loaded = io::read_ooxml(SpanOf(package));
   ASSERT_FALSE(static_cast<bool>(loaded));
   EXPECT_EQ(loaded.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_NE(loaded.error().context.find("part=zip_total_bytes"), std::string::npos);
-  EXPECT_NE(loaded.error().message.find("cumulative"), std::string::npos);
+  EXPECT_NE(loaded.error().context().find("part=zip_total_bytes"), std::string::npos);
+  EXPECT_NE(loaded.error().message().find("cumulative"), std::string::npos);
 }
 
 TEST(ZipLoadBudget, XlsbReaderRejectsCumulativePayload) {
@@ -171,8 +171,8 @@ TEST(ZipLoadBudget, XlsbReaderRejectsCumulativePayload) {
   auto loaded = io::xlsb::read_xlsb(SpanOf(package));
   ASSERT_FALSE(static_cast<bool>(loaded));
   EXPECT_EQ(loaded.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_NE(loaded.error().context.find("part=zip_total_bytes"), std::string::npos);
-  EXPECT_NE(loaded.error().message.find("cumulative"), std::string::npos);
+  EXPECT_NE(loaded.error().context().find("part=zip_total_bytes"), std::string::npos);
+  EXPECT_NE(loaded.error().message().find("cumulative"), std::string::npos);
 }
 
 }  // namespace

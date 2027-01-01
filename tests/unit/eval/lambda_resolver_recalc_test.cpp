@@ -40,7 +40,7 @@ void Number(Workbook& wb, std::uint32_t row, std::uint32_t col, double v) {
 
 void Recalc(Workbook& wb) {
   auto stats = wb.recalc(eval::default_registry());
-  EXPECT_TRUE(static_cast<bool>(stats)) << stats.error().message;
+  EXPECT_TRUE(static_cast<bool>(stats)) << stats.error().message();
 }
 
 void ExpectNumber(const Workbook& wb, std::uint32_t row, std::uint32_t col, double want, const std::string& what) {

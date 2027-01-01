@@ -120,10 +120,10 @@ TEST(StylesRoundTrip, PreservesFontFillBorderAndCellXfs) {
 
   // Save and reload.
   auto save_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
 
   auto load_or = io::read_ooxml(SpanOf(save_or.value()));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
 
   const Workbook& dst = load_or.value().workbook;
   const StylesTable& rt = dst.styles();
@@ -189,9 +189,9 @@ TEST(StylesRoundTrip, FontSizePreservesFullPrecision) {
   src.set_styles(std::move(styles));
 
   auto save_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
   auto load_or = io::read_ooxml(SpanOf(save_or.value()));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
   const StylesTable& rt = load_or.value().workbook.styles();
   ASSERT_GE(rt.fonts.size(), 2U);
   EXPECT_EQ(rt.fonts[1].size, kPreciseSize);
@@ -239,10 +239,10 @@ TEST(StylesRoundTrip, PreservesNamedCellStyles) {
   src.set_styles(std::move(styles));
 
   auto save_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
 
   auto load_or = io::read_ooxml(SpanOf(save_or.value()));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
 
   const StylesTable& rt = load_or.value().workbook.styles();
 
@@ -299,10 +299,10 @@ TEST(StylesRoundTrip, JaProfileSaveDropsAnUnusedBuiltinAndLocalizesAUsedOne) {
   ASSERT_TRUE(static_cast<bool>(src.set_cell_xf_index(0, 0, 0, cell_xf_index)));
 
   auto save_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message();
   ASSERT_EQ(src.styles().cell_styles.size(), style_count);
   auto load_or = io::read_ooxml(SpanOf(save_or.value()));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message();
   const StylesTable& rt = load_or.value().workbook.styles();
 
   ASSERT_EQ(rt.cell_styles.size(), style_count - 1U);
@@ -386,9 +386,9 @@ TEST(StylesRoundTrip, CellProtectReflectsRoundTrippedLockedFlag) {
   src.sheet(0).set_cell_value(1, 0, Value::number(2.0));  // A2 default (locked).
 
   auto save_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
   auto load_or = io::read_ooxml(SpanOf(save_or.value()));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
   const Workbook& dst = load_or.value().workbook;
 
   const Value a1 = EvalOn(dst, "=CELL(\"protect\", A1)", 5U, 5U);
@@ -424,9 +424,9 @@ TEST(StylesRoundTrip, PreservesOptionalAlignmentAttributes) {
   ASSERT_TRUE(static_cast<bool>(src.set_cell_xf_index(0, 0, 0, 1)));
 
   auto save_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message();
   auto load_or = io::read_ooxml(SpanOf(save_or.value()));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message();
   const StylesTable& rt = load_or.value().workbook.styles();
   ASSERT_GE(rt.cell_xfs.size(), 2U);
   const CellXf& round = rt.cell_xfs[1];
@@ -485,13 +485,13 @@ TEST(StylesRoundTrip, PreservesCellXfPresenceProjectionAndNormalizesParentId) {
   src.sheet(0).set_cell_xf_index(0U, 0U, 1U);  // a save drops unreferenced cell xfs.
 
   auto save_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message();
   // Normalization is serialization-only; the in-memory model remains intact.
   ASSERT_GE(src.styles().cell_xfs.size(), 2U);
   EXPECT_EQ(src.styles().cell_xfs[1].xf_id, 99U);
 
   auto load_or = io::read_ooxml(SpanOf(save_or.value()));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message();
   ASSERT_GE(load_or.value().workbook.styles().cell_xfs.size(), 2U);
   const CellXf& round = load_or.value().workbook.styles().cell_xfs[1];
   EXPECT_EQ(round.xf_id, 0U);

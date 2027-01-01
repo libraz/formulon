@@ -137,12 +137,12 @@ std::vector<std::string> Grid(const PivotCells& cells) {
 std::vector<std::string> RenderGrid(const PivotTable& table, const PivotCache& cache) {
   const PivotLayoutOptions options = ja_jp_layout_options();
   auto result_or = evaluate(table, cache, options);
-  EXPECT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   if (!result_or) {
     return {};
   }
   auto cells_or = layout(table, result_or.value(), options);
-  EXPECT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message << " " << cells_or.error().context;
+  EXPECT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message() << " " << cells_or.error().context();
   return cells_or ? Grid(cells_or.value()) : std::vector<std::string>{};
 }
 
@@ -222,9 +222,9 @@ TEST(PivotLayoutOptions, GrandTotalCaptionKeepsDataTotalLabels) {
   PivotLayoutOptions options = ja_jp_layout_options();
   options.data_total_prefix = "\xE5\x85\xA8\xE4\xBD\x93\xE3\x81\xAE ";
   auto result_or = evaluate(table, cache, options);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   auto cells_or = layout(table, result_or.value(), options);
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   EXPECT_EQ(Grid(cells_or.value()), expected);
 }
 
@@ -240,9 +240,9 @@ TEST(PivotLayoutOptions, EmptyDataFieldCaptionKeepsTheDataTotalAffixes) {
     const PivotLayoutOptions options =
         pivot_layout_options_for(ExcelProfile{ExcelHost::kMac365, ExcelLocale(l)}, TextIndexUnit::kCodePoints);
     auto result_or = evaluate(table, cache, options);
-    ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
     auto cells_or = layout(table, result_or.value(), options);
-    ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
     const std::vector<std::string> grid = Grid(cells_or.value());
     ASSERT_EQ(grid.size(), 12U) << int(l);
     EXPECT_EQ(grid[2], "|500") << int(l);
@@ -262,9 +262,9 @@ TEST(PivotLayoutOptions, GrandTotalCaptionRenamesTheGrandTotalColumn) {
   table.set_grand_total_caption(std::string("ALL"));
   const PivotLayoutOptions options = ja_jp_layout_options();
   auto result_or = evaluate(table, cache, options);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   auto cells_or = layout(table, result_or.value(), options);
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   const std::vector<std::string> grid = Grid(cells_or.value());
   ASSERT_GE(grid.size(), 2U);
   EXPECT_EQ(grid[1], ROW_LABELS "|Gadget|Widget|ALL");
@@ -336,9 +336,9 @@ TEST(PivotLayoutOptions, BlankRowCellsAreBlankKind) {
   table.mutable_fields()[0].insert_blank_row = true;
   const PivotLayoutOptions options = ja_jp_layout_options();
   auto result_or = evaluate(table, cache, options);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   auto cells_or = layout(table, result_or.value(), options);
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   // A3 header, then East A and East 集計: the blank row is row 6 (0-based 5).
   for (std::uint32_t col = 0; col < 4; ++col) {
     const PivotCell* cell = layout_test::find_cell(cells_or.value(), 5, col);
@@ -525,12 +525,12 @@ TEST(PivotLayoutOptions, LabelCellCarriesTheItemNumberFormat) {
 
   const PivotLayoutOptions options = ja_jp_layout_options();
   auto result_or = evaluate(table, cache, options);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const PivotResult& result = result_or.value();
   ASSERT_EQ(result.rows.size(), 2U);
   ASSERT_FALSE(result.rows[0].number_format.empty());
   auto cells_or = layout(table, result, options);
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   for (std::uint32_t i = 0; i < 2; ++i) {
     const PivotCell* label = layout_test::find_cell(cells_or.value(), 3 + i, 0);
     ASSERT_NE(label, nullptr) << i;
@@ -551,12 +551,12 @@ TEST(PivotLayoutOptions, LabelCellCarriesTheItemNumberFormat) {
 PivotCells ProjectCells(const PivotTable& table, const PivotCache& cache) {
   const PivotLayoutOptions options = ja_jp_layout_options();
   auto result_or = evaluate(table, cache, options);
-  EXPECT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   if (!result_or) {
     return {};
   }
   auto cells_or = layout(table, result_or.value(), options);
-  EXPECT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   return cells_or ? std::move(cells_or.value()) : PivotCells{};
 }
 
@@ -1075,7 +1075,7 @@ class PivotLayoutCellItemPathTest : public ::testing::Test {
     table_ = build_region_product_table(PivotLayout::Tabular);
     table_.mutable_fields()[0].insert_blank_row = true;
     auto result_or = evaluate(table_, cache_, options_);
-    ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
     result_ = std::move(result_or.value());
   }
 
@@ -1094,26 +1094,26 @@ class PivotLayoutCellItemPathTest : public ::testing::Test {
 
 TEST_F(PivotLayoutCellItemPathTest, LeafCellListsEveryRowItem) {
   auto path_or = At(7, 2);
-  ASSERT_TRUE(static_cast<bool>(path_or)) << path_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(path_or)) << path_or.error().message();
   EXPECT_EQ(path_or.value().kind, PivotCellKind::Data);
   EXPECT_EQ(Items(path_or.value().row_items), "0:North,1:B");
   EXPECT_TRUE(path_or.value().col_items.empty());
 
   auto qty_or = At(7, 3);
-  ASSERT_TRUE(static_cast<bool>(qty_or)) << qty_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(qty_or)) << qty_or.error().message();
   EXPECT_EQ(Items(qty_or.value().row_items), "0:North,1:B");
 }
 
 TEST_F(PivotLayoutCellItemPathTest, SubtotalCellStopsAtItsField) {
   auto path_or = At(8, 3);
-  ASSERT_TRUE(static_cast<bool>(path_or)) << path_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(path_or)) << path_or.error().message();
   EXPECT_EQ(path_or.value().kind, PivotCellKind::RowSubtotal);
   EXPECT_EQ(Items(path_or.value().row_items), "0:North");
 }
 
 TEST_F(PivotLayoutCellItemPathTest, GrandTotalCellListsNoItems) {
   auto path_or = At(14, 2);
-  ASSERT_TRUE(static_cast<bool>(path_or)) << path_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(path_or)) << path_or.error().message();
   EXPECT_EQ(path_or.value().kind, PivotCellKind::GrandTotal);
   EXPECT_TRUE(path_or.value().row_items.empty());
   EXPECT_TRUE(path_or.value().col_items.empty());
@@ -1123,11 +1123,11 @@ TEST_F(PivotLayoutCellItemPathTest, CollapsedItemCellIsItsSubtotal) {
   table_.mutable_fields()[0].items[0].show_detail = false;
   // 3 East (collapsed), 4 blank, 5 North|A.
   auto path_or = At(3, 2);
-  ASSERT_TRUE(static_cast<bool>(path_or)) << path_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(path_or)) << path_or.error().message();
   EXPECT_EQ(path_or.value().kind, PivotCellKind::RowSubtotal);
   EXPECT_EQ(Items(path_or.value().row_items), "0:East");
   auto next_or = At(5, 2);
-  ASSERT_TRUE(static_cast<bool>(next_or)) << next_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(next_or)) << next_or.error().message();
   EXPECT_EQ(Items(next_or.value().row_items), "0:North,1:A");
 }
 
@@ -1151,9 +1151,9 @@ TEST(PivotLayoutCellItemPath, ColumnItemsAndTheTotalsStrip) {
   PivotTable table = build_table({0}, {1});
   const PivotLayoutOptions options = ja_jp_layout_options();
   auto result_or = evaluate(table, cache, options);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   auto cells_or = layout(table, result_or.value(), options);
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   // Find the North row and the Widget / grand-total columns from the grid itself.
   std::uint32_t north_row = 0;
   std::uint32_t widget_col = 0;
@@ -1180,25 +1180,25 @@ TEST(PivotLayoutCellItemPath, ColumnItemsAndTheTotalsStrip) {
   ASSERT_NE(total_row, 0U);
 
   auto leaf_or = cell_item_path(table, result_or.value(), options, north_row, widget_col);
-  ASSERT_TRUE(static_cast<bool>(leaf_or)) << leaf_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(leaf_or)) << leaf_or.error().message();
   EXPECT_EQ(leaf_or.value().kind, PivotCellKind::Data);
   EXPECT_EQ(Items(leaf_or.value().row_items), "0:North");
   EXPECT_EQ(Items(leaf_or.value().col_items), "1:Widget");
 
   auto row_total_or = cell_item_path(table, result_or.value(), options, north_row, total_col);
-  ASSERT_TRUE(static_cast<bool>(row_total_or)) << row_total_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(row_total_or)) << row_total_or.error().message();
   EXPECT_EQ(row_total_or.value().kind, PivotCellKind::GrandTotal);
   EXPECT_EQ(Items(row_total_or.value().row_items), "0:North");
   EXPECT_TRUE(row_total_or.value().col_items.empty());
 
   auto col_total_or = cell_item_path(table, result_or.value(), options, total_row, widget_col);
-  ASSERT_TRUE(static_cast<bool>(col_total_or)) << col_total_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(col_total_or)) << col_total_or.error().message();
   EXPECT_EQ(col_total_or.value().kind, PivotCellKind::GrandTotal);
   EXPECT_TRUE(col_total_or.value().row_items.empty());
   EXPECT_EQ(Items(col_total_or.value().col_items), "1:Widget");
 
   auto corner_or = cell_item_path(table, result_or.value(), options, total_row, total_col);
-  ASSERT_TRUE(static_cast<bool>(corner_or)) << corner_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(corner_or)) << corner_or.error().message();
   EXPECT_EQ(corner_or.value().kind, PivotCellKind::GrandTotal);
   EXPECT_TRUE(corner_or.value().row_items.empty());
   EXPECT_TRUE(corner_or.value().col_items.empty());
@@ -1211,10 +1211,10 @@ TEST(PivotLayoutCellItemPath, PathOutlivesTheResult) {
   std::optional<CellItemPath> path;
   {
     auto result_or = evaluate(table, cache, options);
-    ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
     // ja-JP compact with a column field: corner row, column-label row, then North.
     auto path_or = cell_item_path(table, result_or.value(), options, 4, 4);
-    ASSERT_TRUE(static_cast<bool>(path_or)) << path_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(path_or)) << path_or.error().message();
     path = std::move(path_or.value());
   }
   EXPECT_EQ(Items(path->row_items), "0:North");
@@ -1512,16 +1512,16 @@ void ExpectEveryValueCellNamesItsDataField(bool values_on_rows) {
   }
   const PivotLayoutOptions options = ja_jp_layout_options();
   auto result_or = evaluate(table, cache, options);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   auto cells_or = layout(table, result_or.value(), options);
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   std::size_t strip_cells = 0;
   for (const PivotCell& cell : cells_or.value().cells) {
     if (!cell.value.is_number() || (cell.kind != PivotCellKind::Data && cell.kind != PivotCellKind::GrandTotal)) {
       continue;
     }
     auto path_or = cell_item_path(table, result_or.value(), options, cell.row, cell.col);
-    ASSERT_TRUE(static_cast<bool>(path_or)) << path_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(path_or)) << path_or.error().message();
     const std::size_t want = cell.value.as_number() >= 100.0 ? 0U : 1U;
     EXPECT_EQ(path_or.value().data_field, want) << "row " << cell.row << " col " << cell.col;
     strip_cells += cell.kind == PivotCellKind::GrandTotal ? 1U : 0U;
@@ -1602,12 +1602,12 @@ PivotTable build_same_text_table(PivotAxis axis, PivotLayout layout) {
 PivotCells ProjectWithLines(const PivotTable& table, const PivotCache& cache, PivotLineItems& lines) {
   const PivotLayoutOptions options = ja_jp_layout_options();
   auto result_or = evaluate(table, cache, options);
-  EXPECT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   if (!result_or) {
     return {};
   }
   auto cells_or = layout(table, result_or.value(), options, &lines);
-  EXPECT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   return cells_or ? std::move(cells_or.value()) : PivotCells{};
 }
 

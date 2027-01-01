@@ -61,10 +61,10 @@ TEST(XlsbWriter, SheetVisibilitySurvivesRoundTrip) {
   wb.sheet(1).mutable_view().tab_hidden = true;
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
 
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const Workbook& rt = read_or.value().workbook;
   ASSERT_EQ(rt.sheet_count(), 2U);
   EXPECT_FALSE(rt.sheet(0).view().tab_hidden);
@@ -77,10 +77,10 @@ TEST(XlsbWriter, Date1904SurvivesRoundTrip) {
   wb.set_date1904(true);
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
 
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   EXPECT_TRUE(read_or.value().workbook.date1904());
 }
 
@@ -91,9 +91,9 @@ TEST(XlsbWriter, RowAndColumnLayoutSurviveRoundTrip) {
   sheet.mutable_layout().row_overrides.push_back(RowLayout{4U, 28.5, true, 3U, true, true});
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const SheetLayout& layout = read_or.value().workbook.sheet(0).layout();
   ASSERT_EQ(layout.columns.size(), 1U);
   EXPECT_EQ(layout.columns[0].first, 1U);
@@ -144,15 +144,15 @@ TEST(XlsbWriter, ZeroHeightVisibleRowsSurviveSaveLoadSave) {
   };
 
   auto first_write = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(first_write)) << first_write.error().message;
+  ASSERT_TRUE(static_cast<bool>(first_write)) << first_write.error().message();
   auto first_read = read_xlsb(SpanOf(first_write.value()));
-  ASSERT_TRUE(static_cast<bool>(first_read)) << first_read.error().message;
+  ASSERT_TRUE(static_cast<bool>(first_read)) << first_read.error().message();
   assert_loaded(first_read.value().workbook);
 
   auto second_write = write_xlsb(first_read.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(second_write)) << second_write.error().message;
+  ASSERT_TRUE(static_cast<bool>(second_write)) << second_write.error().message();
   auto second_read = read_xlsb(SpanOf(second_write.value()));
-  ASSERT_TRUE(static_cast<bool>(second_read)) << second_read.error().message;
+  ASSERT_TRUE(static_cast<bool>(second_read)) << second_read.error().message();
   assert_loaded(second_read.value().workbook);
 }
 
@@ -175,7 +175,7 @@ TEST(XlsbWriter, RowStyleFlagCarriesExplicitZeroAndNonZeroStyles) {
   sheet.mutable_layout().row_overrides = {style_zero, style_one};
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
   auto sheet_or = zip.read_entry("xl/worksheets/sheet1.bin");
@@ -207,7 +207,7 @@ TEST(XlsbWriter, RowStyleFlagCarriesExplicitZeroAndNonZeroStyles) {
   EXPECT_NE(raw.at(3U).second & 0x40U, 0U);
 
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const auto& rows = read_or.value().workbook.sheet(0).layout().row_overrides;
   ASSERT_EQ(rows.size(), 2U);
   EXPECT_TRUE(rows[0].has_style);
@@ -238,9 +238,9 @@ TEST(XlsbWriter, MergedRangesSurviveRoundTrip) {
   sheet.mutable_merges().push_back(MergeRange{4U, 3U, 4U, 5U});
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const std::vector<MergeRange>& merges = read_or.value().workbook.sheet(0).merges();
   ASSERT_EQ(merges.size(), 2U);
   EXPECT_EQ(merges[0].first_row, 0U);
@@ -268,7 +268,7 @@ TEST(XlsbWriter, SheetViewAndFrozenPanesSurviveRoundTrip) {
   view.tab_selected = true;
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
 
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
@@ -306,7 +306,7 @@ TEST(XlsbWriter, SheetViewAndFrozenPanesSurviveRoundTrip) {
   EXPECT_TRUE(saw_pane);
 
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const SheetView& rt = read_or.value().workbook.sheet(0).view();
   EXPECT_EQ(rt.zoom_scale, 135U);
   EXPECT_EQ(rt.freeze_rows, 3U);
@@ -325,9 +325,9 @@ TEST(XlsbWriter, FrozenCountsAtTheGridEdgeSurviveRoundTrip) {
   sheet.mutable_view().freeze_rows = 1048576U;
   sheet.mutable_view().freeze_cols = 16384U;
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const SheetView& rt = read_or.value().workbook.sheet(0).view();
   EXPECT_EQ(rt.freeze_rows, 1048576U);
   EXPECT_EQ(rt.freeze_cols, 16384U);
@@ -345,7 +345,7 @@ TEST(XlsbWriter, ReportsDeferredSheetFeatures) {
   sheet.mutable_view().freeze_rows = 1U;
 
   auto write_or = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message << " | " << write_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message() << " | " << write_or.error().context();
   // A top-ten criterion without its computed threshold stays unwritten;
   // hyperlinks and validations are written from the model.
   EXPECT_EQ(write_or.value().diagnostics.deferred_feature_count, 1U);
@@ -403,18 +403,21 @@ TEST(XlsbWriter, RoundTripsExternalAndInternalHyperlinkRectangles) {
   sheet.mutable_hyperlinks().push_back(internal);
 
   auto first_write = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(first_write)) << first_write.error().message << " | " << first_write.error().context;
+  ASSERT_TRUE(static_cast<bool>(first_write))
+      << first_write.error().message() << " | " << first_write.error().context();
   auto first_read = read_xlsb(SpanOf(first_write.value()));
-  ASSERT_TRUE(static_cast<bool>(first_read)) << first_read.error().message << " | " << first_read.error().context;
+  ASSERT_TRUE(static_cast<bool>(first_read)) << first_read.error().message() << " | " << first_read.error().context();
   Workbook edited = std::move(first_read.value().workbook);
   ASSERT_EQ(edited.sheet(0).hyperlinks().size(), 2U);
   edited.sheet(0).mutable_hyperlinks()[0].row = 2U;
   edited.sheet(0).mutable_hyperlinks()[0].last_row = 4U;
 
   auto second_write = write_xlsb(edited);
-  ASSERT_TRUE(static_cast<bool>(second_write)) << second_write.error().message << " | " << second_write.error().context;
+  ASSERT_TRUE(static_cast<bool>(second_write))
+      << second_write.error().message() << " | " << second_write.error().context();
   auto second_read = read_xlsb(SpanOf(second_write.value()));
-  ASSERT_TRUE(static_cast<bool>(second_read)) << second_read.error().message << " | " << second_read.error().context;
+  ASSERT_TRUE(static_cast<bool>(second_read))
+      << second_read.error().message() << " | " << second_read.error().context();
   const auto& hyperlinks = second_read.value().workbook.sheet(0).hyperlinks();
   ASSERT_EQ(hyperlinks.size(), 2U);
   EXPECT_EQ(hyperlinks[0].row, 2U);
@@ -452,7 +455,7 @@ TEST(XlsbWriter, ReusesSharedSourceRelationshipIdForMatchingTargets) {
   sheet.mutable_hyperlinks().push_back(second);
 
   auto write_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message << " | " << write_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message() << " | " << write_or.error().context();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(write_or.value()))));
   auto rels_or = zip.read_entry("xl/worksheets/_rels/sheet1.bin.rels");
@@ -464,7 +467,7 @@ TEST(XlsbWriter, ReusesSharedSourceRelationshipIdForMatchingTargets) {
   EXPECT_EQ(rels.find(id_token, first_id + id_token.size()), std::string::npos) << rels;
 
   auto read_or = read_xlsb(SpanOf(write_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const auto& hyperlinks = read_or.value().workbook.sheet(0).hyperlinks();
   ASSERT_EQ(hyperlinks.size(), 2U);
   EXPECT_EQ(hyperlinks[0].rid, "rIdShared");
@@ -511,7 +514,7 @@ TEST(XlsbWriter, GeneratesStylesPartForModelledStyles) {
   sheet.set_cell_xf_index(0U, 0U, 0U);
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message() << " | " << bytes_or.error().context();
 
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
@@ -528,7 +531,7 @@ TEST(XlsbWriter, GeneratesStylesPartForModelledStyles) {
   EXPECT_NE(types.find("application/vnd.ms-excel.styles"), std::string::npos);
 
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const StylesTable& rt = read_or.value().workbook.styles();
   ASSERT_EQ(rt.num_fmts.size(), 1U);
   EXPECT_EQ(rt.num_fmts[0].id, 164U);
@@ -604,7 +607,7 @@ TEST(XlsbWriter, PreservesRawStylesPartFromExistingXlsb) {
 /// The deferred count of an .xlsb save of `wb`.
 std::uint32_t DeferredCount(const Workbook& wb) {
   auto written = write_xlsb_with_result(wb);
-  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message());
   return written ? written.value().diagnostics.deferred_feature_count : 0U;
 }
 
@@ -655,9 +658,9 @@ TEST(XlsbWriter, AZeroDefaultHeightHidesRowsOnlyAsACustomHeight) {
     src.custom_height = custom;
     src.zero_height = false;
     auto bytes_or = write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
     auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
     EXPECT_EQ(read_or.value().workbook.sheet(0).format_defaults().zero_height, custom);
   }
 }
@@ -683,9 +686,9 @@ TEST(XlsbWriter, SheetFormatPrFlagsSurviveRoundTrip) {
   wb.sheet(0).mutable_layout().columns.push_back(col);
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   const SheetFormatDefaults& out = read_or.value().workbook.sheet(0).format_defaults();
   EXPECT_TRUE(out.has_default_row_height);
   EXPECT_EQ(out.default_row_height, 15.75);
@@ -725,9 +728,9 @@ TEST(XlsbWriter, CollapsedAndViewFlagsSurviveRoundTrip) {
   view.zoom_scale_page_layout_view = 70U;
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   const Sheet& back = read_or.value().workbook.sheet(0);
   ASSERT_EQ(back.layout().row_overrides.size(), 1U);
   EXPECT_TRUE(back.layout().row_overrides[0].collapsed);
@@ -760,9 +763,9 @@ TEST(XlsbWriter, RowPhoneticShowSurvivesRoundTrip) {
   row.show_phonetic = true;
   sheet.mutable_layout().row_overrides.push_back(row);
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   const std::vector<RowLayout>& back = read_or.value().workbook.sheet(0).layout().row_overrides;
   ASSERT_EQ(back.size(), 1U);
   EXPECT_EQ(back[0].row, 2U);
@@ -779,9 +782,9 @@ TEST(XlsbWriter, RowWithOnlyThePhoneticFlagKeepsItForItsCell) {
   row.show_phonetic = true;
   sheet.mutable_layout().row_overrides.push_back(row);
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   const std::vector<RowLayout>& back = read_or.value().workbook.sheet(0).layout().row_overrides;
   ASSERT_EQ(back.size(), 1U);
   EXPECT_EQ(back[0].row, 2U);
@@ -814,7 +817,7 @@ TEST(XlsbWriter, RowThickBorderFlagsSurviveBothFormats) {
     }
   };
   auto xlsb = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(xlsb.value()))));
   auto part = zip.read_entry("xl/worksheets/sheet1.bin");
@@ -831,12 +834,12 @@ TEST(XlsbWriter, RowThickBorderFlagsSurviveBothFormats) {
   }
   EXPECT_EQ(stated, (std::vector<std::uint8_t>{0x02U, 0x01U, 0x03U}));
   auto from_xlsb = read_xlsb(SpanOf(xlsb.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   check(from_xlsb.value().workbook, "xlsb");
   auto xlsx = write_ooxml(from_xlsb.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   auto from_xlsx = read_ooxml(SpanOf(xlsx.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   check(from_xlsx.value().workbook, "xlsx");
 }
 
@@ -844,14 +847,14 @@ TEST(XlsbWriter, FileSharingSurvivesRoundTrip) {
   Workbook wb = Workbook::create_empty();
   wb.add_sheet("Sheet1");
   auto plain = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message;
+  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message();
   const std::string xml = "<fileSharing readOnlyRecommended=\"1\" userName=\"user\" reservationPassword=\"C99D\"/>";
   wb.set_file_sharing_xml(xml);
   auto shared = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(shared)) << shared.error().message;
+  ASSERT_TRUE(static_cast<bool>(shared)) << shared.error().message();
   EXPECT_EQ(shared.value().diagnostics.deferred_feature_count, plain.value().diagnostics.deferred_feature_count);
   auto read_or = read_xlsb(SpanOf(shared.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   EXPECT_EQ(read_or.value().workbook.file_sharing_xml(), xml);
 }
 
@@ -862,7 +865,7 @@ TEST(XlsbWriter, FileSharingReadOnlyRecommendationIsWrittenAsExcelSavesIt) {
   emit_record(expected, kBrtFileSharing, payload);
   std::vector<std::uint8_t> written;
   auto carried = emit_file_sharing(written, "<fileSharing readOnlyRecommended=\"1\"/>");
-  ASSERT_TRUE(static_cast<bool>(carried)) << carried.error().message;
+  ASSERT_TRUE(static_cast<bool>(carried)) << carried.error().message();
   EXPECT_TRUE(carried.value());
   EXPECT_EQ(written, expected);
   std::string xml;
@@ -889,7 +892,7 @@ TEST(XlsbWriter, FileSharingReservationHashPrecedesTheLegacyRecord) {
   emit_record(expected, kBrtFileSharing, legacy);
   std::vector<std::uint8_t> written;
   auto carried = emit_file_sharing(written, xml);
-  ASSERT_TRUE(static_cast<bool>(carried)) << carried.error().message;
+  ASSERT_TRUE(static_cast<bool>(carried)) << carried.error().message();
   EXPECT_TRUE(carried.value());
   EXPECT_EQ(written, expected);
   std::string decoded;
@@ -905,10 +908,10 @@ TEST(XlsbWriter, FileSharingWithoutARecordFieldIsNotCarried) {
   auto both = emit_file_sharing(written,
                                 "<fileSharing reservationPassword=\"C99D\" algorithmName=\"SHA-512\" "
                                 "hashValue=\"AAEC\" saltValue=\"AwQF\" spinCount=\"1\"/>");
-  ASSERT_TRUE(static_cast<bool>(both)) << both.error().message;
+  ASSERT_TRUE(static_cast<bool>(both)) << both.error().message();
   EXPECT_FALSE(both.value());
   auto unknown = emit_file_sharing(written, "<fileSharing readOnlyRecommended=\"1\" extra=\"1\"/>");
-  ASSERT_TRUE(static_cast<bool>(unknown)) << unknown.error().message;
+  ASSERT_TRUE(static_cast<bool>(unknown)) << unknown.error().message();
   EXPECT_FALSE(unknown.value());
 }
 
@@ -923,9 +926,9 @@ TEST(XlsbWriter, ValidationContainerAttributesSurviveRoundTrip) {
   sheet.mutable_validations().push_back(std::move(validation));
   sheet.set_validations_extra_attrs(" disablePrompts=\"1\" xWindow=\"100\" yWindow=\"50\"");
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   auto loaded = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Sheet& back = loaded.value().workbook.sheet(0);
   EXPECT_EQ(back.validations().size(), 1U);
   EXPECT_EQ(back.validations_extra_attrs(), " disablePrompts=\"1\" xWindow=\"100\" yWindow=\"50\"");
@@ -942,7 +945,7 @@ TEST(XlsbWriter, ValidationContainerWithUnknownHeaderFieldsStaysRaw) {
   validation.formula1 = "TRUE";
   sheet.mutable_validations().push_back(std::move(validation));
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   // The BrtBeginDVals payload of sheet 1 in `pkg`, and its offset in the part.
   const auto header = [](const std::vector<std::uint8_t>& pkg, std::string* bin,
                          std::size_t* at = nullptr) -> std::string {
@@ -979,12 +982,12 @@ TEST(XlsbWriter, ValidationContainerWithUnknownHeaderFieldsStaysRaw) {
         test::replace_part(test::span_of(bytes_or.value()), "xl/worksheets/sheet1.bin", patched_bin);
     ASSERT_FALSE(patched.empty());
     auto loaded = read_xlsb(SpanOf(patched));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     const Workbook& back = loaded.value().workbook;
     EXPECT_TRUE(back.sheet(0).validations().empty());
     EXPECT_TRUE(back.sheet(0).validations_extra_attrs().empty());
     auto again = write_xlsb(back);
-    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
     std::string resaved_bin;
     EXPECT_EQ(header(again.value(), &resaved_bin), patched_header);
   }
@@ -1003,9 +1006,9 @@ TEST(XlsbWriter, ValidationContainerAttributesMoveToTheX14Container) {
   sheet.mutable_validations().push_back(std::move(validation));
   sheet.set_validations_extra_attrs(" disablePrompts=\"1\" yWindow=\"7\"");
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   auto loaded = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Sheet& back = loaded.value().workbook.sheet(0);
   EXPECT_EQ(back.validations().size(), 1U);
   EXPECT_EQ(back.validations_extra_attrs(), " disablePrompts=\"1\" yWindow=\"7\"");
@@ -1023,7 +1026,7 @@ TEST(XlsbWriter, CollapsedColumnWritesExcelsBrtColInfo) {
   col.collapsed = true;
   sheet.mutable_layout().columns.push_back(col);
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   ZipReader zip;
   ASSERT_TRUE(zip.open(SpanOf(bytes_or.value())));
   auto part = zip.read_entry("xl/worksheets/sheet1.bin");
@@ -1046,9 +1049,9 @@ TEST(XlsbWriter, DefaultViewKeepsExcelsFlagWord) {
   Workbook wb = Workbook::create_empty();
   wb.add_sheet("Plain");
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   const SheetView& v = read_or.value().workbook.sheet(0).view();
   EXPECT_TRUE(v.show_ruler);
   EXPECT_TRUE(v.show_outline_symbols);
@@ -1070,9 +1073,9 @@ TEST(XlsbWriter, FontTogglesSurviveRoundTrip) {
   const std::size_t index = wb.styles().fonts.size() - 1U;
 
   auto bytes_or = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
   auto read_or = read_xlsb(SpanOf(bytes_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   const FontRecord& back = read_or.value().workbook.styles().fonts.at(index);
   EXPECT_TRUE(back.outline && back.has_outline);
   EXPECT_TRUE(back.shadow && back.has_shadow);

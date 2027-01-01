@@ -136,7 +136,7 @@ ExcelTokens ReadExcelTokens(const std::vector<std::uint8_t>& package) {
 
 Workbook Load(const std::vector<std::uint8_t>& package) {
   auto result = read_xlsb(ByteSpan{package.data(), package.size()});
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   return result ? std::move(result.value().workbook) : Workbook::create_empty();
 }
 
@@ -261,7 +261,7 @@ TEST(XlsbFormulaWhitespace, EncodesExcelTokens) {
 TEST(XlsbFormulaWhitespace, WriteReadKeepsText) {
   const Workbook wb = Load(ReadFixture());
   auto bytes = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   const Workbook back = Load(bytes.value());
   for (const Row& r : kExcelText) {
     if (IsArrayConstantRow(r)) {
@@ -390,7 +390,7 @@ TEST(XlsbFormulaWhitespace, EncodesPlacementTokens) {
     auto encoded = encode_ptgs(
         *root, sheets, excel.sheet_ranges, names, PtgRootClass::kValue, wb.excel_profile().host, std::nullopt,
         cell->dynamic_array ? PtgEvaluation::kDynamicArray : PtgEvaluation::kLegacy, name_shapes(wb, 0), body);
-    ASSERT_TRUE(static_cast<bool>(encoded)) << body << ": " << encoded.error().message;
+    ASSERT_TRUE(static_cast<bool>(encoded)) << body << ": " << encoded.error().message();
     const auto it = excel.cells.find({row, 2U});
     ASSERT_NE(it, excel.cells.end()) << body;
     EXPECT_EQ(ClearUnused(encoded.value().rgce), ClearUnused(it->second)) << body;
@@ -400,7 +400,7 @@ TEST(XlsbFormulaWhitespace, EncodesPlacementTokens) {
 TEST(XlsbFormulaWhitespace, WriteReadKeepsPlacements) {
   const Workbook wb = Load(ReadFixture("xlsb_formula_whitespace_placements.xlsb"));
   auto bytes = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   const Workbook back = Load(bytes.value());
   for (const auto& [row, text] : kPlacementText) {
     EXPECT_EQ(FormulaAt(back, row, 2U), text) << "row " << row + 1U;
@@ -473,7 +473,7 @@ TEST(XlsbFormulaWhitespace, SpaceBeforeAFunctionNameIsStoredAsExcelStoresIt) {
     auto encoded = encode_ptgs(*root, {}, SheetRangeTable{}, names, PtgRootClass::kValue, default_excel_profile().host,
                                std::nullopt, c.array ? PtgEvaluation::kDynamicArray : PtgEvaluation::kLegacy,
                                NameShapes(), c.text);
-    ASSERT_TRUE(static_cast<bool>(encoded)) << c.text << ": " << encoded.error().message;
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.text << ": " << encoded.error().message();
     EXPECT_EQ(HexOf(encoded.value().rgce), c.rgce) << c.text;
   }
 }
@@ -495,7 +495,7 @@ TEST(XlsbFormulaWhitespace, SpaceBeforeAFunctionNameReadsBack) {
     ++row;
   }
   auto bytes = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   const Workbook back = Load(bytes.value());
   row = 0;
   for (const FunctionSpace& c : kFunctionSpaces) {
@@ -535,7 +535,7 @@ TEST(XlsbFormulaWhitespace, UnionListSpacesRoundTrip) {
     parser::FormulaWhitespace whitespace;
     auto ast = decode_ptgs(ByteSpan{f.rgce.data(), f.rgce.size()}, ByteSpan{f.rgcb.data(), f.rgcb.size()}, dec_arena,
                            {}, {}, {}, {}, -1, std::nullopt, &whitespace);
-    ASSERT_TRUE(static_cast<bool>(ast)) << text << ": " << ast.error().message;
+    ASSERT_TRUE(static_cast<bool>(ast)) << text << ": " << ast.error().message();
     EXPECT_EQ(parser::format_formula(*ast.value(), &whitespace), text);
   }
 }

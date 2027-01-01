@@ -57,7 +57,7 @@ void Number(Workbook& wb, At at, double v) {
 
 eval::RecalcStats Recalc(Workbook& wb) {
   auto stats = wb.recalc(eval::default_registry());
-  EXPECT_TRUE(static_cast<bool>(stats)) << stats.error().message;
+  EXPECT_TRUE(static_cast<bool>(stats)) << stats.error().message();
   return stats ? stats.value() : eval::RecalcStats{};
 }
 
@@ -457,7 +457,7 @@ TEST(DynamicReferenceRecalc, PartialRecalcReadsATargetOutsideTheStaticClosure) {
   Recalc(wb);
   Number(wb, {0U, kB}, 9.0);
   auto stats = wb.partial_recalc(eval::default_registry(), eval::SheetCellRange{0U, 0U, 0U, kC, kC});
-  ASSERT_TRUE(static_cast<bool>(stats)) << stats.error().message;
+  ASSERT_TRUE(static_cast<bool>(stats)) << stats.error().message();
   ExpectNumberAt(wb, {0U, kC}, 18.0, "C1 in viewport");
 }
 
@@ -473,7 +473,7 @@ TEST(DynamicReferenceRecalc, PartialRecalcReadsATargetWhosePrecedentsChanged) {
   Number(wb, {0U, kA}, 10.0);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, kC, "B1")));
   auto stats = wb.partial_recalc(eval::default_registry(), eval::SheetCellRange{0U, 0U, 0U, kD, kD});
-  ASSERT_TRUE(static_cast<bool>(stats)) << stats.error().message;
+  ASSERT_TRUE(static_cast<bool>(stats)) << stats.error().message();
   ExpectNumberAt(wb, {0U, kD}, 11.0, "D1 in viewport");
 }
 
@@ -524,7 +524,7 @@ TEST(DynamicReferenceRecalc, ReferencesDerivedFromAMovedOffsetRecalcTheirReaders
   ExpectNumberAt(wb, {2U, kB}, 50.0, "TAKE / DROP over moved OFFSET");
   Number(wb, {4U, kA}, 55.0);
   auto stats = wb.partial_recalc(eval::default_registry(), eval::SheetCellRange{0U, 0U, 2U, kB, kB});
-  ASSERT_TRUE(static_cast<bool>(stats)) << stats.error().message;
+  ASSERT_TRUE(static_cast<bool>(stats)) << stats.error().message();
   ExpectNumberAt(wb, {0U, kB}, 55.0, "XLOOKUP, viewport recalc");
   ExpectNumberAt(wb, {1U, kB}, 55.0, "INDEX, viewport recalc");
   ExpectNumberAt(wb, {2U, kB}, 55.0, "TAKE / DROP, viewport recalc");
@@ -582,13 +582,13 @@ TEST(DynamicReferenceRecalc, LetCarriedOffsetLearnsReadsOnlyInTheTakenBranch) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kG, Value::boolean(true))));
   Number(wb, {0U, kB}, 4.0);
   auto sum_pass = wb.partial_recalc(eval::default_registry(), eval::SheetCellRange{0U, 0U, 0U, kF, kF});
-  ASSERT_TRUE(static_cast<bool>(sum_pass)) << sum_pass.error().message;
+  ASSERT_TRUE(static_cast<bool>(sum_pass)) << sum_pass.error().message();
   ExpectNumberAt(wb, {0U, kF}, 24.0, "F1 SUM branch");
   EXPECT_TRUE(engine_graph().has_dependency_source(f1, a2, eval::DepGraph::DependencySource::kDynamicReference));
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kG, Value::boolean(false))));
   auto rows_pass = wb.partial_recalc(eval::default_registry(), eval::SheetCellRange{0U, 0U, 0U, kF, kF});
-  ASSERT_TRUE(static_cast<bool>(rows_pass)) << rows_pass.error().message;
+  ASSERT_TRUE(static_cast<bool>(rows_pass)) << rows_pass.error().message();
   ExpectNumberAt(wb, {0U, kF}, 3.0, "F1 ROWS branch again");
   EXPECT_FALSE(engine_graph().has_dynamic_dependencies(f1));
 }
@@ -761,7 +761,7 @@ void RecalcWith(Workbook& wb, CycleDriver driver) {
   eval::SchedulerConfig cfg;
   cfg.num_threads = 2U;
   const auto done = wb.recalc_parallel(eval::default_registry(), cfg, nullptr);
-  EXPECT_TRUE(static_cast<bool>(done)) << done.error().message;
+  EXPECT_TRUE(static_cast<bool>(done)) << done.error().message();
 }
 
 void ExpectCycleValues(const Workbook& wb, double a1, double b1, const char* what) {

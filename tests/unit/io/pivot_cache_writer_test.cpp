@@ -52,12 +52,12 @@ TEST(PivotCacheWriter, EmptyCacheRoundTrips) {
   const std::string rec_xml = write_pivot_cache_records(empty);
 
   auto def_or = read_pivot_cache_definition(Bytes(def_xml));
-  ASSERT_TRUE(static_cast<bool>(def_or)) << "definition read failed: " << def_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(def_or)) << "definition read failed: " << def_or.error().message();
   pivot::PivotCache parsed = std::move(def_or.value());
   EXPECT_TRUE(parsed.fields().empty());
 
   auto rec_or = read_pivot_cache_records(Bytes(rec_xml), parsed);
-  ASSERT_TRUE(static_cast<bool>(rec_or)) << "records read failed: " << rec_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(rec_or)) << "records read failed: " << rec_or.error().message();
   EXPECT_TRUE(parsed.records().empty());
 }
 
@@ -81,7 +81,7 @@ TEST(PivotCacheWriter, DefinitionRoundTripsThroughReader) {
 
   const std::string xml = write_pivot_cache_definition(cache);
   auto parsed_or = read_pivot_cache_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const pivot::PivotCache& parsed = parsed_or.value();
 
   ASSERT_EQ(parsed.fields().size(), 2U);
@@ -106,7 +106,7 @@ TEST(PivotCacheWriter, FieldCaptionReadsAndWritesBetweenNameAndNumberFormat) {
       "</cacheField><cacheField name=\"Amt\" numFmtId=\"0\"><sharedItems/></cacheField></cacheFields>"
       "</pivotCacheDefinition>";
   auto cache_or = read_pivot_cache_definition(Bytes(def));
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   const pivot::PivotCache& cache = cache_or.value();
   EXPECT_EQ(cache.fields()[0].caption, std::optional<std::string>("Field1"));
   EXPECT_TRUE(cache.fields()[0].extra_attrs.empty());
@@ -127,7 +127,7 @@ TEST(PivotCacheWriter, LongTextReadsAndWritesAfterTheItemCount) {
       "<s v=\"x\"/></sharedItems></cacheField><cacheField name=\"Inline\" numFmtId=\"0\">"
       "<sharedItems longText=\"1\"/></cacheField></cacheFields></pivotCacheDefinition>";
   auto cache_or = read_pivot_cache_definition(Bytes(def));
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   const pivot::PivotCache& cache = cache_or.value();
   for (const pivot::PivotCacheField& field : cache.fields()) {
     EXPECT_TRUE(field.shared_items_hints.has_long_text) << field.name;
@@ -236,10 +236,10 @@ TEST(PivotCacheWriter, DiscreteNumericFieldReadWriteRereadIdentity) {
       "</pivotCacheRecords>";
 
   auto def_or = read_pivot_cache_definition(Bytes(kDefXml));
-  ASSERT_TRUE(static_cast<bool>(def_or)) << "definition read failed: " << def_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(def_or)) << "definition read failed: " << def_or.error().message();
   pivot::PivotCache cache1 = std::move(def_or.value());
   auto rec_status = read_pivot_cache_records(Bytes(kRecXml), cache1);
-  ASSERT_TRUE(static_cast<bool>(rec_status)) << "records read failed: " << rec_status.error().message;
+  ASSERT_TRUE(static_cast<bool>(rec_status)) << "records read failed: " << rec_status.error().message();
 
   ASSERT_EQ(cache1.records().size(), 3U);
 
@@ -262,10 +262,10 @@ TEST(PivotCacheWriter, DiscreteNumericFieldReadWriteRereadIdentity) {
   const std::string rec_xml2 = write_pivot_cache_records(cache1);
 
   auto def2_or = read_pivot_cache_definition(Bytes(def_xml2));
-  ASSERT_TRUE(static_cast<bool>(def2_or)) << "re-read definition failed: " << def2_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(def2_or)) << "re-read definition failed: " << def2_or.error().message();
   pivot::PivotCache cache2 = std::move(def2_or.value());
   auto rec2_status = read_pivot_cache_records(Bytes(rec_xml2), cache2);
-  ASSERT_TRUE(static_cast<bool>(rec2_status)) << "re-read records failed: " << rec2_status.error().message;
+  ASSERT_TRUE(static_cast<bool>(rec2_status)) << "re-read records failed: " << rec2_status.error().message();
 
   ASSERT_EQ(cache2.records().size(), 3U);
   EXPECT_EQ(pivot::cell_value(cache2, cache2.records()[0], 0).as_number(), 0.0);
@@ -294,7 +294,7 @@ TEST(PivotCacheWriter, AllValueKindsInSharedItems) {
 
   const std::string xml = write_pivot_cache_definition(cache);
   auto parsed_or = read_pivot_cache_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const pivot::PivotCache& parsed = parsed_or.value();
   ASSERT_EQ(parsed.fields().size(), 1U);
   ASSERT_EQ(parsed.fields()[0].shared_items.size(), 5U);
@@ -327,7 +327,7 @@ TEST(PivotCacheWriter, NumberFormatRoundTrips) {
 
   const std::string xml = write_pivot_cache_definition(cache);
   auto parsed_or = read_pivot_cache_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const pivot::PivotCache& parsed = parsed_or.value();
   ASSERT_EQ(parsed.fields()[0].shared_items.size(), 5U);
   EXPECT_EQ(parsed.fields()[0].shared_items[0].as_number(), 0.1);
@@ -408,7 +408,7 @@ TEST(PivotCacheWriter, XmlEscapingApplies) {
 
   // Round-trip: the reader must recover the original (unescaped) bytes.
   auto parsed_or = read_pivot_cache_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const pivot::PivotCache& parsed = parsed_or.value();
   ASSERT_EQ(parsed.fields().size(), 1U);
   EXPECT_EQ(parsed.fields()[0].name, "<R&D>");
@@ -512,7 +512,7 @@ TEST(PivotCacheWriter, InlineNumberInSharedFieldStaysInline) {
 
   // Round-trip: the reader must restore both the values and the flags.
   auto rec_or = read_pivot_cache_records(Bytes(rec_xml), cache);
-  ASSERT_TRUE(static_cast<bool>(rec_or)) << "records read failed: " << rec_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(rec_or)) << "records read failed: " << rec_or.error().message();
 }
 
 TEST(PivotCacheWriter, IndexInlineFlagsSurviveReadRoundTrip) {
@@ -548,7 +548,7 @@ TEST(PivotCacheWriter, IndexInlineFlagsSurviveReadRoundTrip) {
     reparsed.mutable_fields().push_back(std::move(a2));
   }
   auto rec_or = read_pivot_cache_records(bytes, reparsed);
-  ASSERT_TRUE(static_cast<bool>(rec_or)) << "records read failed: " << rec_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(rec_or)) << "records read failed: " << rec_or.error().message();
   ASSERT_EQ(reparsed.records().size(), 1U);
   const pivot::PivotCacheRecord& rr = reparsed.records()[0];
   ASSERT_EQ(rr.cell_is_index.size(), 2U);
@@ -577,7 +577,7 @@ TEST(PivotCacheWriter, DefaultTrueHintRoundTripsAsFalse) {
       "<cacheField name=\"N\"><sharedItems containsSemiMixedTypes=\"0\" containsString=\"0\" containsNumber=\"1\" "
       "minValue=\"1\" maxValue=\"9\"/></cacheField></cacheFields></pivotCacheDefinition>";
   auto def_or = read_pivot_cache_definition(Bytes(def));
-  ASSERT_TRUE(static_cast<bool>(def_or)) << def_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(def_or)) << def_or.error().message();
   const pivot::SharedItemsHints& h = def_or.value().fields()[0].shared_items_hints;
   EXPECT_TRUE(h.has_contains_semi_mixed);
   EXPECT_FALSE(h.contains_semi_mixed);
@@ -587,7 +587,7 @@ TEST(PivotCacheWriter, DefaultTrueHintRoundTripsAsFalse) {
   EXPECT_NE(xml.find("containsString=\"0\""), std::string::npos) << xml;
   // Re-read: the "0" values survive rather than reverting to default true.
   auto reparsed = read_pivot_cache_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(reparsed)) << reparsed.error().message;
+  ASSERT_TRUE(static_cast<bool>(reparsed)) << reparsed.error().message();
   EXPECT_FALSE(reparsed.value().fields()[0].shared_items_hints.contains_semi_mixed);
 }
 
@@ -602,7 +602,7 @@ TEST(PivotCacheWriter, DiscreteFieldHintsSurvive) {
       "<cacheField name=\"R\"><sharedItems containsBlank=\"1\" count=\"2\"><s v=\"a\"/><s v=\"b\"/></sharedItems>"
       "</cacheField></cacheFields></pivotCacheDefinition>";
   auto def_or = read_pivot_cache_definition(Bytes(def));
-  ASSERT_TRUE(static_cast<bool>(def_or)) << def_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(def_or)) << def_or.error().message();
   EXPECT_TRUE(def_or.value().fields()[0].shared_items_hints.contains_blank);
 
   const std::string xml = write_pivot_cache_definition(def_or.value());
@@ -627,7 +627,7 @@ TEST(PivotCacheWriter, GroupedFieldExcludedFromRecordsAndFieldGroupSurvives) {
       "<groupItems count=\"1\"><s v=\"2024\"/></groupItems></fieldGroup></cacheField>"
       "</cacheFields></pivotCacheDefinition>";
   auto def_or = read_pivot_cache_definition(Bytes(def));
-  ASSERT_TRUE(static_cast<bool>(def_or)) << def_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(def_or)) << def_or.error().message();
   pivot::PivotCache cache = std::move(def_or.value());
   ASSERT_EQ(cache.fields().size(), 2U);
   EXPECT_TRUE(cache.fields()[0].is_database_field);
@@ -641,7 +641,7 @@ TEST(PivotCacheWriter, GroupedFieldExcludedFromRecordsAndFieldGroupSurvives) {
       "<pivotCacheRecords xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"2\">"
       "<r><n v=\"3\"/></r><r><n v=\"7\"/></r></pivotCacheRecords>";
   auto rec_or = read_pivot_cache_records(Bytes(rec), cache);
-  ASSERT_TRUE(static_cast<bool>(rec_or)) << rec_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(rec_or)) << rec_or.error().message();
   ASSERT_EQ(cache.records().size(), 2U);
   // Cells are aligned to cache.fields(): Date populated, group slot blank.
   EXPECT_EQ(cache.records()[0].cells[0].as_number(), 3.0);
@@ -669,7 +669,7 @@ TEST(PivotCacheWriter, UnknownRootAttributesRoundTrip) {
       "recordCount=\"0\" refreshedBy=\"Alice\" refreshOnLoad=\"1\" createdVersion=\"8\">"
       "<cacheSource type=\"worksheet\"/><cacheFields count=\"0\"/></pivotCacheDefinition>";
   auto def_or = read_pivot_cache_definition(Bytes(def));
-  ASSERT_TRUE(static_cast<bool>(def_or)) << def_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(def_or)) << def_or.error().message();
   const auto& attrs = def_or.value().passthrough_attrs();
   auto has_attr = [&](const std::string& n, const std::string& v) {
     for (const auto& [name, value] : attrs) {
@@ -724,7 +724,7 @@ constexpr std::string_view kMonthGroupedCache =
 
 TEST(PivotCacheWriter, NumFmtIdIsModelledAndAbsenceSurvives) {
   auto cache_or = read_pivot_cache_definition(Bytes(kMonthGroupedCache));
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   const pivot::PivotCache& cache = cache_or.value();
   EXPECT_EQ(cache.fields()[0].num_fmt_id, std::optional<std::uint32_t>(14U));
   EXPECT_EQ(cache.fields()[2].num_fmt_id, std::optional<std::uint32_t>(0U));
@@ -745,7 +745,7 @@ TEST(PivotCacheWriter, NumFmtIdIsModelledAndAbsenceSurvives) {
 
 TEST(PivotCacheWriter, DateRangeGroupIsReadStructurally) {
   auto cache_or = read_pivot_cache_definition(Bytes(kMonthGroupedCache));
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   const pivot::PivotCache& cache = cache_or.value();
   ASSERT_TRUE(cache.fields()[0].field_group.has_value());
   const pivot::FieldGroup& base = *cache.fields()[0].field_group;
@@ -774,7 +774,7 @@ TEST(PivotCacheWriter, DateRangeGroupIsReadStructurally) {
 
 TEST(PivotCacheWriter, DateRangeGroupWritesAsExcelDoes) {
   auto cache_or = read_pivot_cache_definition(Bytes(kMonthGroupedCache));
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   const std::string xml = write_pivot_cache_definition(cache_or.value());
   EXPECT_NE(xml.find("<d v=\"2024-01-15T00:00:00\"/><d v=\"2024-07-22T00:00:00\"/></sharedItems><fieldGroup par=\"2\"/>"
                      "</cacheField>"),
@@ -814,7 +814,7 @@ TEST(PivotCacheWriter, DaysIntervalLoadsAsReadAndSaturatesPastInt32Max) {
             "startDate=\"2024-01-15T00:00:00\" endDate=\"2024-07-23T00:00:00\" groupInterval=\"") +
         c.stored + "\"/></fieldGroup></cacheField></cacheFields></pivotCacheDefinition>";
     auto cache = read_pivot_cache_definition(Bytes(def));
-    ASSERT_TRUE(static_cast<bool>(cache)) << c.stored << ": " << cache.error().message;
+    ASSERT_TRUE(static_cast<bool>(cache)) << c.stored << ": " << cache.error().message();
     EXPECT_EQ(cache.value().fields()[1].field_group->range.interval, c.loaded) << c.stored;
     const std::string written = write_pivot_cache_definition(cache.value());
     EXPECT_NE(written.find(std::string("groupInterval=\"") + c.written + "\""), std::string::npos) << written;
@@ -838,7 +838,7 @@ TEST(PivotCacheWriter, FieldGroupShapesRoundTrip) {
       "<x v=\"0\"/><x v=\"1\"/></discretePr><groupItems count=\"2\"><s v=\"Group1\"/><s v=\"Group2\"/>"
       "</groupItems></fieldGroup></cacheField></cacheFields></pivotCacheDefinition>";
   auto first_or = read_pivot_cache_definition(Bytes(def));
-  ASSERT_TRUE(static_cast<bool>(first_or)) << first_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(first_or)) << first_or.error().message();
   const pivot::PivotCache& first = first_or.value();
 
   const pivot::FieldGroup& numeric = *first.fields()[1].field_group;
@@ -873,7 +873,7 @@ TEST(PivotCacheWriter, FieldGroupShapesRoundTrip) {
       << written;
 
   auto second_or = read_pivot_cache_definition(Bytes(written));
-  ASSERT_TRUE(static_cast<bool>(second_or)) << second_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(second_or)) << second_or.error().message();
   EXPECT_EQ(write_pivot_cache_definition(second_or.value()), written);
   const pivot::FieldGroup& again = *second_or.value().fields()[1].field_group;
   ASSERT_EQ(again.group_items.size(), 3U);
@@ -896,7 +896,7 @@ TEST(PivotCacheWriter, DatesRoundTripAsDatesInSharedGroupAndRecordItems) {
       "<x v=\"0\"/></discretePr><groupItems count=\"2\"><d v=\"2024-01-15T00:00:00\"/><n v=\"7\"/></groupItems>"
       "</fieldGroup></cacheField></cacheFields></pivotCacheDefinition>";
   auto def_or = read_pivot_cache_definition(Bytes(def));
-  ASSERT_TRUE(static_cast<bool>(def_or)) << def_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(def_or)) << def_or.error().message();
   pivot::PivotCache cache = std::move(def_or.value());
   EXPECT_EQ(cache.fields()[0].shared_item_is_date, (std::vector<bool>{true, false}));
   EXPECT_EQ(cache.fields()[2].field_group->group_item_is_date, (std::vector<bool>{true, false}));
@@ -939,7 +939,7 @@ std::string DefinitionXml(std::string_view root_attrs, std::string_view fields, 
 
 pivot::PivotCache ReadCache(std::string_view xml) {
   auto cache_or = read_pivot_cache_definition(Bytes(xml));
-  EXPECT_TRUE(static_cast<bool>(cache_or)) << (cache_or ? "" : cache_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(cache_or)) << (cache_or ? "" : cache_or.error().message());
   return cache_or ? std::move(cache_or.value()) : pivot::PivotCache{};
 }
 
@@ -1036,7 +1036,7 @@ TEST(PivotCacheWriter, GroupItemDatesRoundTripInTheNineteenFourSystem) {
       "</discretePr><groupItems count=\"1\"><d v=\"1904-01-02T00:00:00\"/></groupItems></fieldGroup></cacheField>"
       "</cacheFields></pivotCacheDefinition>";
   auto cache_or = read_pivot_cache_definition(Bytes(def), /*date1904=*/true);
-  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message();
   PivotCacheWritePlan plan;
   plan.date1904 = true;
   const std::string xml = write_pivot_cache_definition(cache_or.value(), &plan);

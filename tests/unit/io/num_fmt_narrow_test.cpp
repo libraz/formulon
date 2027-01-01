@@ -154,7 +154,7 @@ Workbook Open(const std::vector<std::uint8_t>& package, ExcelLocale locale) {
   ReadOptions options;
   options.profile = ExcelProfile{ExcelHost::kMac365, locale};
   auto loaded = read_ooxml(test::span_of(package), options);
-  EXPECT_TRUE(loaded.has_value()) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(loaded.has_value()) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
@@ -215,7 +215,7 @@ TEST(NumFmtNarrow, OpenReadsAndSavesTheCodesAsExcelDoes) {
     const Workbook wb = Open(BookHolding(c.file_code), c.locale);
     EXPECT_EQ(LoadedCode(wb), std::optional<std::string>(c.model_code));
     auto xlsx = write_ooxml(wb);
-    ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+    ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
     const SavedFormats saved = SavedFormatsOf(xlsx.value());
     if (c.saved_code.empty()) {
       EXPECT_TRUE(saved.codes.empty());
@@ -224,11 +224,11 @@ TEST(NumFmtNarrow, OpenReadsAndSavesTheCodesAsExcelDoes) {
       EXPECT_EQ(saved.codes, std::vector<std::string>{std::string(c.saved_code)});
     }
     auto binary = xlsb::write_xlsb(wb);
-    ASSERT_TRUE(binary.has_value()) << binary.error().message;
+    ASSERT_TRUE(binary.has_value()) << binary.error().message();
     ReadOptions options;
     options.profile = ExcelProfile{ExcelHost::kMac365, c.locale};
     auto reread = xlsb::read_xlsb(test::span_of(binary.value()), options);
-    ASSERT_TRUE(reread.has_value()) << reread.error().message;
+    ASSERT_TRUE(reread.has_value()) << reread.error().message();
     EXPECT_EQ(LoadedCode(reread.value().workbook),
               c.saved_code.empty() ? std::nullopt : std::optional<std::string>(c.saved_code));
   }

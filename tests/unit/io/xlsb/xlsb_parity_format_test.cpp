@@ -63,19 +63,19 @@ std::optional<Bytes> FmtInfo(const Bytes& package) {
 
 Workbook ReadXlsx(const std::string& name) {
   auto read = read_ooxml(reader_test_support::SpanOf(test::ReadBytes(Fixture(name))));
-  EXPECT_TRUE(static_cast<bool>(read)) << name << ": " << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << name << ": " << (read ? "" : read.error().message());
   return std::move(read.value().workbook);
 }
 
 XlsbReadResult ReadXlsb(const Bytes& bytes) {
   auto read = read_xlsb(reader_test_support::SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return std::move(read.value());
 }
 
 Bytes WriteXlsb(const Workbook& workbook) {
   auto written = write_xlsb_with_result(workbook);
-  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message());
   return written ? written.value().bytes : Bytes{};
 }
 
@@ -271,7 +271,7 @@ TEST(XlsbParityFormatDefaults, EncoderWritesStandInsAndReportsThem) {
     c.edit(defaults);
     const DeferredKinds deferred;
     auto written = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     EXPECT_EQ(deferred.count("format_defaults"), 1U);
     EXPECT_GE(written.value().diagnostics.deferred_feature_count, 1U);
     const std::optional<Bytes> payload = FmtInfo(written.value().bytes);
@@ -301,7 +301,7 @@ TEST(XlsbParityFormatDefaults, EncoderWritesStandInsAndReportsThem) {
   for (const auto& [wb, flags] : outlines) {
     const DeferredKinds deferred;
     auto written = write_xlsb_with_result(*wb);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     EXPECT_EQ(deferred.count("format_defaults"), 0U);
     EXPECT_EQ(deferred.count("outline_level"), 0U);
     const std::optional<Bytes> payload = FmtInfo(written.value().bytes);
@@ -465,10 +465,10 @@ TEST(XlsbSaveRestoredSources, TenSourcesSaveOpenValidateAndReload) {
     SCOPED_TRACE(c.path);
     auto read = read_ooxml(reader_test_support::SpanOf(
         test::ReadBytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsb_parity/" + c.path)));
-    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
     const DeferredKinds deferred;
     auto written = write_xlsb_with_result(read.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message << " | " << written.error().context;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message() << " | " << written.error().context();
     const Bytes& bytes = written.value().bytes;
     EXPECT_EQ(::formulon::test::ValidateXlsbPackage(reader_test_support::SpanOf(bytes)), std::vector<std::string>{});
     EXPECT_TRUE(static_cast<bool>(read_xlsb(reader_test_support::SpanOf(bytes))));

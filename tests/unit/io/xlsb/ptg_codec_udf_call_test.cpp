@@ -271,7 +271,7 @@ std::vector<std::uint8_t> NewAddinCallPackage() {
   wb.sheet(0U).set_cell_formula(0U, 0U, "=_xll.F(1)");
   auto saved = write_xlsb_with_result(wb);
   if (!saved) {
-    ADD_FAILURE() << saved.error().message;
+    ADD_FAILURE() << saved.error().message();
     return {};
   }
   return std::move(saved.value().bytes);
@@ -471,12 +471,12 @@ void ExpectUnsupportedAddinDecode(const std::vector<std::uint8_t>& tokens, XlsbS
   const Expected<parser::AstNode*, Error> decoded =
       decode_ptgs(ByteSpan{tokens.data(), tokens.size()}, ByteSpan{}, arena, sheet_names, {}, ranges, {});
   ASSERT_FALSE(static_cast<bool>(decoded));
-  EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbUnsupportedPtg) << decoded.error().message;
+  EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbUnsupportedPtg) << decoded.error().message();
 }
 
 void ExpectOneUndecodedFormula(const std::vector<std::uint8_t>& package) {
   const auto loaded = read_xlsb(SpanOf(package));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   EXPECT_EQ(loaded.value().undecoded_formula_count, 1U);
   const Cell* cell = loaded.value().workbook.sheet(0U).cell_at(0U, 0U);
   ASSERT_NE(cell, nullptr);
@@ -593,7 +593,7 @@ TEST(PtgCodecUdfCall, ExcelFixtureNameAndFormulaBytesRoundTrip) {
   }
   EXPECT_EQ(NamedRecordFrames(output_workbook, {"_xlfn.SINGLE"}, __LINE__).size(), 1U);
   auto round_tripped = read_xlsb(SpanOf(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(round_tripped)) << round_tripped.error().message;
+  ASSERT_TRUE(static_cast<bool>(round_tripped)) << round_tripped.error().message();
   ASSERT_NE(round_tripped.value().workbook.sheet(0U).cell_at(0U, 1U), nullptr);
   EXPECT_EQ(round_tripped.value().workbook.sheet(0U).cell_at(0U, 1U)->formula_text, "=@Z99");
 }
@@ -623,7 +623,7 @@ TEST(PtgCodecUdfCall, FixtureFormulaTextSurvivesBothContainerRoundTrips) {
         bytes = std::move(written.value().bytes);
       } else {
         auto written = io::write_ooxml_with_result(source);
-        ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+        ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
         EXPECT_EQ(written.value().diagnostics.downgraded_formula_count, 0U);
         bytes = std::move(written.value().bytes);
       }
@@ -631,11 +631,11 @@ TEST(PtgCodecUdfCall, FixtureFormulaTextSurvivesBothContainerRoundTrips) {
       Workbook round_tripped = Workbook::create_empty();
       if (output_extension == ".xlsb") {
         auto loaded = read_xlsb(SpanOf(bytes));
-        ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+        ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
         round_tripped = std::move(loaded.value().workbook);
       } else {
         auto loaded = io::read_ooxml(SpanOf(bytes));
-        ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+        ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
         round_tripped = std::move(loaded.value().workbook);
       }
       EXPECT_EQ(FixtureFormulaTexts(round_tripped), expected);
@@ -660,7 +660,7 @@ TEST(PtgCodecUdfCall, UnicodeNameFoldUsesOneNameRecordAndOneIndex) {
   EXPECT_EQ(names.begin()->first, "ＭＹＦＮ");
 
   auto loaded = read_xlsb(SpanOf(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Sheet& decoded = loaded.value().workbook.sheet(0U);
   ASSERT_NE(decoded.cell_at(0U, 0U), nullptr);
   ASSERT_NE(decoded.cell_at(1U, 0U), nullptr);
@@ -692,7 +692,7 @@ TEST(PtgCodecUdfCall, DialogFormCallIsWrittenAsUserFunction) {
   EXPECT_EQ(names.size(), 3U);
 
   auto loaded = read_xlsb(SpanOf(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Sheet& decoded = loaded.value().workbook.sheet(0U);
   const char* const expected[] = {"=@SORT?(1)", "=@Zzq?(1)", "=@_xlfn.XLOOKUP?(1)"};
   for (std::uint32_t row = 0; row < 3U; ++row) {
@@ -754,7 +754,7 @@ TEST(PtgCodecUdfCall, DefinedNameSelfXtiAndBothUdfFormsKeepTheirOrder) {
   EXPECT_EQ(load_u16(addin_call.data() + 1U), 1U);  // add-in XTI follows the self XTI
 
   auto loaded = read_xlsb(SpanOf(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Sheet& loaded_sheet = loaded.value().workbook.sheet(0U);
   ASSERT_NE(loaded_sheet.cell_at(0U, 0U), nullptr);
   ASSERT_NE(loaded_sheet.cell_at(1U, 0U), nullptr);
@@ -776,7 +776,7 @@ TEST(PtgCodecUdfCall, DefinedNameAndLetBindingDoNotCapturePrefixedUdfCalls) {
   auto saved = WriteWithoutFormulaDowngradeLog(wb);
   ASSERT_TRUE(CheckNoFormulaDowngrades(saved, __LINE__));
   auto loaded = read_xlsb(SpanOf(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Cell* decoded = loaded.value().workbook.sheet(0U).cell_at(0U, 0U);
   ASSERT_NE(decoded, nullptr);
   EXPECT_EQ(decoded->formula_text, "=@_xludf.Ordinary(1)");
@@ -826,11 +826,11 @@ TEST(PtgCodecUdfCall, PackageExternalLinkAndAddinKeepTheirOwnBookAndXtiOrder) {
   const auto decoded = decode_ptgs(ByteSpan{wire->second.rgce.data(), wire->second.rgce.size()},
                                    ByteSpan{wire->second.rgcb.data(), wire->second.rgcb.size()}, arena, sheet_names, {},
                                    ranges, external_books, 0, PtgBaseCell{0U, 0U});
-  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message();
   EXPECT_EQ(parser::format_formula(*decoded.value()), "[1]Sheet1!A1");
 
   auto loaded = read_xlsb(SpanOf(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ASSERT_EQ(loaded.value().workbook.external_links().size(), 1U);
   const Sheet& sheet = loaded.value().workbook.sheet(0U);
   ASSERT_NE(sheet.cell_at(0U, 0U), nullptr);
@@ -843,7 +843,7 @@ TEST(PtgCodecUdfCall, ExternalBookFunctionCallEncodesAsExcelDoes) {
   const std::vector<std::uint8_t> package = ExternalBookFunctionCallPackage(false);
   ASSERT_FALSE(package.empty());
   auto loaded = io::read_ooxml(ByteSpan{package.data(), package.size()});
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook wb = std::move(loaded.value().workbook);
   ASSERT_EQ(wb.external_links().size(), 2U);
   const Cell* source = wb.sheet(0U).cell_at(3U, 11U);
@@ -863,7 +863,7 @@ TEST(PtgCodecUdfCall, ExternalBookFunctionCallEncodesAsExcelDoes) {
   ASSERT_NO_FATAL_FAILURE(ExpectExternalBookFunctionTokens(wire, *xti));
 
   auto reloaded = read_xlsb(SpanOf(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   ASSERT_EQ(reloaded.value().workbook.external_links().size(), 1U);
   const Cell* decoded = reloaded.value().workbook.sheet(0U).cell_at(3U, 11U);
   ASSERT_NE(decoded, nullptr);
@@ -876,7 +876,7 @@ TEST(PtgCodecUdfCall, ExternalBookHostCallRoundTripsWithItsComputedValue) {
     const std::vector<std::uint8_t> package = ExternalBookFunctionCallPackage(true);
     ASSERT_FALSE(package.empty());
     auto loaded = io::read_ooxml(ByteSpan{package.data(), package.size()});
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     Workbook wb = std::move(loaded.value().workbook);
     ASSERT_EQ(wb.external_links().size(), 2U);
     const Cell* source = wb.sheet(0U).cell_at(3U, 11U);
@@ -894,7 +894,7 @@ TEST(PtgCodecUdfCall, ExternalBookHostCallRoundTripsWithItsComputedValue) {
     EXPECT_EQ(evaluated->formula_text, source_formula);
 
     auto xlsx = io::write_ooxml_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
     EXPECT_EQ(xlsx.value().diagnostics.downgraded_formula_count, 0U);
     const auto xlsx_ca = XlsxFormulaHasCa(xlsx.value().bytes, "L4", __LINE__);
     ASSERT_TRUE(xlsx_ca.has_value());
@@ -904,7 +904,7 @@ TEST(PtgCodecUdfCall, ExternalBookHostCallRoundTripsWithItsComputedValue) {
     EXPECT_NE(xlsx_sheet_text.find(">[1]!SrcTotal(E4,G4/100)</f>"), std::string::npos);
     EXPECT_NE(xlsx_sheet_text.find("<v>1</v>"), std::string::npos);
     auto xlsx_reloaded = io::read_ooxml(ByteSpan{xlsx.value().bytes.data(), xlsx.value().bytes.size()});
-    ASSERT_TRUE(static_cast<bool>(xlsx_reloaded)) << xlsx_reloaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx_reloaded)) << xlsx_reloaded.error().message();
     const Cell* xlsx_decoded = xlsx_reloaded.value().workbook.sheet(0U).cell_at(3U, 11U);
     ASSERT_NE(xlsx_decoded, nullptr);
     EXPECT_EQ(xlsx_decoded->formula_text, source_formula);
@@ -924,7 +924,7 @@ TEST(PtgCodecUdfCall, ExternalBookHostCallRoundTripsWithItsComputedValue) {
     ASSERT_NO_FATAL_FAILURE(ExpectExternalBookFunctionTokens(wire, *xti));
 
     auto reloaded = read_xlsb(SpanOf(xlsb.value().bytes));
-    ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
     ASSERT_EQ(reloaded.value().workbook.external_links().size(), 1U);
     const Cell* decoded = reloaded.value().workbook.sheet(0U).cell_at(3U, 11U);
     ASSERT_NE(decoded, nullptr);
@@ -952,7 +952,7 @@ TEST(PtgCodecUdfCall, ExcelExternalBookFunctionBytesDecodeToTheIndexForm) {
   Arena arena;
   const auto decoded = decode_ptgs(ByteSpan{tokens.data(), tokens.size()}, ByteSpan{}, arena, sheet_names, {}, ranges,
                                    external_books, 0, PtgBaseCell{3U, 11U});
-  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message();
   EXPECT_EQ(parser::format_formula(*decoded.value()), "[1]!vaporpressure(E4,G4/100)");
 }
 
@@ -975,7 +975,7 @@ TEST(PtgCodecUdfCall, XllFunctionNamesFoldIntoOneAddinNameAndOneIndex) {
   EXPECT_EQ(load_u32(found->second.rgce.data() + 17U), 1U);
 
   auto loaded = read_xlsb(SpanOf(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Cell* formula = loaded.value().workbook.sheet(0U).cell_at(0U, 0U);
   ASSERT_NE(formula, nullptr);
   EXPECT_EQ(formula->formula_text, "=@_xll.f(1)+@_xll.f(1)");
@@ -1056,7 +1056,7 @@ TEST(PtgCodecUdfCall, AddinCallInDefinedNameBodyRoundTrips) {
   const std::string source_body = wb.defined_names()[0].formula;
 
   auto saved = WriteWithoutFormulaDowngradeLog(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::vector<std::uint8_t> workbook_bin = ReadPart(saved.value().bytes, "xl/workbook.bin");
   EXPECT_EQ(AddinNameTexts(workbook_bin), (std::vector<std::string>{"F"}));
   const auto xti = ExternSheetEntries(workbook_bin);
@@ -1066,7 +1066,7 @@ TEST(PtgCodecUdfCall, AddinCallInDefinedNameBodyRoundTrips) {
   EXPECT_EQ((*xti)[0].last, -2);
 
   auto loaded = read_xlsb(SpanOf(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   EXPECT_EQ(loaded.value().undecoded_defined_name_count, 0U);
   const std::vector<DefinedName>& names = loaded.value().workbook.defined_names();
   ASSERT_EQ(names.size(), 1U);
@@ -1099,7 +1099,7 @@ TEST(PtgCodecUdfCall, AddinCallArgumentLimitDowngradesPastTheLastSlot) {
 
   StructuredLogCapture log;
   auto xlsb = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   EXPECT_EQ(xlsb.value().diagnostics.downgraded_formula_count, 1U);
   EXPECT_EQ(CountEvent(log.records(), "\"event\":\"xlsb.writer.array_formula_downgraded\""), 1U);
   const std::vector<std::uint8_t> sheet_bin = ReadPart(xlsb.value().bytes, "xl/worksheets/sheet1.bin");
@@ -1112,7 +1112,7 @@ TEST(PtgCodecUdfCall, AddinCallArgumentLimitDowngradesPastTheLastSlot) {
   EXPECT_EQ(formulas.count(CellKey{1U, 0U}), 0U);
 
   auto loaded = read_xlsb(SpanOf(xlsb.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Cell* encoded = loaded.value().workbook.sheet(0U).cell_at(0U, 0U);
   ASSERT_NE(encoded, nullptr);
   EXPECT_EQ(encoded->formula_text, formula254);
@@ -1125,7 +1125,7 @@ TEST(PtgCodecUdfCall, TwoAddinBooksHoldingOneNameDecodeAlikeAndKeepTheirSlotsOnl
   wb.sheet(sheet_index).set_cell_formula(0U, 0U, "=_xll.F(1)");
   wb.sheet(sheet_index).set_cell_formula(1U, 0U, "=_xll.F(1)");
   auto initial = WriteWithoutFormulaDowngradeLog(wb);
-  ASSERT_TRUE(static_cast<bool>(initial)) << initial.error().message;
+  ASSERT_TRUE(static_cast<bool>(initial)) << initial.error().message();
   const std::vector<std::uint8_t> initial_workbook_bin = ReadPart(initial.value().bytes, "xl/workbook.bin");
   const std::vector<std::uint8_t> initial_sheet_bin = ReadPart(initial.value().bytes, "xl/worksheets/sheet1.bin");
   ASSERT_FALSE(initial_workbook_bin.empty());
@@ -1160,7 +1160,7 @@ TEST(PtgCodecUdfCall, TwoAddinBooksHoldingOneNameDecodeAlikeAndKeepTheirSlotsOnl
         initial.value().bytes, {{"xl/workbook.bin", source_workbook_bin}, {"xl/worksheets/sheet1.bin", sheet_bin}});
 
     auto source = read_xlsb(SpanOf(package));
-    ASSERT_TRUE(static_cast<bool>(source)) << source.error().message;
+    ASSERT_TRUE(static_cast<bool>(source)) << source.error().message();
     EXPECT_EQ(source.value().undecoded_formula_count, 0U);
     for (std::uint32_t row = 0U; row < 2U; ++row) {
       const Cell* cell = source.value().workbook.sheet(0U).cell_at(row, 0U);
@@ -1169,7 +1169,7 @@ TEST(PtgCodecUdfCall, TwoAddinBooksHoldingOneNameDecodeAlikeAndKeepTheirSlotsOnl
     }
 
     auto saved = WriteWithoutFormulaDowngradeLog(source.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     const std::vector<std::uint8_t> saved_workbook_bin = ReadPart(saved.value().bytes, "xl/workbook.bin");
     const std::size_t book_count = with_tail ? 2U : 1U;
     EXPECT_EQ(CountRecordType(ExternalRecordTypes(saved_workbook_bin), kBrtSupAddin), book_count);
@@ -1184,7 +1184,7 @@ TEST(PtgCodecUdfCall, TwoAddinBooksHoldingOneNameDecodeAlikeAndKeepTheirSlotsOnl
     }
 
     auto reloaded = read_xlsb(SpanOf(saved.value().bytes));
-    ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
     for (std::uint32_t row = 0U; row < 2U; ++row) {
       const Cell* cell = reloaded.value().workbook.sheet(0U).cell_at(row, 0U);
       ASSERT_NE(cell, nullptr) << row;
@@ -1205,7 +1205,7 @@ TEST(PtgCodecUdfCall, TooManyFunctionArgumentsDowngradeOnlyInXlsb) {
 
   StructuredLogCapture log;
   auto xlsb = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   EXPECT_EQ(xlsb.value().diagnostics.downgraded_formula_count, 1U);
   EXPECT_EQ(CountEvent(log.records(), "\"event\":\"xlsb.writer.array_formula_downgraded\""), 1U);
   const std::vector<std::uint8_t> sheet_bin = ReadPart(xlsb.value().bytes, "xl/worksheets/sheet1.bin");
@@ -1216,7 +1216,7 @@ TEST(PtgCodecUdfCall, TooManyFunctionArgumentsDowngradeOnlyInXlsb) {
   EXPECT_EQ(encoded254->rgce[encoded254->rgce.size() - 3U], 255U);
   EXPECT_EQ(formulas.count(CellKey{1U, 0U}), 0U);
   auto xlsb_read = read_xlsb(SpanOf(xlsb.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb_read)) << xlsb_read.error().message();
   const Sheet& xlsb_sheet = xlsb_read.value().workbook.sheet(0U);
   const Cell* encoded = xlsb_sheet.cell_at(0U, 0U);
   ASSERT_NE(encoded, nullptr);
@@ -1228,10 +1228,10 @@ TEST(PtgCodecUdfCall, TooManyFunctionArgumentsDowngradeOnlyInXlsb) {
   EXPECT_EQ(downgraded->cached_value, Value::number(43.0));
 
   auto xlsx = io::write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   EXPECT_EQ(xlsx.value().diagnostics.downgraded_formula_count, 0U);
   auto xlsx_read = io::read_ooxml(SpanOf(xlsx.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(xlsx_read)) << xlsx_read.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx_read)) << xlsx_read.error().message();
   const Sheet& xlsx_sheet = xlsx_read.value().workbook.sheet(0U);
   const Cell* preserved254 = xlsx_sheet.cell_at(0U, 0U);
   const Cell* preserved255 = xlsx_sheet.cell_at(1U, 0U);
@@ -1308,7 +1308,7 @@ TEST(PtgCodecUdfCall, OpaqueTailRetainsAddinBooksXtiAndSourceNameSlots) {
                         {{"xl/workbook.bin", source_workbook_bin}, {"xl/worksheets/sheet1.bin", source_sheet_bin}});
 
   auto source_read = read_xlsb(SpanOf(source_package));
-  ASSERT_TRUE(static_cast<bool>(source_read)) << source_read.error().message;
+  ASSERT_TRUE(static_cast<bool>(source_read)) << source_read.error().message();
   const Sheet& source_sheet = source_read.value().workbook.sheet(0U);
   const XlsbSheetTail& source_tail = source_sheet.xlsb_tail();
   ASSERT_EQ(source_tail.extern_sheets.size(), initial_xti->size());
@@ -1365,7 +1365,7 @@ TEST(PtgCodecUdfCall, OpaqueTailRetainsAddinBooksXtiAndSourceNameSlots) {
   EXPECT_EQ(load_u32(zeta_call->rgce.data() + 3U), 5U);
   EXPECT_EQ(load_u32(alpha_call->rgce.data() + 3U), 4U);
   const auto saved_tail = read_xlsb(SpanOf(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(saved_tail)) << saved_tail.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved_tail)) << saved_tail.error().message();
   const auto& reloaded_tail = saved_tail.value().workbook.sheet(0U).xlsb_tail();
   ASSERT_NE(std::search(reloaded_tail.before_merges.begin(), reloaded_tail.before_merges.end(), opaque_frt.begin(),
                         opaque_frt.end()),
@@ -1397,9 +1397,9 @@ TEST(PtgCodecUdfCall, RetainedTailKeepsDistinctAddinBooksAndRepeatedXtiSlots) {
   wb.sheet(sheet_index).set_xlsb_tail(std::move(tail));
 
   auto saved = WriteWithoutFormulaDowngradeLog(wb);
-  ASSERT_TRUE(saved) << saved.error().message;
+  ASSERT_TRUE(saved) << saved.error().message();
   const auto read = read_xlsb(SpanOf(saved.value().bytes));
-  ASSERT_TRUE(read) << read.error().message;
+  ASSERT_TRUE(read) << read.error().message();
   EXPECT_TRUE(read.value().workbook.xti_order().empty());
   const Sheet& sheet = read.value().workbook.sheet(0U);
   const auto& entries = sheet.xlsb_tail().extern_sheets;
@@ -1451,9 +1451,9 @@ TEST(PtgCodecUdfCall, WholeAxisCalleeSavesExcelsTokens) {
   const std::vector<std::uint8_t> excel_sheet = ReadPart(excel_package, "xl/worksheets/sheet1.bin");
   ASSERT_FALSE(excel_sheet.empty());
   auto from_xlsb = read_xlsb(SpanOf(excel_package));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   auto from_xlsx = io::read_ooxml(SpanOf(test::read_file_bytes(stem + ".xlsx")));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   const std::array<const Workbook*, 2> sources = {&from_xlsb.value().workbook, &from_xlsx.value().workbook};
   const std::array<const char*, 2> labels = {"xlsb source", "xlsx source"};
   for (std::size_t s = 0; s < sources.size(); ++s) {

@@ -678,8 +678,8 @@ TEST(XmlUtilsLoadPart, BothLoadersReportTheSameParseFailureEnvelope) {
   ASSERT_FALSE(static_cast<bool>(inplace_status));
   EXPECT_EQ(copy_status.error().code, FormulonErrorCode::kIoXmlParse);
   EXPECT_EQ(inplace_status.error().code, copy_status.error().code);
-  EXPECT_EQ(inplace_status.error().message, copy_status.error().message);
-  EXPECT_EQ(inplace_status.error().context, copy_status.error().context);
+  EXPECT_EQ(inplace_status.error().message(), copy_status.error().message());
+  EXPECT_EQ(inplace_status.error().context(), copy_status.error().context());
 }
 
 // ---------------------------------------------------------------------------

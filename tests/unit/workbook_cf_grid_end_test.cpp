@@ -114,7 +114,7 @@ void AddTotalsTable(Workbook& wb, std::uint32_t header) {
     table.columns.push_back(std::move(column));
   }
   const Expected<std::size_t, Error> added = wb.add_table(std::move(table));
-  ASSERT_TRUE(added.has_value()) << added.error().message;
+  ASSERT_TRUE(added.has_value()) << added.error().message();
 }
 
 struct DeleteCase {
@@ -289,7 +289,7 @@ TEST(WorkbookCfGridEnd, TableShrinksAtTheBottomOfTheSheet) {
       AddCf(wb, c.range);
     }
     const Expected<void, Error> resized = wb.resize_table(0, Rect(c.resized));
-    ASSERT_TRUE(resized.has_value()) << resized.error().message;
+    ASSERT_TRUE(resized.has_value()) << resized.error().message();
     EXPECT_EQ(wb.tables()[0].ref, c.excel_ref);
     EXPECT_EQ(c.validation ? DvSqref(wb) : CfSqref(wb), c.excel);
   }
@@ -307,7 +307,7 @@ TEST(WorkbookCfGridEnd, ARetainedValidationKeepsTheGridEndRows) {
       "<x14:formula1><xm:f>Sheet2!$A$1:$A$2</xm:f></x14:formula1>"
       "<xm:sqref>B1048571:B1048574</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>");
   const Expected<void, Error> resized = wb.resize_table(0, Rect("A1048570:B1048574"));
-  ASSERT_TRUE(resized.has_value()) << resized.error().message;
+  ASSERT_TRUE(resized.has_value()) << resized.error().message();
   EXPECT_NE(wb.sheet(0).ext_lst_xml().find("<xm:sqref>B1048571:B1048573 B1048575:B1048576</xm:sqref>"),
             std::string::npos)
       << wb.sheet(0).ext_lst_xml();

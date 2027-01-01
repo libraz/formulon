@@ -93,7 +93,7 @@ std::string FixturePath(const Case& c, const std::string& suffix) {
 std::unique_ptr<Workbook> LoadXlsxBytes(const Bytes& bytes, const std::string& what) {
   auto read = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
   if (!read) {
-    ADD_FAILURE() << "read_ooxml " << what << ": " << read.error().message;
+    ADD_FAILURE() << "read_ooxml " << what << ": " << read.error().message();
     return nullptr;
   }
   auto wb = std::make_unique<Workbook>(std::move(read.value().workbook));
@@ -108,7 +108,7 @@ std::unique_ptr<Workbook> LoadAuthored(const Case& c) {
 bool SaveXlsx(const Workbook& wb, Bytes* out) {
   auto saved = write_ooxml(wb);
   if (!saved) {
-    ADD_FAILURE() << "write_ooxml: " << saved.error().message;
+    ADD_FAILURE() << "write_ooxml: " << saved.error().message();
     return false;
   }
   *out = std::move(saved.value());
@@ -190,7 +190,7 @@ void ForEachRecord(const std::string& part, Fn&& fn) {
   while (cursor.size > 0U) {
     auto rec = xlsb::read_record(cursor);
     if (!rec) {
-      ADD_FAILURE() << "record: " << rec.error().message;
+      ADD_FAILURE() << "record: " << rec.error().message();
       return;
     }
     fn(rec.value().type, rec.value().payload);
@@ -241,7 +241,7 @@ Lines XlsbSheetRefLines(const Bytes& pkg) {
 bool SaveXlsb(const Workbook& wb, Bytes* out) {
   auto saved = xlsb::write_xlsb(wb);
   if (!saved) {
-    ADD_FAILURE() << "write_xlsb: " << saved.error().message;
+    ADD_FAILURE() << "write_xlsb: " << saved.error().message();
     return false;
   }
   *out = std::move(saved.value());
@@ -251,7 +251,7 @@ bool SaveXlsb(const Workbook& wb, Bytes* out) {
 std::unique_ptr<Workbook> LoadXlsbBytes(const Bytes& bytes, const std::string& what) {
   auto read = xlsb::read_xlsb(ByteSpan{bytes.data(), bytes.size()});
   if (!read) {
-    ADD_FAILURE() << "read_xlsb " << what << ": " << read.error().message;
+    ADD_FAILURE() << "read_xlsb " << what << ": " << read.error().message();
     return nullptr;
   }
   auto wb = std::make_unique<Workbook>(std::move(read.value().workbook));
@@ -306,7 +306,7 @@ TEST_P(CellXfsCompactionGolden, SaveLeavesTheModelUnchanged) {
   EXPECT_EQ(write_styles(wb->styles()), before) << Msg();
   EXPECT_EQ(SheetRefLines(before_sheets), SheetRefLines(saved)) << Msg();
   auto xlsb = xlsb::write_xlsb(*wb);
-  ASSERT_TRUE(xlsb) << xlsb.error().message;
+  ASSERT_TRUE(xlsb) << xlsb.error().message();
   EXPECT_EQ(write_styles(wb->styles()), before) << Msg() << " after xlsb save";
 }
 

@@ -74,7 +74,7 @@ LayerWorkerPool::LayerWorkerPool(std::uint32_t worker_count) : worker_used_(work
       StructuredLog("recalc.worker.launch_failed")
           .field("requested", static_cast<std::int64_t>(worker_count))
           .field("started", static_cast<std::int64_t>(workers_.size()))
-          .field("reason", thread_or.error().message)
+          .field("reason", thread_or.error().message())
           .warn();
       break;
     }

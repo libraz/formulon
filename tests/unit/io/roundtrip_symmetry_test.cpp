@@ -119,7 +119,7 @@ TEST(RoundtripSymmetry, ConstructedCustomNumFmtKeepsItsCodeAcrossReload) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_xf_index(0, 0, 0, 1)));
 
   const auto saved = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved)) << "save failed: " << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << "save failed: " << saved.error().message();
 
   // A record the API adds is saved on the locale's base, and a load and save of that file keeps it there, with its
   // code.
@@ -147,7 +147,7 @@ TEST(RoundtripSymmetry, IconSetCfvoSurvivesReadWrite) {
   ASSERT_TRUE(test::parse_xml(kBefore, &before));
 
   auto model = io::read_conditional_formats(before.child("worksheet"));
-  ASSERT_TRUE(static_cast<bool>(model)) << "cf read failed: " << model.error().message;
+  ASSERT_TRUE(static_cast<bool>(model)) << "cf read failed: " << model.error().message();
 
   const std::string written =
       "<worksheet>" + io::write_conditional_formattings(model.value(), kDxfCount, default_excel_profile().host) +
@@ -176,7 +176,7 @@ TEST(RoundtripSymmetry, DataBarCfvoSurvivesReadWrite) {
   ASSERT_TRUE(test::parse_xml(kBefore, &before));
 
   auto model = io::read_conditional_formats(before.child("worksheet"));
-  ASSERT_TRUE(static_cast<bool>(model)) << "cf read failed: " << model.error().message;
+  ASSERT_TRUE(static_cast<bool>(model)) << "cf read failed: " << model.error().message();
 
   const std::string written =
       "<worksheet>" + io::write_conditional_formattings(model.value(), kDxfCount, default_excel_profile().host) +
@@ -211,11 +211,11 @@ TEST(RoundtripSymmetry, BlankStyleRunsAreIdempotentAcrossTwoCycles) {
   sheet.set_cell_value(3U, 3U, Value::text("x"));
 
   const auto first = wb.save();
-  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
   auto reread = io::read_ooxml(test::span_of(first.value()));
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
   const auto second = reread.value().workbook.save();
-  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message;
+  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message();
 
   std::string first_sheet;
   std::string second_sheet;

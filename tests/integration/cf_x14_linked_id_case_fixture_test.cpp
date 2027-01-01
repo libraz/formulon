@@ -92,7 +92,7 @@ std::vector<std::string> X14Ids(const std::string& xml) {
 
 Workbook Read(const std::vector<std::uint8_t>& bytes) {
   auto read_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message());
   return read_or ? std::move(read_or.value().workbook) : Workbook::create_empty();
 }
 

@@ -212,7 +212,7 @@ TEST(PivotEvaluator, RecurringMonthFilterKeepsEveryYearsMatchingMonth) {
   table.mutable_active_filters().push_back(decoded_filter(2, FilterType::DateM1));
 
   auto r_or = evaluate(table, cache, PivotLayoutOptions{}, PivotFilterEnv{});
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "North");
   EXPECT_EQ(r_or.value().values[0][0][0].as_number(), 25.0);
@@ -230,7 +230,7 @@ TEST(PivotEvaluator, ARecurringQuarterSpansItsThreeMonths) {
   table.mutable_active_filters().push_back(decoded_filter(2, FilterType::DateQ2));
 
   auto r_or = evaluate(table, cache, PivotLayoutOptions{}, PivotFilterEnv{});
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "North");
   EXPECT_EQ(r_or.value().values[0][0][0].as_number(), 100.0);
@@ -253,8 +253,8 @@ TEST(PivotEvaluator, ARecurringFilterIsIndependentOfTheClock) {
   late.pinned_now = date_time::CivilTime{{2099, 11U, 3U}, {0U, 0U, 0U}};
   auto early_or = evaluate(table, cache, PivotLayoutOptions{}, early);
   auto late_or = evaluate(table, cache, PivotLayoutOptions{}, late);
-  ASSERT_TRUE(static_cast<bool>(early_or)) << early_or.error().message;
-  ASSERT_TRUE(static_cast<bool>(late_or)) << late_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(early_or)) << early_or.error().message();
+  ASSERT_TRUE(static_cast<bool>(late_or)) << late_or.error().message();
   EXPECT_EQ(early_or.value().values[0][0][0].as_number(), 25.0);
   EXPECT_EQ(late_or.value().values[0][0][0].as_number(), 25.0);
 }
@@ -275,7 +275,7 @@ TEST(PivotEvaluator, AuthoredPeriodFilterPrunesRecordsAgainstThePinnedClock) {
   PivotFilterEnv env;
   env.pinned_now = date_time::CivilTime{{1900, 2U, 15U}, {0U, 0U, 0U}};
   auto r_or = evaluate(table, cache, PivotLayoutOptions{}, env);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "North");
   ASSERT_EQ(r_or.value().values.size(), 1U);
@@ -298,7 +298,7 @@ TEST(PivotEvaluator, MovingThePinnedClockMovesWhichRecordsSurvive) {
   PivotFilterEnv env;
   env.pinned_now = date_time::CivilTime{{1900, 5U, 15U}, {0U, 0U, 0U}};
   auto r_or = evaluate(table, cache, PivotLayoutOptions{}, env);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "North");
   ASSERT_EQ(r_or.value().values.size(), 1U);
@@ -316,7 +316,7 @@ TEST(PivotEvaluator, APeriodFilterOnAnOutOfRangeFieldIsInert) {
   PivotFilterEnv env;
   env.pinned_now = date_time::CivilTime{{1900, 2U, 15U}, {0U, 0U, 0U}};
   auto r_or = evaluate(table, cache, PivotLayoutOptions{}, env);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   EXPECT_EQ(r_or.value().rows.size(), 2U);
 }
 
@@ -328,7 +328,7 @@ TEST(PivotEvaluator, AuthoredDateFilterWithNoUpperBoundIsInert) {
   table.mutable_active_filters().push_back(decoded_filter(2, FilterType::LabelDate, 1000.0));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   EXPECT_EQ(r_or.value().rows.size(), 2U);
 }
 
@@ -345,7 +345,7 @@ TEST(PivotEvaluator, LabelDateFilterIncludesInRange) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Three of the four records fall inside [2024-01-01, 2024-12-31].
@@ -376,7 +376,7 @@ TEST(PivotEvaluator, LabelDateFilterUnboundedHighIsNoOp) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // No upper bound -> all four records survive.
@@ -401,7 +401,7 @@ TEST(PivotEvaluator, LabelDateFiltersWithInvalidNumericCriteriaAreNoOp) {
     active.value_high = date_time::serial_from_ymd(2025, 12U, 31U);
     active_table.mutable_active_filters().push_back(active);
     auto active_or = evaluate(active_table, active_cache);
-    ASSERT_TRUE(static_cast<bool>(active_or)) << active_or.error().message << " low=" << raw;
+    ASSERT_TRUE(static_cast<bool>(active_or)) << active_or.error().message() << " low=" << raw;
     EXPECT_EQ(active_or.value().rows.size(), 4U) << "invalid low=" << raw;
 
     active_cache = build_label_date_filter_cache();
@@ -410,7 +410,7 @@ TEST(PivotEvaluator, LabelDateFiltersWithInvalidNumericCriteriaAreNoOp) {
     active.value_high = raw;
     active_table.mutable_active_filters().push_back(active);
     active_or = evaluate(active_table, active_cache);
-    ASSERT_TRUE(static_cast<bool>(active_or)) << active_or.error().message << " high=" << raw;
+    ASSERT_TRUE(static_cast<bool>(active_or)) << active_or.error().message() << " high=" << raw;
     EXPECT_EQ(active_or.value().rows.size(), 4U) << "invalid high=" << raw;
 
     PivotCache authored_cache = build_label_date_filter_cache();
@@ -418,7 +418,7 @@ TEST(PivotEvaluator, LabelDateFiltersWithInvalidNumericCriteriaAreNoOp) {
     PivotFilter authored = decoded_filter(0, FilterType::LabelDate, raw, date_time::serial_from_ymd(2025, 12U, 31U));
     authored_table.mutable_active_filters().push_back(authored);
     auto authored_or = evaluate(authored_table, authored_cache);
-    ASSERT_TRUE(static_cast<bool>(authored_or)) << authored_or.error().message << " low=" << raw;
+    ASSERT_TRUE(static_cast<bool>(authored_or)) << authored_or.error().message() << " low=" << raw;
     EXPECT_EQ(authored_or.value().rows.size(), 4U) << "invalid authored low=" << raw;
 
     authored_cache = build_label_date_filter_cache();
@@ -427,7 +427,7 @@ TEST(PivotEvaluator, LabelDateFiltersWithInvalidNumericCriteriaAreNoOp) {
     authored.value_high = raw;
     authored_table.mutable_active_filters().push_back(authored);
     authored_or = evaluate(authored_table, authored_cache);
-    ASSERT_TRUE(static_cast<bool>(authored_or)) << authored_or.error().message << " high=" << raw;
+    ASSERT_TRUE(static_cast<bool>(authored_or)) << authored_or.error().message() << " high=" << raw;
     EXPECT_EQ(authored_or.value().rows.size(), 4U) << "invalid authored high=" << raw;
   }
 }
@@ -451,7 +451,7 @@ TEST(PivotEvaluator, RelativeAndRecurringDateFiltersPassInvalidNumericRecords) {
   PivotFilterEnv env;
   env.pinned_now = date_time::CivilTime{{2024, 6U, 15U}, {0U, 0U, 0U}};
   auto period_or = evaluate(period_table, period_cache, PivotLayoutOptions{}, env);
-  ASSERT_TRUE(static_cast<bool>(period_or)) << period_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(period_or)) << period_or.error().message();
   ASSERT_EQ(period_or.value().rows.size(), 7U);
   double period_total = 0.0;
   for (const auto& row_slot : period_or.value().values) {
@@ -468,7 +468,7 @@ TEST(PivotEvaluator, RelativeAndRecurringDateFiltersPassInvalidNumericRecords) {
   PivotTable recurring_table = build_label_date_filter_table();
   recurring_table.mutable_active_filters().push_back(decoded_filter(0, FilterType::DateM1));
   auto recurring_or = evaluate(recurring_table, recurring_cache);
-  ASSERT_TRUE(static_cast<bool>(recurring_or)) << recurring_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(recurring_or)) << recurring_or.error().message();
   ASSERT_EQ(recurring_or.value().rows.size(), 5U);
   double recurring_total = 0.0;
   for (const auto& row_slot : recurring_or.value().values) {
@@ -493,7 +493,7 @@ TEST(PivotEvaluator, ValueFiltersRetainNonFiniteComparisonSemantics) {
     active.value = raw;
     active_table.mutable_active_filters().push_back(active);
     auto active_or = evaluate(active_table, active_cache);
-    ASSERT_TRUE(static_cast<bool>(active_or)) << active_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(active_or)) << active_or.error().message();
     const std::size_t expected_active = std::isinf(raw) && std::signbit(raw) ? 2U : 0U;
     EXPECT_EQ(active_or.value().rows.size(), expected_active) << "active invalid=" << raw;
 
@@ -501,7 +501,7 @@ TEST(PivotEvaluator, ValueFiltersRetainNonFiniteComparisonSemantics) {
     PivotTable authored_table = build_sum_amount_table(/*row=*/{0}, /*col=*/{});
     authored_table.mutable_active_filters().push_back(decoded_filter(0, FilterType::ValueTop10, raw));
     auto authored_or = evaluate(authored_table, authored_cache);
-    ASSERT_TRUE(static_cast<bool>(authored_or)) << authored_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(authored_or)) << authored_or.error().message();
     const std::size_t expected_authored = std::isinf(raw) && raw > 0.0 ? 2U : 0U;
     EXPECT_EQ(authored_or.value().rows.size(), expected_authored) << "authored invalid=" << raw;
 
@@ -515,7 +515,7 @@ TEST(PivotEvaluator, ValueFiltersRetainNonFiniteComparisonSemantics) {
     between.value_high = raw;
     between_table.mutable_active_filters().push_back(between);
     auto between_or = evaluate(between_table, between_cache);
-    ASSERT_TRUE(static_cast<bool>(between_or)) << between_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(between_or)) << between_or.error().message();
     const std::size_t expected_between = std::isinf(raw) && raw > 0.0 ? 2U : 0U;
     EXPECT_EQ(between_or.value().rows.size(), expected_between) << "active between invalid=" << raw;
   }
@@ -534,7 +534,7 @@ TEST(PivotEvaluator, AuthoredDateFilterPrunesRecordsByTheirSerial) {
   table.mutable_active_filters().push_back(decoded_filter(2, FilterType::LabelDate, 0.0, 100.0));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "North");
 }
@@ -548,7 +548,7 @@ TEST(PivotEvaluator, ADateFilterOnAFieldOffEveryAxisFiltersNothing) {
   table.mutable_active_filters().push_back(decoded_filter(2, FilterType::LabelDate, 0.0, 100.0));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 2U);
   EXPECT_EQ(table.active_filters().size(), 1U);
 }

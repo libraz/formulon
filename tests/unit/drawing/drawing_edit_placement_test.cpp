@@ -281,7 +281,7 @@ TEST(DrawingEdit, InsertGraphicFrameAddsAChart) {
   placement.width_emu = 4572000;
   placement.height_emu = 2743200;
   auto id = insert_graphic_frame(wb, 0, placement, kChartData, "xl/charts/chart1.xml", kChartRel);
-  ASSERT_TRUE(static_cast<bool>(id)) << id.error().message;
+  ASSERT_TRUE(static_cast<bool>(id)) << id.error().message();
   EXPECT_EQ(id.value(), 2U);
   const Bytes chart = ToBytes("<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"/>");
   ASSERT_TRUE(static_cast<bool>(wb.add_passthrough_part(PassthroughPart("xl/charts/chart1.xml", kCtChart, chart))));

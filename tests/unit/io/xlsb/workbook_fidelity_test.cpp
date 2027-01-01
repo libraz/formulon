@@ -59,26 +59,26 @@ std::vector<std::uint8_t> ReadFixture(const std::string& relative) {
 
 Workbook FromXlsx(const std::vector<std::uint8_t>& bytes) {
   auto r = read_ooxml(Span(bytes));
-  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message);
+  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message());
   return r ? std::move(r.value().workbook) : Workbook::create_empty();
 }
 
 Workbook FromXlsb(const std::vector<std::uint8_t>& bytes) {
   auto r = read_xlsb(Span(bytes));
-  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message);
+  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message());
   return r ? std::move(r.value().workbook) : Workbook::create_empty();
 }
 
 /// The model as an xlsx save and reload leaves it.
 Workbook ThroughXlsx(const Workbook& wb) {
   auto saved = write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? FromXlsx(saved.value()) : Workbook::create_empty();
 }
 
 std::vector<std::uint8_t> ToXlsb(const Workbook& wb, std::uint32_t* deferred = nullptr) {
   auto saved = write_xlsb_with_result(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   if (!saved) {
     return {};
   }
@@ -352,9 +352,9 @@ TEST(XlsbParityWorkbookGlobals, SettingsExcelDropsAreDroppedAsExcelDoes) {
     const std::string base = std::string("excel/xlsb_parity/globals/") + name;
     const std::vector<std::uint8_t> source = ReadFixture(base + "_src.xlsx");
     auto loaded = read_ooxml(Span(source));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     auto saved = write_xlsb_with_result(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
     const std::vector<std::uint8_t> excel = ReadFixture(base + ".xlsb");
     EXPECT_EQ(WorkbookRecords(saved.value().bytes, 153U), WorkbookRecords(excel, 153U));
@@ -561,7 +561,7 @@ TEST(XlsbWorkbookFidelity, TruncatedBookViewIsSkipped) {
     }
   }
   auto loaded = read_xlsb(Span(RepackWithEntries(package, {{"xl/workbook.bin", patched}})));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   EXPECT_EQ(loaded.value().workbook.sheet_count(), 2U);
   EXPECT_TRUE(loaded.value().workbook.book_views_xml().empty());
 }

@@ -49,13 +49,13 @@ std::string Entry(const Bytes& package, const char* name) {
 
 Workbook Load(const Bytes& package, std::size_t sax_threshold = std::numeric_limits<std::size_t>::max()) {
   auto read = internal::ReadOoxmlWithSaxThresholdForTesting(ByteSpan{package.data(), package.size()}, sax_threshold);
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create();
 }
 
 Bytes Save(const Workbook& wb) {
   auto written = write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message());
   return written ? std::move(written.value()) : Bytes();
 }
 
@@ -117,7 +117,7 @@ std::string ResavedItems(const std::string& name) {
   ReadOptions options;
   options.profile = mac_365_ja_jp_profile();
   auto read = read_ooxml(ByteSpan{source.data(), source.size()}, options);
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? RunElements(SavedStrings(read.value().workbook)) : std::string();
 }
 
@@ -214,7 +214,7 @@ TEST(CellTextRuns, CopiesOfOneItemsRunsReachTheSheetLoadLimit) {
     auto read = read_ooxml(ByteSpan{package.data(), package.size()});
     ASSERT_FALSE(static_cast<bool>(read)) << item.substr(0, 20);
     EXPECT_EQ(read.error().code, FormulonErrorCode::kSecurityResourceLimit);
-    EXPECT_EQ(read.error().context.rfind("part=sheet_load_bytes requested=", 0), 0U) << read.error().context;
+    EXPECT_EQ(read.error().context().rfind("part=sheet_load_bytes requested=", 0), 0U) << read.error().context();
   }
 }
 

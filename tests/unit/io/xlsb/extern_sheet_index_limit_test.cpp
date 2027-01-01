@@ -45,11 +45,11 @@ Workbook BookWithSpansFrom65535() {
 TEST(XlsbExternSheetIndexLimit, SpansPastTheLastIndexKeepTheirCachedValues) {
   const Workbook wb = BookWithSpansFrom65535();
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.downgraded_formula_count, 2U);
   const std::vector<std::uint8_t>& bytes = saved.value().bytes;
   auto loaded = read_xlsb(ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Sheet& sheet = loaded.value().workbook.sheet(0);
   // The span at the last index still reads back as written.
   ASSERT_NE(sheet.cell_at(0U, 0U), nullptr);

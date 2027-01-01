@@ -14,15 +14,47 @@ namespace {
 TEST(ErrorTest, MakeErrorStoresFields) {
   Error err = make_error(FormulonErrorCode::kInvalidArgument, "bad argument");
   EXPECT_EQ(FormulonErrorCode::kInvalidArgument, err.code);
-  EXPECT_EQ("bad argument", err.message);
-  EXPECT_TRUE(err.context.empty());
+  EXPECT_EQ("bad argument", err.message());
+  EXPECT_TRUE(err.context().empty());
 }
 
 TEST(ErrorTest, MakeErrorWithContextPreservesContext) {
   Error err = make_error(FormulonErrorCode::kIoFileNotFound, "open failed", "path=workbook.xlsx");
   EXPECT_EQ(FormulonErrorCode::kIoFileNotFound, err.code);
-  EXPECT_EQ("open failed", err.message);
-  EXPECT_EQ("path=workbook.xlsx", err.context);
+  EXPECT_EQ("open failed", err.message());
+  EXPECT_EQ("path=workbook.xlsx", err.context());
+}
+
+TEST(ErrorTest, DefaultErrorHasEmptyTexts) {
+  const Error err;
+  EXPECT_EQ(FormulonErrorCode::kInternalError, err.code);
+  EXPECT_TRUE(err.message().empty());
+  EXPECT_TRUE(err.context().empty());
+}
+
+TEST(ErrorTest, CopyOwnsItsTexts) {
+  const Error original = make_error(FormulonErrorCode::kNotFound, "missing", "name=a");
+  Error copy = original;
+  copy.append_context(" ref=B2");
+  EXPECT_EQ(FormulonErrorCode::kNotFound, copy.code);
+  EXPECT_EQ("missing", copy.message());
+  EXPECT_EQ("name=a ref=B2", copy.context());
+  EXPECT_EQ("name=a", original.context());
+  copy = Error();
+  EXPECT_TRUE(copy.message().empty());
+  copy = original;
+  EXPECT_EQ("name=a", copy.context());
+}
+
+TEST(ErrorTest, TextsOfADefaultErrorCanBeSet) {
+  Error err;
+  err.set_message("late");
+  EXPECT_EQ("late", err.message());
+  EXPECT_TRUE(err.context().empty());
+}
+
+TEST(ErrorTest, StaysTwoWordsSoPropagationIsCheap) {
+  EXPECT_LE(sizeof(Error), 2U * sizeof(void*));
 }
 
 TEST(ErrorTest, ErrorCodeNameRoundTrip) {

@@ -103,10 +103,10 @@ void ExpectSameRefusal(const PackagePair& pair, FormulonErrorCode code, std::str
   ASSERT_FALSE(static_cast<bool>(internal));
   ASSERT_FALSE(static_cast<bool>(external));
   EXPECT_EQ(internal.error().code, code);
-  EXPECT_EQ(internal.error().message, message);
+  EXPECT_EQ(internal.error().message(), message);
   EXPECT_EQ(external.error().code, internal.error().code);
-  EXPECT_EQ(external.error().message, internal.error().message);
-  EXPECT_EQ(ContextKey(external.error().context), ContextKey(internal.error().context));
+  EXPECT_EQ(external.error().message(), internal.error().message());
+  EXPECT_EQ(ContextKey(external.error().context()), ContextKey(internal.error().context()));
 }
 
 std::string SavedPart(const Workbook& wb, std::string_view path) {
@@ -125,8 +125,8 @@ std::string SavedPart(const Workbook& wb, std::string_view path) {
 void ExpectSameSave(const PackagePair& pair, const std::vector<std::string_view>& paths) {
   auto external = Load(pair.first);
   auto internal = Load(pair.second);
-  ASSERT_TRUE(static_cast<bool>(internal)) << internal.error().message;
-  ASSERT_TRUE(static_cast<bool>(external)) << external.error().message << " | " << external.error().context;
+  ASSERT_TRUE(static_cast<bool>(internal)) << internal.error().message();
+  ASSERT_TRUE(static_cast<bool>(external)) << external.error().message() << " | " << external.error().context();
   EXPECT_EQ(external.value().workbook.sheet(0).unknown_relationships().size(),
             internal.value().workbook.sheet(0).unknown_relationships().size());
   for (std::string_view path : paths) {
@@ -171,7 +171,7 @@ TEST(ExternalRelationship, SharedStringsAndStylesReadAsMissingParts) {
     ExpectSameSave(pair,
                    {"xl/_rels/workbook.xml.rels", "[Content_Types].xml", "xl/styles.xml", "xl/sharedStrings.xml"});
     auto external = Load(pair.first);
-    ASSERT_TRUE(static_cast<bool>(external)) << external.error().message;
+    ASSERT_TRUE(static_cast<bool>(external)) << external.error().message();
     const std::string rels = SavedPart(external.value().workbook, "xl/_rels/workbook.xml.rels");
     EXPECT_EQ(rels.find("External"), std::string::npos) << rels;
     EXPECT_NE(SavedPart(external.value().workbook, "xl/styles.xml"), "<absent>");
@@ -236,8 +236,8 @@ TEST(ExternalRelationship, ExternalLinkReadsAsAMissingPart) {
       "externalLinks/externalLink1.xml");
   auto external = Load(pair.first);
   auto internal = Load(pair.second);
-  ASSERT_TRUE(static_cast<bool>(internal)) << internal.error().message;
-  ASSERT_TRUE(static_cast<bool>(external)) << external.error().message << " | " << external.error().context;
+  ASSERT_TRUE(static_cast<bool>(internal)) << internal.error().message();
+  ASSERT_TRUE(static_cast<bool>(external)) << external.error().message() << " | " << external.error().context();
   const std::vector<ExternalLinkRecord>& external_links = external.value().workbook.external_links();
   const std::vector<ExternalLinkRecord>& internal_links = internal.value().workbook.external_links();
   ASSERT_EQ(external_links.size(), 1U);
@@ -301,13 +301,13 @@ TEST(ExternalRelationship, TargetSpellingAPackagePartIsNotRead) {
                  "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><numFmts count=\"1\">"
                  "<numFmt numFmtId=\"200\" formatCode=\"0.000\"/></numFmts></styleSheet>"}};
   auto loaded = Load(Build(spec));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   for (const auto& fmt : loaded.value().workbook.styles().num_fmts) {
     EXPECT_NE(fmt.id, 200U);
   }
   // The part at the styles path is consumed, as it is when no relationship names it, so nothing is kept to drop.
   auto saved = write_ooxml_with_result(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.dropped_part_count, 0U);
   const std::string styles = SavedPart(loaded.value().workbook, "xl/styles.xml");
   EXPECT_NE(styles, "<absent>");
@@ -323,7 +323,7 @@ TEST(ExternalRelationship, OfficeDocumentIsNoWorkbookPart) {
   auto path = ooxml::resolve_office_document_path(std::vector<std::uint8_t>(rels.begin(), rels.end()));
   ASSERT_FALSE(static_cast<bool>(path));
   EXPECT_EQ(path.error().code, FormulonErrorCode::kIoRelationshipBroken);
-  EXPECT_EQ(path.error().message, "package-level rels: no OfficeDocument relationship found");
+  EXPECT_EQ(path.error().message(), "package-level rels: no OfficeDocument relationship found");
 }
 
 TEST(ExternalRelationship, InternalTargetEscapingThePackageIsStillRefused) {
@@ -336,7 +336,7 @@ TEST(ExternalRelationship, InternalTargetEscapingThePackageIsStillRefused) {
 
 TEST(ExternalRelationship, UnmodelledTypeKeepsItsTargetAsWritten) {
   auto loaded = Load(Build(SheetRelsSpec(Rel("rId1", "urn:example:custom", "../../share/doc.xlsx", true))));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   EXPECT_NE(SavedPart(loaded.value().workbook, "xl/worksheets/_rels/sheet1.xml.rels")
                 .find("Type=\"urn:example:custom\" Target=\"../../share/doc.xlsx\" TargetMode=\"External\""),
             std::string::npos);
@@ -372,8 +372,8 @@ TEST(ExternalRelationship, XlsbWorkbookPartsReadAsMissingParts) {
         XlsbPackage(XlsbSheet2(), Rel("rId9", Type(type), "missing.bin", false));
     auto external = xlsb::read_xlsb(ByteSpan{external_bytes.data(), external_bytes.size()});
     auto internal = xlsb::read_xlsb(ByteSpan{internal_bytes.data(), internal_bytes.size()});
-    ASSERT_TRUE(static_cast<bool>(internal)) << internal.error().message;
-    ASSERT_TRUE(static_cast<bool>(external)) << external.error().message << " | " << external.error().context;
+    ASSERT_TRUE(static_cast<bool>(internal)) << internal.error().message();
+    ASSERT_TRUE(static_cast<bool>(external)) << external.error().message() << " | " << external.error().context();
     EXPECT_EQ(external.value().workbook.passthrough_parts().size(),
               internal.value().workbook.passthrough_parts().size());
   }
@@ -390,8 +390,8 @@ TEST(ExternalRelationship, XlsbWorksheetReadsAsAMissingSheetPart) {
   ASSERT_FALSE(static_cast<bool>(external));
   EXPECT_EQ(internal.error().code, FormulonErrorCode::kIoXlsbCorrupt);
   EXPECT_EQ(external.error().code, internal.error().code);
-  EXPECT_EQ(external.error().message, internal.error().message);
-  EXPECT_EQ(ContextKey(external.error().context), ContextKey(internal.error().context));
+  EXPECT_EQ(external.error().message(), internal.error().message());
+  EXPECT_EQ(ContextKey(external.error().context()), ContextKey(internal.error().context()));
 }
 
 }  // namespace

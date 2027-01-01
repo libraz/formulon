@@ -161,9 +161,9 @@ TEST(ExternalLinksRoundTrip, PreservesSingleExternalBook) {
 
   // 3. Save / reload.
   auto save_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
   auto load_or = io::read_ooxml(SpanOf(save_or.value()));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
 
   // 4. Assert the metadata survives.
   const auto& rt = load_or.value().workbook.external_links();
@@ -239,7 +239,7 @@ TEST(ExternalLinksRoundTrip, BodyReadFailurePropagatesUnchanged) {
   auto load_or = io::read_ooxml(SpanOf(bytes));
   ASSERT_FALSE(static_cast<bool>(load_or));
   EXPECT_EQ(load_or.error().code, FormulonErrorCode::kIoZipEncrypted);
-  EXPECT_NE(load_or.error().context.find("entry=xl/externalLinks/externalLink1.xml"), std::string::npos);
+  EXPECT_NE(load_or.error().context().find("entry=xl/externalLinks/externalLink1.xml"), std::string::npos);
 }
 
 TEST(ExternalLinksRoundTrip, RelsReadFailurePropagatesUnchanged) {
@@ -252,7 +252,7 @@ TEST(ExternalLinksRoundTrip, RelsReadFailurePropagatesUnchanged) {
   auto load_or = io::read_ooxml(SpanOf(bytes));
   ASSERT_FALSE(static_cast<bool>(load_or));
   EXPECT_EQ(load_or.error().code, FormulonErrorCode::kIoZipEncrypted);
-  EXPECT_NE(load_or.error().context.find("entry=xl/externalLinks/_rels/externalLink1.xml.rels"), std::string::npos);
+  EXPECT_NE(load_or.error().context().find("entry=xl/externalLinks/_rels/externalLink1.xml.rels"), std::string::npos);
 }
 
 // `TargetMode` is optional in the packaging relationships, and its
@@ -278,9 +278,9 @@ TEST(ExternalLinksRoundTrip, InPackageTargetModeSurvivesRoundTrip) {
   }
 
   auto save_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
   auto load_or = io::read_ooxml(SpanOf(save_or.value()));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
 
   const auto& rt = load_or.value().workbook.external_links();
   ASSERT_EQ(rt.size(), 1U);
@@ -334,7 +334,7 @@ TEST(ExternalLinksRoundTrip, UnreferencedTraversalShapedLinkIsDroppedNotWritten)
   ASSERT_TRUE(static_cast<bool>(src.set_cell_formula(0, 100, 0, "=1")));
 
   auto save_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
   for (const std::string& name : zip.list_entries()) {
@@ -387,7 +387,7 @@ TEST(ExternalLinksRoundTrip, SuccessfullyReadMalformedBodyRemainsUnknown) {
   // planted in the saved package.
   Workbook src = MakeSingleExternalLinkWorkbook(MakeExternalBookBody("rId1"));
   auto save_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
   const std::vector<std::string> names = zip.list_entries();
@@ -408,7 +408,7 @@ TEST(ExternalLinksRoundTrip, SuccessfullyReadMalformedBodyRemainsUnknown) {
 
   auto load_or = io::read_ooxml(SpanOf(BuildZip(parts)));
   ASSERT_TRUE(static_cast<bool>(load_or))
-      << "malformed external-link XML must remain compatible: " << load_or.error().message;
+      << "malformed external-link XML must remain compatible: " << load_or.error().message();
   const auto& links = load_or.value().workbook.external_links();
   ASSERT_EQ(links.size(), 1U);
   EXPECT_EQ(links[0].kind, ExternalLinkRecord::Kind::kUnknown);
@@ -529,18 +529,18 @@ Workbook AuthorExternalReferences() {
 
 Workbook ReloadAs(const Workbook& src, WorkbookFormat format, std::vector<std::uint8_t>* package_out) {
   auto save_or = src.save_as(format);
-  EXPECT_TRUE(static_cast<bool>(save_or)) << (save_or ? "" : save_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(save_or)) << (save_or ? "" : save_or.error().message());
   if (!save_or) {
     return Workbook::create_empty();
   }
   *package_out = save_or.value();
   if (format == WorkbookFormat::Xlsb) {
     auto load_or = io::xlsb::read_xlsb(SpanOf(*package_out));
-    EXPECT_TRUE(static_cast<bool>(load_or)) << (load_or ? "" : load_or.error().message);
+    EXPECT_TRUE(static_cast<bool>(load_or)) << (load_or ? "" : load_or.error().message());
     return load_or ? std::move(load_or.value().workbook) : Workbook::create_empty();
   }
   auto load_or = io::read_ooxml(SpanOf(*package_out));
-  EXPECT_TRUE(static_cast<bool>(load_or)) << (load_or ? "" : load_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(load_or)) << (load_or ? "" : load_or.error().message());
   return load_or ? std::move(load_or.value().workbook) : Workbook::create_empty();
 }
 
@@ -688,7 +688,7 @@ TEST(ExternalLinksFixture, ResaveKeepsStoredFormulaTextAndAbsoluteUrl) {
   ASSERT_FALSE(original_formulas.empty());
 
   auto first_or = io::read_ooxml(SpanOf(original));
-  ASSERT_TRUE(static_cast<bool>(first_or)) << first_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(first_or)) << first_or.error().message();
   EXPECT_EQ(FormulaAt(first_or.value().workbook, 0, 2, 0),
             "='/Users/libraz/Documents/ext_link_probe/[ExtSource.xlsx]Data'!A1");
 
@@ -738,7 +738,7 @@ TEST(ExternalLinksFixture, AbsoluteTargetIsReadWhenItsRelFollowsTheBodyRel) {
   }
 
   auto load_or = io::read_ooxml(SpanOf(BuildZip(parts)));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message();
   const auto& links = load_or.value().workbook.external_links();
   ASSERT_EQ(links.size(), 2U);
   EXPECT_EQ(links[0].target, "ExtSource.xlsx");

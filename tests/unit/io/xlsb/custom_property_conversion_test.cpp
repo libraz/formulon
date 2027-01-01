@@ -115,13 +115,13 @@ TEST(XlsbCustomProperties, ExcelBookKeepsThemThroughBothFormats) {
                                              "/../oracle/external/ironcalc/fixtures/calc_tests/TEXT/UNICODE.xlsx");
   ASSERT_FALSE(source.empty());
   auto loaded = read_ooxml(test::span_of(source));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   auto xlsb = write_xlsb_with_result(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   auto reread = read_xlsb(test::span_of(xlsb.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
   auto xlsx = write_ooxml(reread.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
 
   const std::size_t sheets = loaded.value().workbook.sheet_count();
   ASSERT_GT(sheets, 1U);

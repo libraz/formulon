@@ -93,7 +93,7 @@ TEST(PivotEvaluator, FieldDescendingSortReversesHierarchyAndValues) {
   table.mutable_fields()[1].sort.ascending = false;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 2U);
   ASSERT_EQ(r.cols.size(), 2U);
@@ -116,7 +116,7 @@ TEST(PivotEvaluator, FieldSortByValueFieldReordersAxisAndValues) {
   table.mutable_fields()[1].sort.ascending = true;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 2U);
   ASSERT_EQ(r.cols.size(), 2U);
@@ -199,7 +199,7 @@ TEST(PivotEvaluator, NestedValueSortUsesEachParentGroupRecords) {
   table.mutable_fields()[1].sort.ascending = true;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 2U);
   ASSERT_EQ(r.rows[0].children.size(), 2U);
@@ -227,7 +227,7 @@ TEST(PivotEvaluator, NestedAscendingDescendingAndManualSortsPreserveHierarchy) {
   table.mutable_fields()[1].sort.ascending = false;
 
   auto descending_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(descending_or)) << descending_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(descending_or)) << descending_or.error().message();
   const PivotResult& descending = descending_or.value();
   ASSERT_EQ(descending.rows.size(), 2U);
   EXPECT_EQ(descending.rows[0].label, "South");
@@ -275,7 +275,7 @@ TEST(PivotEvaluator, NestedAscendingDescendingAndManualSortsPreserveHierarchy) {
   };
 
   auto manual_or = evaluate(manual_table, manual_cache);
-  ASSERT_TRUE(static_cast<bool>(manual_or)) << manual_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(manual_or)) << manual_or.error().message();
   const PivotResult& manual = manual_or.value();
   ASSERT_EQ(manual.rows.size(), 2U);
   EXPECT_EQ(manual.rows[0].label, "North");
@@ -327,7 +327,7 @@ TEST(PivotEvaluator, ManualSortOrdersByItemDocumentPosition) {
   table.mutable_row_field_order() = {0};
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 2U);
   EXPECT_EQ(r.rows[0].label, "South");
@@ -384,7 +384,7 @@ TEST(PivotEvaluator, SortedSubtotalWalkPreservesTypedDuplicateDisplayLabels) {
   table.set_anchor(0, 0, 1, 1);
 
   auto result_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const PivotResult& result = result_or.value();
   ASSERT_EQ(result.rows.size(), 2U);
   ASSERT_EQ(result.rows[0].label, "S");
@@ -394,7 +394,7 @@ TEST(PivotEvaluator, SortedSubtotalWalkPreservesTypedDuplicateDisplayLabels) {
   PivotLayoutOptions options;
   options.row_labels_label = "Row Labels";
   auto cells_or = layout(table, result, options);
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message << " " << cells_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message() << " " << cells_or.error().context();
   const PivotCells& cells = cells_or.value();
 
   std::vector<std::pair<PivotCellKind, double>> cells_in_render_order;
@@ -615,7 +615,7 @@ TEST(PivotEvaluator, ManualSortAppendsUnlistedItemsInSourceOrder) {
   table.mutable_fields()[0].items = {PivotItem{"South", true, true, 2U}};
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 4U);
   EXPECT_EQ(r.rows[0].label, "South");

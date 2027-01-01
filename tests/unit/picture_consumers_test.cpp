@@ -182,7 +182,7 @@ TEST(PictureConsumers, PivotCacheOfAPictureSourceSavesTheCaptionItemInXlsx) {
   Workbook wb = PivotBook();
   ASSERT_TRUE(wb.refresh_pivot_cache(kCacheId, eval::default_registry()).has_value());
   const Expected<std::vector<std::uint8_t>, Error> saved = io::write_ooxml(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   const std::string definition = CacheDefinitionXml(saved.value());
   ASSERT_FALSE(definition.empty());
   EXPECT_NE(definition.find("<s v=\"Picture\"/>"), std::string::npos) << definition;
@@ -235,7 +235,7 @@ TEST(PictureConsumers, PivotCacheOfAPictureSourceSavesTheCaptionItemInXlsb) {
   fm_buffer_destroy(bytes);
 
   const auto read = io::xlsb::read_xlsb(io::ByteSpan{saved.data(), saved.size()});
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   ASSERT_EQ(read.value().workbook.pivot_caches().size(), 1U);
   const pivot::PivotCache& cache = *read.value().workbook.pivot_caches()[0];
   ASSERT_FALSE(cache.fields().empty());
@@ -486,7 +486,7 @@ TEST(PictureConsumers, ChartPointOverAPictureMatchesAValueErrorPoint) {
   model.plots.push_back(std::move(plot));
 
   const auto data = resolve_chart_data(wb, 0, model);
-  ASSERT_TRUE(data.has_value()) << data.error().message;
+  ASSERT_TRUE(data.has_value()) << data.error().message();
   ASSERT_EQ(data.value().series.size(), 1U);
   const std::vector<ChartDataPoint>& points = data.value().series[0].points;
   ASSERT_EQ(points.size(), 3U);
@@ -632,7 +632,7 @@ TEST(PictureConsumers, ValidationRejectsAPictureForAWholeNumberRule) {
 
   const Value picture = MakePicture(wb);
   const auto outcome = validate_value(wb, sheet, 0U, 0U, picture);
-  ASSERT_TRUE(outcome.has_value()) << outcome.error().message;
+  ASSERT_TRUE(outcome.has_value()) << outcome.error().message();
   EXPECT_TRUE(outcome.value().has_rule);
   EXPECT_FALSE(outcome.value().valid);
 }

@@ -110,13 +110,13 @@ void ExpectSamePart(const std::vector<std::uint8_t>& expected, const std::vector
 
 Workbook Load(const std::vector<std::uint8_t>& bytes) {
   auto loaded = read_ooxml(test::span_of(bytes));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
 OoxmlWriteResult Save(const Workbook& wb) {
   auto saved = write_ooxml_with_result(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : OoxmlWriteResult{};
 }
 
@@ -550,13 +550,13 @@ std::vector<std::uint8_t> ReadXlsbPicture(std::string_view name) {
 
 Workbook LoadXlsb(const std::vector<std::uint8_t>& bytes) {
   auto loaded = xlsb::read_xlsb(test::span_of(bytes));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
 xlsb::XlsbWriteResult SaveXlsb(const Workbook& wb) {
   auto saved = xlsb::write_xlsb_with_result(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : xlsb::XlsbWriteResult{};
 }
 

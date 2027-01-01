@@ -33,7 +33,7 @@ Workbook LoadFixture() {
   const std::vector<std::uint8_t> bytes = test::read_file_bytes(path);
   EXPECT_FALSE(bytes.empty());
   auto loaded = io::xlsb::read_xlsb(test::span_of(bytes));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   if (!loaded) {
     return Workbook::create();
   }
@@ -95,7 +95,7 @@ TEST(HiddenWorkbookName, XlsbFixtureStoresPtgNameOfTheWorkbookRecord) {
 TEST(HiddenWorkbookName, XlsbSaveWritesExcelsPtgName) {
   Workbook wb = LoadFixture();
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(CellRgce(saved.value()), kExcelRgce);
 }
 
@@ -112,9 +112,9 @@ TEST(HiddenWorkbookName, XlsbRoundTripKeepsTheSelfBookForm) {
   const std::string before = wb.sheet(0).cell_at(kRow, kCol)->formula_text;
 
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   EXPECT_EQ(reloaded.value().undecoded_formula_count, 0U);
   Workbook after = std::move(reloaded.value().workbook);
   EXPECT_EQ(after.sheet(0).cell_at(kRow, kCol)->formula_text, before);
@@ -125,14 +125,14 @@ TEST(HiddenWorkbookName, XlsxStoresTheBareNameAndReloadsBoundToTheLocalEntry) {
   Workbook wb = LoadFixture();
 
   auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string sheet_xml;
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet_xml));
   EXPECT_NE(sheet_xml.find("ROWS(_xlnm.Print_Area)"), std::string::npos) << sheet_xml;
   EXPECT_EQ(sheet_xml.find("[0]!"), std::string::npos) << sheet_xml;
 
   auto reloaded = io::read_ooxml(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   Workbook after = std::move(reloaded.value().workbook);
   EXPECT_EQ(RecalculatedNumber(after, kRow, kCol), 5.0);
 }

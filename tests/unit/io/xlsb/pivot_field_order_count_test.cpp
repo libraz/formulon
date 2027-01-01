@@ -72,14 +72,14 @@ TEST(XlsbPivotFieldOrder, CountLargerThanPayloadIsCorrupt) {
 TEST(XlsbPivotTableDef, UseAutoFormattingIsBitZeroOfByteFive) {
   const std::vector<std::uint8_t> part = BasePart();
   auto doc = io::xlsb::decode_pivot_table(io::ByteSpan{part.data(), part.size()});
-  ASSERT_TRUE(static_cast<bool>(doc)) << doc.error().message;
+  ASSERT_TRUE(static_cast<bool>(doc)) << doc.error().message();
   for (const bool on : {true, false}) {
     io::xlsb::PivotTableDoc changed = doc.value();
     changed.view.flags5 = static_cast<std::uint8_t>(on ? changed.view.flags5 | 0x01U : changed.view.flags5 & ~0x01U);
     auto bytes = io::xlsb::encode_pivot_table(changed);
     ASSERT_TRUE(static_cast<bool>(bytes));
     auto table = io::xlsb::pivot_table_from_xlsb(io::ByteSpan{bytes.value().data(), bytes.value().size()});
-    ASSERT_TRUE(static_cast<bool>(table)) << table.error().message;
+    ASSERT_TRUE(static_cast<bool>(table)) << table.error().message();
     EXPECT_EQ(table.value().auto_formatting(), on);
   }
 }

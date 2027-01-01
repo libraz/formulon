@@ -58,7 +58,7 @@ TEST(WorkbookTables, AddTableRejectsNameClashCaseInsensitively) {
   auto clash = wb.add_table(make_table("SALES", "D1:E5", 2));
   ASSERT_FALSE(clash.has_value());
   EXPECT_EQ(clash.error().code, FormulonErrorCode::kAlreadyExists);
-  EXPECT_EQ(clash.error().message, "table name already exists");
+  EXPECT_EQ(clash.error().message(), "table name already exists");
   EXPECT_EQ(wb.tables().size(), 1U);
 }
 
@@ -231,7 +231,7 @@ TEST(WorkbookTables, AddTableRejectsADisplayNameExcelRefuses) {
     auto bad = wb.add_table(make_table(name, "A1:B5", 2));
     ASSERT_FALSE(bad.has_value()) << name;
     EXPECT_EQ(bad.error().code, FormulonErrorCode::kInvalidArgument);
-    EXPECT_EQ(bad.error().message, "name is not a valid table name");
+    EXPECT_EQ(bad.error().message(), "name is not a valid table name");
   }
   // Excel keeps an off-grid `name` and repairs only the display name.
   TableMetadata table = make_table("T1", "A1:B5", 2);
@@ -256,7 +256,7 @@ TEST(WorkbookTables, AddTableRejectsAnOverlappingRange) {
   auto overlap = wb.add_table(make_table("Two", "B3:C6", 2));
   ASSERT_FALSE(overlap.has_value());
   EXPECT_EQ(overlap.error().code, FormulonErrorCode::kPreconditionFailed);
-  EXPECT_EQ(overlap.error().message, "table range overlaps another table");
+  EXPECT_EQ(overlap.error().message(), "table range overlaps another table");
   EXPECT_TRUE(wb.add_table(make_table("Two", "C1:D4", 2)).has_value());
   wb.add_sheet("Sheet2");
   EXPECT_TRUE(wb.add_table(make_table("Three", "A1:B4", 2, 1)).has_value());
@@ -277,7 +277,7 @@ TEST(WorkbookTables, AddTableRefusesWhatExcelKeepsATableOffAndUnmergesTheRest) {
 
   const auto refused = [&](const char* ref) {
     auto r = wb.add_table(make_table("T_x", ref, 2));
-    return r.has_value() ? std::string("accepted") : r.error().message;
+    return r.has_value() ? std::string("accepted") : r.error().message();
   };
   EXPECT_EQ(refused("A9:B11"), "range must not hold a multi-cell array formula");
   EXPECT_EQ(refused("A20:B22"), "table range cuts through merged cells");
@@ -302,7 +302,7 @@ TEST(WorkbookTables, AddTableSkipsOneCellArraysAndRefusesALaterMultiCellBlock) {
   ASSERT_TRUE(wb.set_array_formula(0, 2U, 2U, 2U, 1U, "=1").has_value());  // C3:C4
   const auto refused = wb.add_table(make_table("Wide", "A1:C5", 3));
   ASSERT_FALSE(refused.has_value());
-  EXPECT_EQ(refused.error().message, "range must not hold a multi-cell array formula");
+  EXPECT_EQ(refused.error().message(), "range must not hold a multi-cell array formula");
   EXPECT_TRUE(wb.add_table(make_table("Narrow", "A1:B5", 2)).has_value());
 }
 
@@ -314,7 +314,7 @@ TEST(WorkbookTables, ResizeChecksWhatExcelsResizeRefuses) {
   ASSERT_TRUE(wb.set_array_formula(0, 9U, 0U, 1U, 1U, "=1").has_value());  // A10
   const auto resized = [&](std::uint32_t first_row, std::uint32_t last_row, std::uint32_t last_col) {
     auto r = wb.check_table_resize(0, MergeRange{first_row, 0U, last_row, last_col});
-    return r.has_value() ? std::string("accepted") : r.error().message;
+    return r.has_value() ? std::string("accepted") : r.error().message();
   };
   EXPECT_EQ(resized(0U, 3U, 1U), "accepted");
   EXPECT_EQ(resized(1U, 4U, 1U), "table range must keep its first row");
@@ -331,7 +331,7 @@ TEST(WorkbookTables, ResizeChecksWhatExcelsResizeRefuses) {
   const MergeRange two_rows{0U, 0U, 1U, 1U};
   const auto with_totals = wb.check_table_resize(0, two_rows, TableShape{MergeRange{0U, 0U, 3U, 1U}, true, true}, {});
   ASSERT_FALSE(with_totals.has_value());
-  EXPECT_EQ(with_totals.error().message, "table range has no data row");
+  EXPECT_EQ(with_totals.error().message(), "table range has no data row");
   EXPECT_TRUE(wb.check_table_resize(0, two_rows, TableShape{MergeRange{0U, 0U, 3U, 1U}, false, true}, {}).has_value());
   const MergeRange one_row{0U, 0U, 0U, 1U};
   EXPECT_FALSE(wb.check_table_resize(0, one_row, TableShape{MergeRange{0U, 0U, 3U, 1U}, false, true}, {}).has_value());
@@ -751,7 +751,7 @@ TEST(WorkbookTableTotalsAdd, AMergeAcrossTheColumnEdgeBelowIsRefused) {
   const auto added = AddWithTotals(wb, "A1:B2");
   ASSERT_FALSE(added.has_value());
   EXPECT_EQ(added.error().code, FormulonErrorCode::kPreconditionFailed);
-  EXPECT_EQ(added.error().message, "table range cuts through merged cells");
+  EXPECT_EQ(added.error().message(), "table range cuts through merged cells");
   EXPECT_TRUE(wb.tables().empty());
   ASSERT_EQ(wb.sheet(0).merges().size(), 1U);
   EXPECT_EQ(wb.sheet(0).merges()[0], (MergeRange{2U, 1U, 2U, 2U}));
@@ -764,7 +764,7 @@ TEST(WorkbookTableTotalsAdd, AShiftThatWouldSplitATableIsRefused) {
   const auto added = AddWithTotals(wb, "A1:B2");
   ASSERT_FALSE(added.has_value());
   EXPECT_EQ(added.error().code, FormulonErrorCode::kPreconditionFailed);
-  EXPECT_EQ(added.error().message, "Cannot change part of a table");
+  EXPECT_EQ(added.error().message(), "Cannot change part of a table");
   ASSERT_EQ(wb.tables().size(), 1U);
   EXPECT_EQ(wb.tables()[0].ref, "B5:C7");
   EXPECT_EQ(At(wb, 1U, 0U), Value::number(1.0));
@@ -775,7 +775,7 @@ TEST(WorkbookTableTotalsAdd, ARangeEndingOnTheLastGridRowHasNoRoom) {
   const auto added = AddWithTotals(wb, "A1048575:B1048576");
   ASSERT_FALSE(added.has_value());
   EXPECT_EQ(added.error().code, FormulonErrorCode::kPreconditionFailed);
-  EXPECT_EQ(added.error().message, "table range has no room for a data row on the last row of the grid");
+  EXPECT_EQ(added.error().message(), "table range has no room for a data row on the last row of the grid");
   EXPECT_TRUE(wb.tables().empty());
 }
 
@@ -859,7 +859,7 @@ TEST(WorkbookTables, AShrinkMovingTheTotalsRowRefusesWhatTheMovedCellsHold) {
     const auto resized = wb.resize_table(0, MergeRange{0U, 0U, 4U, 1U});
     ASSERT_FALSE(resized.has_value());
     EXPECT_EQ(resized.error().code, FormulonErrorCode::kPreconditionFailed);
-    EXPECT_EQ(resized.error().message, kRotationHeldMessage);
+    EXPECT_EQ(resized.error().message(), kRotationHeldMessage);
     EXPECT_EQ(wb.tables()[0].ref, "A1:B6");
   }
 }
@@ -889,7 +889,7 @@ TEST(WorkbookTables, AGrowDroppingTheLeftColumnRefusesWhatItsMovedCellsHold) {
     const auto resized = wb.resize_table(0, MergeRange{0U, 1U, 7U, 1U});  // B1:B8
     ASSERT_FALSE(resized.has_value());
     EXPECT_EQ(resized.error().code, FormulonErrorCode::kPreconditionFailed);
-    EXPECT_EQ(resized.error().message, kRotationHeldMessage);
+    EXPECT_EQ(resized.error().message(), kRotationHeldMessage);
     EXPECT_EQ(wb.tables()[0].ref, "A1:B6");
   }
 }
@@ -904,7 +904,7 @@ TEST(WorkbookTables, AGrowDroppingTheLeftColumnRefusesAnotherTableBelowIt) {
   const auto resized = wb.resize_table(0, MergeRange{0U, 1U, 7U, 1U});  // B1:B8
   ASSERT_FALSE(resized.has_value());
   EXPECT_EQ(resized.error().code, FormulonErrorCode::kPreconditionFailed);
-  EXPECT_EQ(resized.error().message, "table range cannot change while the cells it moves hold another table");
+  EXPECT_EQ(resized.error().message(), "table range cannot change while the cells it moves hold another table");
   EXPECT_EQ(wb.tables()[0].ref, "A1:B6");
   EXPECT_EQ(wb.tables()[1].ref, "A7:A9");
   ASSERT_NE(wb.sheet(0).cell_at(7U, 0U), nullptr);

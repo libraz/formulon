@@ -44,7 +44,7 @@ TEST(XlsbPtgCodec, AShortPtgAreaGivesItsFirstCutFieldsError) {
   {
     Arena arena;
     auto decoded = decode_ptgs(ByteSpan{full.data(), full.size()}, ByteSpan{}, arena, {}, {}, {}, {});
-    ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+    ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message();
     EXPECT_EQ(parser::format_formula(*decoded.value()), "B3:D9");
   }
   for (std::size_t body = 0; body < 12U; ++body) {
@@ -53,7 +53,7 @@ TEST(XlsbPtgCodec, AShortPtgAreaGivesItsFirstCutFieldsError) {
     auto decoded = decode_ptgs(ByteSpan{full.data(), body + 1U}, ByteSpan{}, arena, {}, {}, {}, {});
     ASSERT_FALSE(static_cast<bool>(decoded));
     EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
-    EXPECT_EQ(decoded.error().message, CutFieldMessage({4, 4, 2, 2}, body));
+    EXPECT_EQ(decoded.error().message(), CutFieldMessage({4, 4, 2, 2}, body));
   }
 }
 TEST(XlsbPtgCodec, DecoderRejectsUnknownPtg) {
@@ -93,7 +93,7 @@ TEST(XlsbPtgCodec, PtgArrayDecodesRowsBeforeColsFromRawWireBytes) {
   Arena arena;
   auto decoded =
       decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, ByteSpan{rgcb.data(), rgcb.size()}, arena, {}, {}, {}, {});
-  ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message);
+  ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message());
   EXPECT_EQ(parser::format_formula(*decoded.value()), "{1,2,3}");
 }
 TEST(XlsbPtgCodec, PtgArrayPastTheElementCeilingIsAResourceLimit) {
@@ -110,7 +110,7 @@ TEST(XlsbPtgCodec, PtgArrayPastTheElementCeilingIsAResourceLimit) {
       decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, ByteSpan{rgcb.data(), rgcb.size()}, arena, {}, {}, {}, {});
   ASSERT_FALSE(static_cast<bool>(decoded));
   EXPECT_EQ(decoded.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(decoded.error().context, "part=array_elements requested=65792 limit=65536 context=xlsb_ptg_reader");
+  EXPECT_EQ(decoded.error().context(), "part=array_elements requested=65792 limit=65536 context=xlsb_ptg_reader");
 }
 TEST(XlsbPtgCodec, PtgArrayElementsMatchExcelBytes) {
   struct Case {
@@ -166,11 +166,11 @@ TEST(XlsbPtgCodec, PtgAreaReversedCornersDecodesInOrder) {
   };
   Arena arena;
   auto decoded = decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, {}, arena, {}, {}, {}, {});
-  ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message);
+  ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message());
   EXPECT_EQ(parser::format_formula(*decoded.value()), "$A$2:$A$6");
   auto kept = decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, {}, arena, {}, {}, {}, {}, -1, std::nullopt, nullptr,
                           nullptr, nullptr, nullptr, /*keep_area_order=*/true);
-  ASSERT_TRUE(static_cast<bool>(kept)) << (kept ? "" : kept.error().message);
+  ASSERT_TRUE(static_cast<bool>(kept)) << (kept ? "" : kept.error().message());
   EXPECT_EQ(parser::format_formula(*kept.value()), "$A$6:$A$2");
 }
 TEST(XlsbPtgCodec, ReferenceTokenErrorsNameTheirToken) {
@@ -182,7 +182,7 @@ TEST(XlsbPtgCodec, ReferenceTokenErrorsNameTheirToken) {
     Arena arena;
     auto decoded = decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, {}, arena, sheets, {}, ranges, books, -1, base);
     return decoded ? std::make_pair(FormulonErrorCode::kOk, std::string())
-                   : std::make_pair(decoded.error().code, decoded.error().message);
+                   : std::make_pair(decoded.error().code, decoded.error().message());
   };
   const auto corrupt = [](const char* message) {
     return std::make_pair(FormulonErrorCode::kIoXlsbRecordCorrupt, std::string(message));
@@ -228,7 +228,7 @@ TEST(XlsbPtgCodec, PtgRefErrWithSentinelCoordinatesStillDecodesAsRef) {
   };
   Arena arena;
   auto decoded = decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, {}, arena, {}, {}, {}, {});
-  ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message);
+  ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message());
   EXPECT_EQ(parser::format_formula(*decoded.value()), "#REF!");
 }
 TEST(XlsbPtgCodec, ErrorReferenceFormsConsumeTheirPayloads) {
@@ -245,7 +245,7 @@ TEST(XlsbPtgCodec, ErrorReferenceFormsConsumeTheirPayloads) {
   for (const std::vector<std::uint8_t>& rgce : streams) {
     Arena arena;
     auto decoded = decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, {}, arena, {}, {}, ranges, {});
-    ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message);
+    ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message());
     EXPECT_EQ(parser::format_formula(*decoded.value()), "#REF!+1");
   }
   // One byte short of the second loc.
@@ -263,7 +263,7 @@ TEST(XlsbPtgCodec, ErrorReferenceFormsKeepTheSheetTheirXtiNames) {
   const auto decode = [&](const std::vector<std::uint8_t>& rgce) -> std::string {
     Arena arena;
     auto decoded = decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, {}, arena, sheets, {}, ranges, {});
-    EXPECT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message);
+    EXPECT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message());
     return decoded ? parser::format_formula(*decoded.value()) : std::string();
   };
   // PtgRef3d / PtgArea3d through the deleted-sheet XTI keep their address.
@@ -369,7 +369,7 @@ TEST(XlsbPtgCodec, DecoderConsumesMemoryCachePtgsWithoutChangingExpression) {
     ByteSpan main{rgce.data(), rgce.size()};
     ByteSpan extra = has_extra_mem ? ByteSpan{extra_mem.data(), extra_mem.size()} : ByteSpan{};
     auto decoded = decode_ptgs(main, extra, arena, {}, {}, {}, {});
-    ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message);
+    ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message());
     EXPECT_EQ(parser::format_formula(*decoded.value()), "1");
   };
   expect_expression(mem_area, true);
@@ -411,7 +411,7 @@ TEST(XlsbPtgCodec, EncoderUsesExcelClassesForReferenceArgumentsAndFunctionResult
   ASSERT_NE(root, nullptr);
   ASSERT_TRUE(p.errors().empty());
   auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, default_excel_profile().host);
-  ASSERT_TRUE(static_cast<bool>(encoded)) << (encoded ? "" : encoded.error().message);
+  ASSERT_TRUE(static_cast<bool>(encoded)) << (encoded ? "" : encoded.error().message());
 
   // Real Excel writes the range argument as reference-class PtgArea (0x25)
   // and the SUM result as value-class PtgFuncVar (0x42). Array-class 0x65
@@ -439,13 +439,13 @@ TEST(XlsbPtgCodec, EncoderLowersRegisteredDefinedName) {
   ASSERT_NE(root, nullptr);
   const NameTable names = {{"MyName", 1U}};
   auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host);
-  ASSERT_TRUE(static_cast<bool>(encoded)) << (encoded ? "" : encoded.error().message);
+  ASSERT_TRUE(static_cast<bool>(encoded)) << (encoded ? "" : encoded.error().message());
 
   Arena dec_arena;
   ByteSpan rgce{encoded.value().rgce.data(), encoded.value().rgce.size()};
   const std::vector<XlsbName> name_table = {{-1, "MyName", false}};
   auto decoded = decode_ptgs(rgce, ByteSpan{}, dec_arena, {}, name_table, {}, {});
-  ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message);
+  ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message());
   EXPECT_EQ(parser::format_formula(*decoded.value()), "MyName");
 }
 
@@ -483,7 +483,7 @@ TEST(XlsbPtgCodec, FutureFunctionNameAfterTheFirstTokenIsTheCallee) {
     Arena arena;
     auto decoded =
         decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, ByteSpan{rgcb.data(), rgcb.size()}, arena, {}, names, {}, {});
-    ASSERT_TRUE(static_cast<bool>(decoded)) << c.formula << " | " << decoded.error().message;
+    ASSERT_TRUE(static_cast<bool>(decoded)) << c.formula << " | " << decoded.error().message();
     EXPECT_EQ(parser::format_formula(*decoded.value()), c.formula);
   }
 }

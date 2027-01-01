@@ -157,12 +157,12 @@ PivotResult evaluate_days_group(std::optional<double> start, std::uint32_t inter
                                 std::optional<double> end = std::nullopt) {
   PivotCache cache = build_days_interval_cache();
   Expected<PivotTable, Error> table = group_date_rows(cache, days_spec(start, interval_days, end));
-  EXPECT_TRUE(static_cast<bool>(table)) << (table ? std::string() : table.error().message);
+  EXPECT_TRUE(static_cast<bool>(table)) << (table ? std::string() : table.error().message());
   if (!table) {
     return PivotResult{};
   }
   auto r_or = evaluate(table.value(), cache);
-  EXPECT_TRUE(static_cast<bool>(r_or)) << (r_or ? std::string() : r_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(r_or)) << (r_or ? std::string() : r_or.error().message());
   return r_or ? r_or.value() : PivotResult{};
 }
 
@@ -176,7 +176,7 @@ TEST(PivotEvaluator, SparseRowColumnIntersectionIsBlank) {
                 records.end());
   PivotTable table = build_sum_amount_table(/*row=*/{0}, /*col=*/{1});
   auto result_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const PivotResult& result = result_or.value();
   const std::size_t north = row_index(result, "North");
   ASSERT_NE(north, static_cast<std::size_t>(-1));
@@ -199,7 +199,7 @@ TEST(PivotEvaluator, UnresolvedHiddenItemDoesNotFilterBlankRecords) {
   table.set_grand_totals(/*rows=*/false, /*cols=*/false);
 
   auto result_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const PivotResult& result = result_or.value();
   const std::size_t blank_leaf = row_index(result, PivotLayoutOptions{}.blank_item_label);
   ASSERT_NE(blank_leaf, static_cast<std::size_t>(-1));
@@ -215,7 +215,7 @@ TEST(PivotEvaluator, BlankAxisItemTakesThePlaceholderLabel) {
   table.set_grand_totals(/*rows=*/false, /*cols=*/false);
 
   auto result_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const PivotResult& result = result_or.value();
 
   for (const AxisHierarchyNode& row : result.rows) {
@@ -239,7 +239,7 @@ TEST(PivotEvaluator, BlankAxisItemPlaceholderComesFromTheSuppliedVocabulary) {
   PivotLayoutOptions options;
   options.blank_item_label = "<none>";
   auto result_or = evaluate(table, cache, options);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   EXPECT_NE(row_index(result_or.value(), "<none>"), static_cast<std::size_t>(-1));
 }
 
@@ -256,7 +256,7 @@ TEST(PivotEvaluator, BlankGroupSubtotalCarriesThePlaceholderLabel) {
   PivotLayoutOptions options;
   options.blank_item_label = "<no-value>";
   auto result_or = evaluate(table, cache, options);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const PivotResult& result = result_or.value();
 
   bool saw_blank_subtotal = false;
@@ -411,13 +411,13 @@ TEST(PivotEvaluator, DateGroupingLastDayWithATimeEndsTheRangeInEitherEpoch) {
     PivotCache cache = build_two_field_cache();
     push_date_record(cache, last_valid + 0.75, 1.0);
     Expected<PivotTable, Error> table = group_date_rows(cache, days_spec(std::nullopt), date1904);
-    ASSERT_TRUE(static_cast<bool>(table)) << table.error().message;
+    ASSERT_TRUE(static_cast<bool>(table)) << table.error().message();
     // A maximum with a time of day is the end itself.
     EXPECT_EQ(cache.fields()[2].field_group->range.end_date, "9999-12-31T18:00:00") << date1904;
     PivotFilterEnv env;
     env.date1904 = date1904;
     auto r_or = evaluate(table.value(), cache, PivotLayoutOptions{}, env);
-    ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
     ASSERT_EQ(r_or.value().rows.size(), 1U) << date1904;
     EXPECT_EQ(r_or.value().rows[0].label, "9999/12/31 - 9999/12/31") << date1904;
 
@@ -530,7 +530,7 @@ TEST(PivotEvaluator, GroupFieldLabelsItsNodesWithGroupItems) {
   const PivotTable table = build_month_grouped_table();
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 2U);
   EXPECT_EQ(r.rows[0].label, "1\xE6\x9C\x88");
@@ -573,7 +573,7 @@ TEST(PivotEvaluator, AnInPlaceDateGroupLabelsItsFieldWithGroupItems) {
   ASSERT_TRUE(is_in_place_group(cache.fields()[0]));
 
   auto r_or = evaluate(build_date_table(), cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 2U);
   EXPECT_EQ(r.rows[0].label, "1\xE6\x9C\x88");
@@ -595,7 +595,7 @@ TEST(PivotEvaluator, AnInPlaceDayRangeGroupReadsItsBoundsInTheWorkbookEpoch) {
     PivotFilterEnv env;
     env.date1904 = date1904;
     auto r_or = evaluate(build_date_table(), cache, PivotLayoutOptions{}, env);
-    ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
     const PivotResult& r = r_or.value();
     ASSERT_EQ(r.rows.size(), 1U);
     EXPECT_EQ(r.rows[0].label, "2024/1/15 - 2024/3/11");
@@ -616,7 +616,7 @@ TEST(PivotEvaluator, GroupFieldManualOrderFollowsItsItems) {
   }
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 2U);
   EXPECT_EQ(r.rows[0].label, "3\xE6\x9C\x88");
@@ -636,7 +636,7 @@ TEST(PivotEvaluator, HiddenGroupItemHidesItsRecords) {
   resolve_pivot_names(table, cache);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 1U);
   EXPECT_EQ(r.rows[0].label, "3\xE6\x9C\x88");
@@ -653,7 +653,7 @@ TEST(PivotEvaluator, UngroupedDateItemsAreLabelledInTheFieldNumberFormat) {
   options.profile = mac_365_ja_jp_profile();
 
   auto r_or = evaluate(table, cache, options);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 2U);
   EXPECT_EQ(r.rows[0].label, "2024/1/15");
@@ -665,7 +665,7 @@ TEST(PivotEvaluator, UngroupedDateItemsAreLabelledInTheFieldNumberFormat) {
   // The pivot field's own format wins over the cache field's.
   table.mutable_fields()[0].number_format = "22";
   auto r2_or = evaluate(table, cache, options);
-  ASSERT_TRUE(static_cast<bool>(r2_or)) << r2_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r2_or)) << r2_or.error().message();
   EXPECT_EQ(r2_or.value().rows[0].label, "2024/1/15 0:00");
 }
 
@@ -686,7 +686,7 @@ TEST(PivotEvaluator, CustomItemNumberFormatResolvesThroughTheWorkbookStyles) {
   PivotFilterEnv env;
   env.styles = &styles;
   auto r_or = evaluate(table, cache, options, env);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 2U);
   EXPECT_EQ(r_or.value().rows[0].label, "2024/1/15");
   EXPECT_EQ(r_or.value().rows[0].number_format, "yyyy/m/d");
@@ -694,7 +694,7 @@ TEST(PivotEvaluator, CustomItemNumberFormatResolvesThroughTheWorkbookStyles) {
 
   // Without the styles the custom id has no code and the items stay General.
   auto bare_or = evaluate(table, cache, options);
-  ASSERT_TRUE(static_cast<bool>(bare_or)) << bare_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bare_or)) << bare_or.error().message();
   ASSERT_EQ(bare_or.value().rows.size(), 2U);
   EXPECT_EQ(bare_or.value().rows[0].label, "45306");
   EXPECT_EQ(bare_or.value().rows[1].label, "45306.625");
@@ -735,7 +735,7 @@ TEST(PivotEvaluator, DateOnlyCodeShowsAWholeDayAsShortDateAndATimedItemAsDateTim
     PivotFilterEnv env;
     env.styles = &styles;
     auto r_or = evaluate(build_date_table(), cache, options, env);
-    ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
     ASSERT_EQ(r_or.value().rows.size(), 2U) << c.num_fmt_id;
     EXPECT_EQ(r_or.value().rows[0].label, c.first_label) << c.num_fmt_id << ' ' << c.first;
     EXPECT_EQ(r_or.value().rows[1].label, c.second_label) << c.num_fmt_id << ' ' << c.second;
@@ -754,7 +754,7 @@ TEST(PivotEvaluator, CacheFieldFormatLabelsDateAndTimeItemsOnly) {
   // A number format: every item is labelled General.
   cache.mutable_fields()[0].num_fmt_id = 2U;
   auto numbers_or = evaluate(table, cache, options);
-  ASSERT_TRUE(static_cast<bool>(numbers_or)) << numbers_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(numbers_or)) << numbers_or.error().message();
   ASSERT_EQ(numbers_or.value().rows.size(), 3U);
   EXPECT_EQ(numbers_or.value().rows[0].label, "2.25");
   EXPECT_TRUE(numbers_or.value().rows[0].number_format.empty());
@@ -762,7 +762,7 @@ TEST(PivotEvaluator, CacheFieldFormatLabelsDateAndTimeItemsOnly) {
   // A date-time format: a whole day takes short date, an item with a time of day the field's format.
   cache.mutable_fields()[0].num_fmt_id = 22U;
   auto dates_or = evaluate(table, cache, options);
-  ASSERT_TRUE(static_cast<bool>(dates_or)) << dates_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(dates_or)) << dates_or.error().message();
   ASSERT_EQ(dates_or.value().rows.size(), 3U);
   EXPECT_EQ(dates_or.value().rows[1].label, "2024/1/15");
   EXPECT_EQ(dates_or.value().rows[1].number_format, "yyyy/m/d");
@@ -771,7 +771,7 @@ TEST(PivotEvaluator, CacheFieldFormatLabelsDateAndTimeItemsOnly) {
   // The pivot field's own format holds for every item.
   table.mutable_fields()[0].number_format = "2";
   auto own_or = evaluate(table, cache, options);
-  ASSERT_TRUE(static_cast<bool>(own_or)) << own_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(own_or)) << own_or.error().message();
   EXPECT_EQ(own_or.value().rows[0].label, "2.25");
   EXPECT_EQ(own_or.value().rows[1].label, "45306.00");
 }
@@ -783,7 +783,7 @@ TEST(PivotEvaluator, UnformattedNumericItemsKeepTheirGeneralLabel) {
   cache.mutable_fields()[0].num_fmt_id = 0U;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "45306");
   EXPECT_TRUE(r_or.value().rows[0].number_format.empty());
@@ -803,7 +803,7 @@ TEST(PivotEvaluator, ItemCaptionRenamesTheLabelButNotTheOrderOrIdentity) {
   }
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 2U);
   EXPECT_EQ(r.rows[0].label, "North");
@@ -831,7 +831,7 @@ TEST(PivotEvaluator, PercentOfBaseItemFindsARenamedItem) {
   df.show_as_base_item = 1U;  // South, drawn as "AAA".
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.values.size(), 2U);
   EXPECT_EQ(r.values[0][0][0].as_number(), 175.0 / 500.0);
@@ -862,7 +862,7 @@ TEST(PivotEvaluator, PercentOfBaseItemFindsAFormattedDateAndAGroupItem) {
   PivotLayoutOptions options;
   options.profile = mac_365_ja_jp_profile();
   auto r_or = evaluate(table, dates, options);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().values.size(), 2U);
   EXPECT_EQ(r_or.value().rows[0].label, "2024/1/15");
   EXPECT_EQ(r_or.value().values[1][0][0].as_number(), 1.5);
@@ -882,7 +882,7 @@ TEST(PivotEvaluator, PercentOfBaseItemFindsAFormattedDateAndAGroupItem) {
   gdf.show_as_base_field = 2U;
   gdf.show_as_base_item = 3U;
   auto g_or = evaluate(grouped, months);
-  ASSERT_TRUE(static_cast<bool>(g_or)) << g_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(g_or)) << g_or.error().message();
   ASSERT_EQ(g_or.value().values.size(), 2U);
   EXPECT_EQ(g_or.value().values[0][0][0].as_number(), 180.0 / 200.0);
   EXPECT_EQ(g_or.value().values[1][0][0].as_number(), 1.0);
@@ -904,7 +904,7 @@ TEST(PivotEvaluator, LabelFilterOnAGroupFieldReadsTheGroupItemText) {
   table.mutable_active_filters().push_back(caption);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "1\xE6\x9C\x88");
   EXPECT_TRUE(r_or.value().rows[0].identity_is_group_item);
@@ -924,7 +924,7 @@ TEST(PivotEvaluator, CaptionedNumericItemCarriesNoNumberFormat) {
   table.mutable_fields()[0].items.push_back(item);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "Start");
   EXPECT_TRUE(r_or.value().rows[0].number_format.empty());
@@ -938,7 +938,7 @@ TEST(PivotEvaluator, ExplicitGeneralPivotFieldFormatWinsOverTheCacheField) {
   table.mutable_fields()[0].number_format = "0";
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "45306");
   EXPECT_TRUE(r_or.value().rows[0].number_format.empty());
@@ -955,7 +955,7 @@ TEST(PivotEvaluator, UnparsablePivotFieldFormatFallsBackToTheCacheField) {
   for (const char* text : {"abc", "70000", "000000"}) {
     table.mutable_fields()[0].number_format = text;
     auto r_or = evaluate(table, cache, options);
-    ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
     ASSERT_EQ(r_or.value().rows.size(), 1U) << text;
     EXPECT_EQ(r_or.value().rows[0].label, "2024/1/15") << text;
     EXPECT_EQ(r_or.value().rows[0].number_format, "yyyy/m/d") << text;
@@ -978,7 +978,7 @@ TEST(PivotEvaluator, PercentOfBaseItemMatchesByCollationAndFallsBackToItsLabel) 
   df.show_as_base_field = 0U;
   df.show_as_base_item = 1U;
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().values.size(), 2U);
   EXPECT_EQ(r_or.value().values[0][0][0].as_number(), 175.0 / 500.0);
 
@@ -987,14 +987,14 @@ TEST(PivotEvaluator, PercentOfBaseItemMatchesByCollationAndFallsBackToItsLabel) 
   DateGroupSpec years;
   years.periods = date_period_bit(GroupBy::Years);
   Expected<PivotTable, Error> grouped_or = group_date_rows(dates, years);
-  ASSERT_TRUE(static_cast<bool>(grouped_or)) << grouped_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(grouped_or)) << grouped_or.error().message();
   PivotTable& grouped = grouped_or.value();
   PivotDataField& gdf = grouped.mutable_data_fields()[0];
   gdf.show_as = ShowValuesAs::PercentOf;
   gdf.show_as_base_field = 2U;
   gdf.show_as_base_item = 1U;  // "2018年" = 10.
   auto g_or = evaluate(grouped, dates);
-  ASSERT_TRUE(static_cast<bool>(g_or)) << g_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(g_or)) << g_or.error().message();
   ASSERT_EQ(g_or.value().rows.size(), 3U);
   EXPECT_EQ(g_or.value().rows[1].label, "2019\xE5\xB9\xB4");
   EXPECT_EQ(g_or.value().values[1][0][0].as_number(), 140.0 / 10.0);
@@ -1015,7 +1015,7 @@ TEST(PivotEvaluator, HiddenRenamedItemIsMatchedByItsSourceName) {
   resolve_pivot_names(table, cache);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "North");
 }
@@ -1034,7 +1034,7 @@ TEST(PivotEvaluator, GroupFieldWithoutStatedBoundsEvaluates) {
   table.mutable_row_field_order() = {3};
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
 }
 
 TEST(PivotRecordAccess, OutOfDomainSharedItemIndexCollapsesToBlank) {

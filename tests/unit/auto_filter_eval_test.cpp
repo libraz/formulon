@@ -127,7 +127,7 @@ TEST(AutoFilterEval, OrderingCriteriaAgainstPatternsMatchExcelsRows) {
     SCOPED_TRACE(name);
     const std::vector<std::uint8_t> bytes = ReadFile((std::string("afilter/") + name + ".xlsb").c_str());
     auto read = io::xlsb::read_xlsb(io::ByteSpan{bytes.data(), bytes.size()});
-    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
     Workbook& wb = read.value().workbook;
     wb.set_excel_profile(mac_365_ja_jp_profile());
     const Sheet& sheet = wb.sheet(0);
@@ -217,9 +217,9 @@ TEST(AutoFilterEval, ConditionalFormatResourceFailureLeavesRowVisibilityUnchange
 
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_NE(result.error().context.find("cell="), std::string::npos);
-  EXPECT_EQ(result.error().context.rfind("part=cf_formula_arena limit=", 0U), 0U);
-  EXPECT_EQ(result.error().context.find("requested="), std::string::npos);
+  EXPECT_NE(result.error().context().find("cell="), std::string::npos);
+  EXPECT_EQ(result.error().context().rfind("part=cf_formula_arena limit=", 0U), 0U);
+  EXPECT_EQ(result.error().context().find("requested="), std::string::npos);
   EXPECT_TRUE(RowHidden(sheet, 1U));
   EXPECT_FALSE(RowHidden(sheet, 2U));
 }

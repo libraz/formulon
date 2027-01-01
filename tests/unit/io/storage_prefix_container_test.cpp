@@ -140,7 +140,7 @@ TEST(StoragePrefixContainers, BothContainersReadBackToTheSameBareFormulaText) {
   const std::vector<std::uint8_t> xlsx = test::read_file_bytes(XlsxFixturePath());
   ASSERT_FALSE(xlsx.empty());
   auto from_xlsx = read_ooxml(test::span_of(xlsx));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   const Cell* xlsx_a1 = from_xlsx.value().workbook.sheet(0).cell_at(0U, 0U);
   ASSERT_NE(xlsx_a1, nullptr);
   EXPECT_EQ(xlsx_a1->formula_text, "=ISO.CEILING(4.3)");
@@ -148,7 +148,7 @@ TEST(StoragePrefixContainers, BothContainersReadBackToTheSameBareFormulaText) {
   const std::vector<std::uint8_t> xlsb = test::read_file_bytes(XlsbFixturePath());
   ASSERT_FALSE(xlsb.empty());
   auto from_xlsb = xlsb::read_xlsb(test::span_of(xlsb));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   const Cell* xlsb_a1 = from_xlsb.value().workbook.sheet(0).cell_at(0U, 0U);
   ASSERT_NE(xlsb_a1, nullptr);
   EXPECT_EQ(xlsb_a1->formula_text, "=ISO.CEILING(4.3)");
@@ -183,7 +183,7 @@ TEST(StoragePrefixContainers, IsoCeilingSurvivesXlsbSaveWithoutDowngrade) {
   s.set_cell_formula(1U, 0U, "=ISO.CEILING(4.3,1)");
 
   auto write_or = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message << " | " << write_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message() << " | " << write_or.error().context();
   EXPECT_EQ(write_or.value().diagnostics.downgraded_formula_count, 0U);
 
   std::string workbook_part;
@@ -193,7 +193,7 @@ TEST(StoragePrefixContainers, IsoCeilingSurvivesXlsbSaveWithoutDowngrade) {
   EXPECT_TRUE(ContainsUtf16Le(workbook_part, "_xlfn.ISO.CEILING"));
 
   auto read_or = xlsb::read_xlsb(test::span_of(write_or.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message() << " | " << read_or.error().context();
   const Sheet& rt = read_or.value().workbook.sheet(0);
   const Cell* a1 = rt.cell_at(0U, 0U);
   ASSERT_NE(a1, nullptr);
@@ -216,9 +216,9 @@ TEST(StoragePrefixContainers, EcmaCeilingReadsFromBothExcelContainersAndWritesBa
   EXPECT_TRUE(ContainsUtf16Le(excel_workbook, "_xlfn.ECMA.CEILING"));
 
   auto from_xlsx = read_ooxml(test::span_of(xlsx));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   auto from_xlsb = xlsb::read_xlsb(test::span_of(xlsb));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   for (const Workbook* wb : {&from_xlsx.value().workbook, &from_xlsb.value().workbook}) {
     const Cell* a1 = wb->sheet(0).cell_at(0U, 0U);
     ASSERT_NE(a1, nullptr);
@@ -226,14 +226,14 @@ TEST(StoragePrefixContainers, EcmaCeilingReadsFromBothExcelContainersAndWritesBa
   }
 
   auto write_or = xlsb::write_xlsb_with_result(from_xlsx.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message << " | " << write_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message() << " | " << write_or.error().context();
   EXPECT_EQ(write_or.value().diagnostics.downgraded_formula_count, 0U);
   std::string written_workbook;
   ASSERT_TRUE(static_cast<bool>(
       test::extract_part(test::span_of(write_or.value().bytes), "xl/workbook.bin", &written_workbook)));
   EXPECT_TRUE(ContainsUtf16Le(written_workbook, "_xlfn.ECMA.CEILING"));
   auto read_or = xlsb::read_xlsb(test::span_of(write_or.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   const Cell* a1 = read_or.value().workbook.sheet(0).cell_at(0U, 0U);
   ASSERT_NE(a1, nullptr);
   EXPECT_EQ(a1->formula_text, "=ECMA.CEILING(4.3,-2)");
@@ -257,13 +257,13 @@ struct SavedSheetParts {
 SavedSheetParts SaveSheetParts(const Workbook& wb) {
   SavedSheetParts parts;
   auto xlsx_or = wb.save();
-  EXPECT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message();
   if (xlsx_or) {
     EXPECT_TRUE(
         static_cast<bool>(test::extract_part(test::span_of(xlsx_or.value()), "xl/worksheets/sheet1.xml", &parts.xlsx)));
   }
   auto xlsb_or = xlsb::write_xlsb_with_result(wb);
-  EXPECT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message();
   if (xlsb_or) {
     EXPECT_EQ(xlsb_or.value().diagnostics.downgraded_formula_count, 0U);
     EXPECT_TRUE(static_cast<bool>(
@@ -346,7 +346,7 @@ TEST(StoragePrefixContainers, WinLoadedJisCallIsKeptAsWritten) {
   const std::vector<std::uint8_t> bytes =
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), kSheet);
   auto loaded = read_ooxml(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   wb.set_excel_profile(win_365_ja_jp_profile());
   EXPECT_EQ(wb.sheet(0).cell_at(0U, 0U)->formula_text, "=@JIS(\"ABC\")");
@@ -360,7 +360,7 @@ TEST(StoragePrefixContainers, WinLoadedJisCallIsKeptAsWritten) {
   auto xlsb_or = xlsb::write_xlsb_with_result(wb);
   ASSERT_TRUE(static_cast<bool>(xlsb_or));
   auto from_xlsb = xlsb::read_xlsb(test::span_of(xlsb_or.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   EXPECT_EQ(from_xlsb.value().workbook.sheet(0).cell_at(0U, 0U)->formula_text, "=@JIS(\"ABC\")");
 }
 
@@ -436,7 +436,7 @@ Workbook LoadOnProfile(std::string_view sheet_xml, ExcelProfile profile) {
   ReadOptions options;
   options.profile = profile;
   auto loaded = read_ooxml(test::span_of(bytes), options);
-  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
@@ -499,7 +499,7 @@ TEST(StoragePrefixContainers, NameAndRuleReadTheStoredPrefixByHost) {
     ReadOptions options;
     options.profile = profile;
     auto loaded = read_ooxml(test::span_of(bytes), options);
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     const Workbook& wb = loaded.value().workbook;
     ASSERT_EQ(wb.defined_names().size(), 1U);
     EXPECT_EQ(wb.defined_names()[0].formula, prefix + "WEBSERVICE(\"x\")");
@@ -540,7 +540,7 @@ TEST(StoragePrefixContainers, MovedCellKeepsTheLoadedPrefixOnItsHost) {
     Workbook wb = LoadOnProfile(kHeldPrefixSheet, mac ? mac_365_ja_jp_profile() : win_365_ja_jp_profile());
     // E1 reads A1, so the row moves whole.
     const auto moved_ok = wb.move_cells(0U, MergeRange{0U, 0U, 0U, 4U}, 9U, 0U);
-    ASSERT_TRUE(static_cast<bool>(moved_ok)) << mac << " " << moved_ok.error().message;
+    ASSERT_TRUE(static_cast<bool>(moved_ok)) << mac << " " << moved_ok.error().message();
     const Cell* moved = wb.sheet(0).cell_at(9U, 0U);
     ASSERT_NE(moved, nullptr);
     EXPECT_EQ(moved->formula_text, LoadedHeldCell(mac)) << mac;
@@ -595,11 +595,11 @@ TEST(StoragePrefixContainers, XlsbReadOfAFutureCallStripsOnEveryHost) {
   ASSERT_EQ(win.add_sheet("F"), 0U);
   ASSERT_TRUE(static_cast<bool>(win.set_cell_formula(0U, 0U, 0U, "=" + std::string(kHeldCall))));
   auto write_or = xlsb::write_xlsb_with_result(win);
-  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message();
   ReadOptions options;
   options.profile = mac_365_ja_jp_profile();
   auto read_or = xlsb::read_xlsb(test::span_of(write_or.value().bytes), options);
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   EXPECT_EQ(read_or.value().workbook.sheet(0).cell_at(0U, 0U)->formula_text, "=" + std::string(kHeldCall));
 }
 
@@ -625,15 +625,15 @@ TEST(StoragePrefixContainers, AtAndSpillOperatorsRoundTripInBothContainers) {
   }
 
   auto xlsx_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message();
   auto from_xlsx = read_ooxml(test::span_of(xlsx_or.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
 
   auto xlsb_or = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message << " | " << xlsb_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message() << " | " << xlsb_or.error().context();
   EXPECT_EQ(xlsb_or.value().diagnostics.downgraded_formula_count, 0U);
   auto from_xlsb = xlsb::read_xlsb(test::span_of(xlsb_or.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   EXPECT_EQ(from_xlsb.value().undecoded_formula_count, 0U);
 
   for (std::uint32_t i = 0; i < formulas.size(); ++i) {
@@ -653,13 +653,13 @@ TEST(StoragePrefixContainers, AtAndSpillOperatorsInNamesRoundTripInBothContainer
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("SpillName", "F!$A$1#")));
 
   auto xlsx_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message();
   auto from_xlsx = read_ooxml(test::span_of(xlsx_or.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   auto xlsb_or = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message << " | " << xlsb_or.error().context;
+  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message() << " | " << xlsb_or.error().context();
   auto from_xlsb = xlsb::read_xlsb(test::span_of(xlsb_or.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   EXPECT_EQ(from_xlsb.value().undecoded_defined_name_count, 0U);
 
   for (const Workbook* loaded : {&from_xlsx.value().workbook, &from_xlsb.value().workbook}) {
@@ -677,7 +677,7 @@ TEST(StoragePrefixContainers, IsoCeilingStaysBareOnOoxmlSave) {
   s.set_cell_formula(0U, 0U, "=ISO.CEILING(4.3)");
 
   auto saved_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved_or)) << saved_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved_or)) << saved_or.error().message();
   std::string sheet;
   const ::testing::AssertionResult got_sheet =
       test::extract_part(test::span_of(saved_or.value()), "xl/worksheets/sheet1.xml", &sheet);
@@ -750,7 +750,7 @@ TEST(StoragePrefixContainers, BareFutureCallReadsAsUserDefinedOnBothReadPaths) {
   const std::vector<std::uint8_t> bytes =
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), kBareFutureCallsSheet);
   auto loaded = read_ooxml(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ExpectBareCallText(loaded.value().workbook, /*whole_package=*/true);
 
   Workbook sax = Workbook::create();
@@ -758,7 +758,7 @@ TEST(StoragePrefixContainers, BareFutureCallReadsAsUserDefinedOnBothReadPaths) {
   auto rs = read_sheet_data_sax(
       ByteSpan{reinterpret_cast<const std::uint8_t*>(kBareFutureCallsSheet.data()), kBareFutureCallsSheet.size()}, 0U,
       sax, ctx, sax.mutable_text_storage());
-  ASSERT_TRUE(static_cast<bool>(rs)) << rs.error().message;
+  ASSERT_TRUE(static_cast<bool>(rs)) << rs.error().message();
   ExpectBareCallText(sax, /*whole_package=*/false);
 }
 
@@ -766,10 +766,10 @@ TEST(StoragePrefixContainers, BareFutureCallIsNameErrorAndSavesAsUserDefined) {
   const std::vector<std::uint8_t> bytes =
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), kBareFutureCallsSheet);
   auto loaded = read_ooxml(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   auto recalc = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message();
   for (const std::uint32_t col : {0U, 1U, 2U, 4U, 5U, 7U, 8U, 9U}) {
     SCOPED_TRACE(col);
     const Value v = wb.sheet(0).resolve_cell_value(0U, col);
@@ -781,7 +781,7 @@ TEST(StoragePrefixContainers, BareFutureCallIsNameErrorAndSavesAsUserDefined) {
   EXPECT_EQ(d1.as_text(), "ab");
 
   auto saved = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string sheet;
   const ::testing::AssertionResult got_sheet =
       test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet);
@@ -824,12 +824,12 @@ TEST(StoragePrefixContainers, BareFutureCallInNameAndFeatureFormulasReadsAsUserD
   const std::vector<std::uint8_t> bytes = test::BuildOoxmlPackage(
       test::OoxmlContentTypes(test::kXlsxWorkbookContentType), kSheet, kWorkbook, test::kOneSheetWorkbookRels);
   auto loaded = read_ooxml(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   ASSERT_EQ(wb.defined_names().size(), 1U);
   EXPECT_EQ(wb.defined_names()[0].formula, "_xludf.IMAGE(\"https://example.invalid/x.png\")");
   auto recalc = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message();
   const Value a1 = wb.sheet(0).resolve_cell_value(0U, 0U);
   ASSERT_TRUE(a1.is_error());
   EXPECT_EQ(a1.as_error(), ErrorCode::Name);
@@ -849,7 +849,7 @@ TEST(StoragePrefixContainers, ExcelSavedBareIntlWorkdayCallsAreBuiltins) {
         test::extract_part(test::span_of(bytes), "xl/worksheets/sheet1.xml", &sheet_xml);
     ASSERT_TRUE(static_cast<bool>(got_sheet)) << got_sheet.message();
     auto loaded = read_ooxml(test::span_of(bytes));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     Workbook& wb = loaded.value().workbook;
     ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
     pugi::xml_document doc;
@@ -898,7 +898,7 @@ TEST(StoragePrefixContainers, IntlWorkdayCallsSaveAsExcelDoes) {
   s.set_cell_formula(0U, 1U, "=WORKDAY.INTL(45658,10)");
 
   auto xlsx = wb.save();
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   std::string sheet;
   const ::testing::AssertionResult got_sheet =
       test::extract_part(test::span_of(xlsx.value()), "xl/worksheets/sheet1.xml", &sheet);
@@ -908,7 +908,7 @@ TEST(StoragePrefixContainers, IntlWorkdayCallsSaveAsExcelDoes) {
   EXPECT_EQ(sheet.find("_xlfn."), std::string::npos) << sheet;
 
   auto xlsb = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   EXPECT_EQ(xlsb.value().diagnostics.downgraded_formula_count, 0U);
   std::string workbook;
   const ::testing::AssertionResult got_workbook =
@@ -918,9 +918,9 @@ TEST(StoragePrefixContainers, IntlWorkdayCallsSaveAsExcelDoes) {
   EXPECT_TRUE(ContainsUtf16Le(workbook, "_xlfn.WORKDAY.INTL"));
 
   auto from_xlsx = read_ooxml(test::span_of(xlsx.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   auto from_xlsb = xlsb::read_xlsb(test::span_of(xlsb.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   for (Workbook* back : {&from_xlsx.value().workbook, &from_xlsb.value().workbook}) {
     ASSERT_TRUE(static_cast<bool>(back->recalc_full(eval::default_registry())));
     const Sheet& rt = back->sheet(0);
@@ -941,7 +941,7 @@ TEST(StoragePrefixContainers, ExcelSavedOptionalLambdaParameter) {
       FORMULON_FIXTURES_DIR "/../oracle/external/ironcalc/fixtures/calc_tests/INFORMATION/ISOMITTED.xlsx");
   ASSERT_FALSE(bytes.empty());
   auto loaded = read_ooxml(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
   const Sheet& s = wb.sheet(0);
@@ -951,7 +951,7 @@ TEST(StoragePrefixContainers, ExcelSavedOptionalLambdaParameter) {
   EXPECT_EQ(s.resolve_cell_value(6U, 0U).as_number(), 36.0);
 
   auto saved = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string sheet;
   const ::testing::AssertionResult got_sheet =
       test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet);
@@ -973,9 +973,9 @@ TEST(StoragePrefixContainers, OptionalLambdaParameterInBothContainers) {
   ASSERT_FALSE(xlsx.empty());
   ASSERT_FALSE(xlsb.empty());
   auto from_xlsx = read_ooxml(test::span_of(xlsx));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   auto from_xlsb = xlsb::read_xlsb(test::span_of(xlsb));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   EXPECT_EQ(from_xlsb.value().undecoded_defined_name_count, 0U);
 
   auto check = [&](Workbook& wb) {
@@ -1003,7 +1003,7 @@ TEST(StoragePrefixContainers, OptionalLambdaParameterInBothContainers) {
 
   for (Workbook* wb : {&from_xlsx.value().workbook, &from_xlsb.value().workbook}) {
     auto saved_xlsx = wb->save();
-    ASSERT_TRUE(static_cast<bool>(saved_xlsx)) << saved_xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved_xlsx)) << saved_xlsx.error().message();
     std::string workbook_xml;
     const ::testing::AssertionResult got_xml =
         test::extract_part(test::span_of(saved_xlsx.value()), "xl/workbook.xml", &workbook_xml);
@@ -1014,7 +1014,7 @@ TEST(StoragePrefixContainers, OptionalLambdaParameterInBothContainers) {
         << workbook_xml;
 
     auto saved_xlsb = xlsb::write_xlsb_with_result(*wb);
-    ASSERT_TRUE(static_cast<bool>(saved_xlsb)) << saved_xlsb.error().message << " | " << saved_xlsb.error().context;
+    ASSERT_TRUE(static_cast<bool>(saved_xlsb)) << saved_xlsb.error().message() << " | " << saved_xlsb.error().context();
     EXPECT_EQ(saved_xlsb.value().diagnostics.downgraded_formula_count, 0U);
     std::string workbook_bin;
     const ::testing::AssertionResult got_bin =
@@ -1022,7 +1022,7 @@ TEST(StoragePrefixContainers, OptionalLambdaParameterInBothContainers) {
     ASSERT_TRUE(static_cast<bool>(got_bin)) << got_bin.message();
     EXPECT_TRUE(ContainsUtf16Le(workbook_bin, "_xlop.b"));
     auto back = xlsb::read_xlsb(test::span_of(saved_xlsb.value().bytes));
-    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
     SCOPED_TRACE("xlsb re-save");
     check(back.value().workbook);
   }
@@ -1038,15 +1038,15 @@ TEST(StoragePrefixContainers, MacroCallsLoadAndSaveVerbatim) {
   const std::vector<std::uint8_t> bytes =
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), kSheet);
   auto loaded = read_ooxml(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   auto recalc = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message();
   const Value v = wb.sheet(0).resolve_cell_value(0U, 0U);
   ASSERT_TRUE(v.is_error());
   EXPECT_EQ(v.as_error(), ErrorCode::Name);
   auto saved = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string sheet;
   const ::testing::AssertionResult got_sheet =
       test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet);
@@ -1067,17 +1067,17 @@ TEST(StoragePrefixContainers, DialogFormCallsLoadAndSaveVerbatim) {
   const std::vector<std::uint8_t> bytes =
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), kSheet);
   auto loaded = read_ooxml(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   auto recalc = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message();
   for (std::uint32_t col = 0; col < 4U; ++col) {
     const Value v = wb.sheet(0).resolve_cell_value(0U, col);
     ASSERT_TRUE(v.is_error()) << col;
     EXPECT_EQ(v.as_error(), ErrorCode::Name) << col;
   }
   auto saved = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string sheet;
   const ::testing::AssertionResult got_sheet =
       test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet);

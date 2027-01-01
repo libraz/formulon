@@ -674,7 +674,7 @@ TEST(CycleFreeze, RestoringTheBlockerDoesNotRetryTheDiscardedComponent) {
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 6U, Value::boolean(true))));
   const auto result = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const SpillRegion* restored = wb.sheet(0U).spill_region_at_anchor(0U, 2U);
   ASSERT_NE(restored, nullptr);
   EXPECT_EQ(restored->rows, 3U);
@@ -731,7 +731,7 @@ TEST(CycleFreeze, DiscardKeepsALaterReleaseOfANonMemberAnchor) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=IF(FALSE,A1,SEQUENCE(3))")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 10U, Value::boolean(false))));
   const auto result = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().cycle_cells, 2U);
 
   const Value a1 = StoredValue(wb, 0U, 0U, 0U);

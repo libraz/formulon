@@ -74,14 +74,14 @@ inline Workbook LoadFixture(const std::string& stem, const std::string& extensio
   const io::ByteSpan span{bytes.data(), bytes.size()};
   if (extension == ".xlsb") {
     auto result_or = io::xlsb::read_xlsb(span);
-    EXPECT_TRUE(static_cast<bool>(result_or)) << path << ": " << (result_or ? "" : result_or.error().message);
+    EXPECT_TRUE(static_cast<bool>(result_or)) << path << ": " << (result_or ? "" : result_or.error().message());
     if (!result_or) {
       return Workbook::create_empty();
     }
     return std::move(result_or.value().workbook);
   }
   auto result_or = io::read_ooxml(span);
-  EXPECT_TRUE(static_cast<bool>(result_or)) << path << ": " << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << path << ": " << (result_or ? "" : result_or.error().message());
   if (!result_or) {
     return Workbook::create_empty();
   }
@@ -116,7 +116,7 @@ inline PartEdit Replace(std::string from, std::string to) {
 }
 inline Workbook LoadBytes(const std::vector<std::uint8_t>& bytes) {
   auto result_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message());
   if (!result_or) {
     return Workbook::create_empty();
   }
@@ -174,7 +174,7 @@ inline std::string ContainerSuffixName(const ::testing::TestParamInfo<const char
 }
 inline Workbook LoadXlsbBytes(const std::vector<std::uint8_t>& bytes) {
   auto result_or = io::xlsb::read_xlsb(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message());
   if (!result_or) {
     return Workbook::create_empty();
   }

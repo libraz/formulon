@@ -119,7 +119,7 @@ TableMetadata MakeTable(const std::string& name, const char* ref, std::vector<st
 void AddTable(Workbook& wb, TableMetadata table) {
   const std::string ref = table.ref;
   const Expected<std::size_t, Error> added = wb.add_table(std::move(table));
-  ASSERT_TRUE(added.has_value()) << ref << ": " << added.error().message;
+  ASSERT_TRUE(added.has_value()) << ref << ": " << added.error().message();
 }
 
 TableShape ShapeOf(const Workbook& wb, std::size_t index) {
@@ -135,30 +135,30 @@ void ExpectBare(const TableColumn& column) {
 
 void ExpectCode(const Expected<void, Error>& result, FormulonErrorCode code) {
   ASSERT_FALSE(result.has_value());
-  EXPECT_EQ(result.error().code, code) << result.error().message;
+  EXPECT_EQ(result.error().code, code) << result.error().message();
 }
 
 std::vector<std::uint8_t> SaveXlsx(const Workbook& wb) {
   auto saved = io::write_ooxml(wb);
-  EXPECT_TRUE(saved.has_value()) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(saved.has_value()) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : std::vector<std::uint8_t>();
 }
 
 std::vector<std::uint8_t> SaveXlsb(const Workbook& wb) {
   auto saved = io::xlsb::write_xlsb(wb);
-  EXPECT_TRUE(saved.has_value()) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(saved.has_value()) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : std::vector<std::uint8_t>();
 }
 
 Workbook LoadXlsx(const std::vector<std::uint8_t>& bytes) {
   auto loaded = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(loaded.has_value()) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(loaded.has_value()) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create();
 }
 
 Workbook LoadXlsb(const std::vector<std::uint8_t>& bytes) {
   auto loaded = io::xlsb::read_xlsb(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(loaded.has_value()) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(loaded.has_value()) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create();
 }
 
@@ -736,7 +736,7 @@ TEST(WorkbookTableHeaderOnly, AHeaderOnlyRangeTakesABlankDataRow) {
       EXPECT_EQ(added.error().code, FormulonErrorCode::kPreconditionFailed);
       EXPECT_TRUE(wb.tables().empty());
     } else {
-      ASSERT_TRUE(added.has_value()) << added.error().message;
+      ASSERT_TRUE(added.has_value()) << added.error().message();
       const TableMetadata& table = wb.tables()[0];
       EXPECT_EQ(table.ref, c.ref);
       EXPECT_TRUE(table.insert_row);
@@ -954,7 +954,8 @@ void ExpectTotalsCheckAgrees(Workbook& wb, bool shown, std::optional<CellShift> 
   const Expected<std::optional<PendingShift>, Error> checked = wb.check_table_totals_row(0, shown, ShapeOf(wb, 0), {});
   EXPECT_EQ(wb.tables()[0].ref, ref);
   const Expected<void, Error> applied = wb.set_table_totals_row(0, shown);
-  ASSERT_EQ(checked.has_value(), applied.has_value()) << (applied ? checked.error().message : applied.error().message);
+  ASSERT_EQ(checked.has_value(), applied.has_value())
+      << (applied ? checked.error().message() : applied.error().message());
   if (!applied.has_value()) {
     EXPECT_EQ(checked.error().code, applied.error().code);
     EXPECT_EQ(wb.tables()[0].ref, ref);
@@ -1083,7 +1084,7 @@ TEST(WorkbookTableChecks, TheResizeCheckSeesAMultiCellArrayABlockPendingShiftBri
   EXPECT_TRUE(wb.check_table_resize(0, Rect("A1:B5"), ShapeOf(wb, 0), {}).has_value());
   const auto refused = wb.check_table_resize(0, Rect("A1:B5"), ShapeOf(wb, 0), pending);
   ASSERT_FALSE(refused.has_value());
-  EXPECT_EQ(refused.error().message, "range must not hold a multi-cell array formula");
+  EXPECT_EQ(refused.error().message(), "range must not hold a multi-cell array formula");
 
   Workbook single = Book();
   AddTable(single, MakeTable("Sales", "A1:B3", {"P", "Q"}));
@@ -1104,14 +1105,14 @@ TEST(WorkbookTableChecks, TheTotalsRowCheckReadsCellsWhereAPendingShiftMovesThem
   // A pending insert at row 4 moves x down and unmerges B8:C8, so the row is shifted in.
   const std::vector<PendingShift> pending{PendingShift{0U, Rect("A4:B4"), CellShift::kDown}};
   const auto shifted = wb.check_table_totals_row(0, true, shape, pending);
-  ASSERT_TRUE(shifted.has_value()) << shifted.error().message;
+  ASSERT_TRUE(shifted.has_value()) << shifted.error().message();
   ASSERT_TRUE(shifted.value().has_value());
   EXPECT_EQ(shifted.value()->range, Rect("A4:B4"));
   EXPECT_EQ(shifted.value()->shift, CellShift::kDown);
   // A delete pulling A5 up empties the row below while the merge still straddles: the free row is taken.
   const std::vector<PendingShift> pulled{PendingShift{0U, Rect("A4:A4"), CellShift::kUp}};
   const auto taken = wb.check_table_totals_row(0, true, shape, pulled);
-  ASSERT_TRUE(taken.has_value()) << taken.error().message;
+  ASSERT_TRUE(taken.has_value()) << taken.error().message();
   EXPECT_FALSE(taken.value().has_value());
 }
 
@@ -1136,12 +1137,12 @@ TEST(WorkbookStyleKind, CheckRefusesOnlyAnExcludedCustomStyleAndSlicerStyles) {
   const Expected<void, Error> table = wb.check_style_kind("pivotonly", StyleKind::kTable);
   ASSERT_FALSE(table.has_value());
   EXPECT_EQ(table.error().code, FormulonErrorCode::kInvalidArgument);
-  EXPECT_EQ(table.error().message, "style_name must name a style that applies to tables");
-  EXPECT_EQ(table.error().context, "style_name=\"pivotonly\" kind=table");
+  EXPECT_EQ(table.error().message(), "style_name must name a style that applies to tables");
+  EXPECT_EQ(table.error().context(), "style_name=\"pivotonly\" kind=table");
   const Expected<void, Error> pivot = wb.check_style_kind("TableOnly", StyleKind::kPivot);
   ASSERT_FALSE(pivot.has_value());
-  EXPECT_EQ(pivot.error().message, "style_name must name a style that applies to PivotTables");
-  EXPECT_EQ(pivot.error().context, "style_name=\"TableOnly\" kind=pivot");
+  EXPECT_EQ(pivot.error().message(), "style_name must name a style that applies to PivotTables");
+  EXPECT_EQ(pivot.error().context(), "style_name=\"TableOnly\" kind=pivot");
 
   EXPECT_TRUE(wb.check_style_kind("PivotOnly", StyleKind::kPivot).has_value());
   EXPECT_TRUE(wb.check_style_kind("TableOnly", StyleKind::kTable).has_value());

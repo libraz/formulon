@@ -101,7 +101,7 @@ TEST(RecalcEngine, EveryDirtyFormulaIsEvaluatedOnceWithOrWithoutEdges) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(5.0))));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=2+2")));
   const auto partial = wb.partial_recalc(default_registry(), SheetCellRange{0U, 0U, 2U, 0U, 2U});
-  ASSERT_TRUE(static_cast<bool>(partial)) << partial.error().message;
+  ASSERT_TRUE(static_cast<bool>(partial)) << partial.error().message();
   EXPECT_EQ(partial.value().cells_evaluated, 3U);
   EXPECT_EQ(CellValue(wb, 0U, 2U, 0U).as_number(), 7.0);
   EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 4.0);
@@ -954,21 +954,21 @@ void RunCycleRecalc(Workbook& wb, CycleDriver driver) {
     SchedulerConfig cfg;
     cfg.num_threads = 2U;
     const auto result = wb.recalc_parallel(default_registry(), cfg, nullptr);
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   } else if (driver == CycleDriver::kFullParallel) {
     SchedulerConfig cfg;
     cfg.num_threads = 2U;
     const auto result = wb.recalc_full_parallel(default_registry(), cfg, nullptr);
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   } else if (driver == CycleDriver::kFull) {
     const auto result = wb.recalc_full(default_registry());
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   } else if (driver == CycleDriver::kPartial) {
     const auto result = wb.partial_recalc(default_registry(), SheetCellRange{0U, 0U, 0U, 0U, 3U});
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   } else {
     const auto result = wb.recalc(default_registry());
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   }
 }
 
@@ -1099,7 +1099,7 @@ TEST(CycleFreeze, SettleExhaustionFreezesTheWholeComponent) {
   SetFormula(wb, 0U, 0U, "=IF(READNEXTFN(),B1,1)");
   SetFormula(wb, 0U, 1U, "=IF(READNEXTFN(),A1,2)");
   const auto result = wb.recalc(default_registry());
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().cycle_cells, 2U);
   EXPECT_EQ(result.value().cells_evaluated, 0U);
   EXPECT_GT(state.calls, 2U);
@@ -1124,7 +1124,7 @@ TEST(CycleFreeze, NonMembersReevaluateInReadOrder) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 4U, Value::number(50.0))));
   SetFormula(wb, 0U, 1U, "=A1+1");
   const auto result = wb.recalc(default_registry());
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().cycle_cells, 2U);
   EXPECT_EQ(NumberAt(wb, 0U, 0U), 6.0);
   EXPECT_EQ(NumberAt(wb, 0U, 1U), 0.0);
@@ -1193,7 +1193,7 @@ TEST(CycleFreeze, DiscardRestoresErrorDetailAndHostTouches) {
   wb.sheet(0U).set_error_detail(0U, 0U, detail);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::boolean(false))));
   const auto result = wb.recalc(default_registry());
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const Value frozen = CellValue(wb, 0U, 0U, 0U);
   ASSERT_TRUE(frozen.is_error()) << frozen.debug_to_string();
   EXPECT_EQ(frozen.as_error(), ErrorCode::Busy);
@@ -1367,7 +1367,7 @@ TEST(CycleReaders, SeedOnlyCellNeverBecomesAHit) {
   SetFormula(wb, 0U, 0U, "=IF(TRUE,1,A1)");
   SetFormula(wb, 0U, 1U, "=A1+5");
   const auto result = wb.recalc(default_registry());
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_GT(result.value().observed_cells, 0U);
   EXPECT_EQ(result.value().cycle_cells, 0U);
   EXPECT_EQ(NumberAt(wb, 0U, 0U), 1.0);
@@ -1501,7 +1501,7 @@ TEST(CycleObserver, CycleFreeBookObservesNothing) {
   SetFormula(wb, 0U, 0U, "=1+1");
   SetFormula(wb, 0U, 1U, "=A1+1");
   const auto result = wb.recalc(default_registry());
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().observed_cells, 0U);
   EXPECT_EQ(result.value().cells_evaluated, 2U);
 }

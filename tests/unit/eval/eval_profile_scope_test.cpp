@@ -262,12 +262,12 @@ TEST(EvalProfileScope, ConcurrentEvaluationsKeepProfilesIndependent) {
   ThreadStart mac_start{&EvaluateOnThread, &mac_args};
   ThreadStart win_start{&EvaluateOnThread, &win_args};
   auto mac_thread_or = launch_thread(mac_start);
-  ASSERT_TRUE(static_cast<bool>(mac_thread_or)) << mac_thread_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(mac_thread_or)) << mac_thread_or.error().message();
   Thread mac_thread = std::move(mac_thread_or.value());
   auto win_thread_or = launch_thread(win_start);
   if (!static_cast<bool>(win_thread_or)) {
     mac_thread.join();
-    FAIL() << win_thread_or.error().message;
+    FAIL() << win_thread_or.error().message();
   }
   Thread win_thread = std::move(win_thread_or.value());
   mac_thread.join();

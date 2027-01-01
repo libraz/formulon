@@ -119,13 +119,13 @@ std::vector<std::uint8_t> ExcelFixture() {
 
 Workbook Load(const std::vector<std::uint8_t>& bytes) {
   auto read = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read)) << read.error().message;
+  EXPECT_TRUE(static_cast<bool>(read)) << read.error().message();
   return std::move(read.value().workbook);
 }
 
 std::vector<std::uint8_t> Save(const Workbook& wb) {
   auto saved = wb.save();
-  EXPECT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  EXPECT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   return std::move(saved.value());
 }
 
@@ -234,7 +234,7 @@ TEST(ThreadedComments, CommentWithNoTimeOmitsDtAndRoundTrips) {
   EXPECT_EQ(xml.find("dT="), std::string::npos);
   std::vector<std::uint8_t> bytes(xml.begin(), xml.end());
   auto decoded = io::read_threaded_comments(bytes);
-  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message();
   ASSERT_EQ(decoded.value().size(), 1U);
   EXPECT_TRUE(decoded.value()[0].created.empty());
 }
@@ -251,7 +251,7 @@ TEST(ThreadedComments, ACommentWithoutACellIsSkippedWithItsReplies) {
   std::vector<std::uint8_t> bytes(xml.begin(), xml.end());
   std::vector<std::string> skipped = {"stale"};
   auto decoded = io::read_threaded_comments(bytes, &skipped);
-  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message();
   ASSERT_EQ(decoded.value().size(), 1U);
   EXPECT_EQ(decoded.value()[0].id, kOther);
   EXPECT_EQ(skipped, (std::vector<std::string>{std::string(kThread), std::string(kReply)}));
@@ -275,7 +275,7 @@ TEST(ThreadedComments, AStubGoesWithAThreadSkippedForItsCell) {
                                                     {"xl/persons/person.xml", kPersonsXml},
                                                     {"xl/drawings/vmlDrawing1.vml", kVml}});
   auto read = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   EXPECT_EQ(read.value().diagnostics.skipped_feature_count, 2U);
   const Workbook& wb = read.value().workbook;
   EXPECT_TRUE(wb.sheet(0).threaded_comments().empty());
@@ -307,7 +307,7 @@ TEST(ThreadedComments, TextSurvivesTwoOoxmlCycles) {
     const std::string xml = io::write_threaded_comments(current);
     std::vector<std::uint8_t> bytes(xml.begin(), xml.end());
     auto decoded = io::read_threaded_comments(bytes);
-    ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+    ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message();
     ASSERT_EQ(decoded.value().size(), 1U);
     current = std::move(decoded.value());
   }
@@ -531,10 +531,10 @@ TEST(ThreadedComments, XlsbSaveWritesTheThreadAndReadsItBack) {
   ASSERT_TRUE(static_cast<bool>(wb.add_threaded_comment(0, Comment(kThread, 0, 0, kAlice, "Q"))));
   ASSERT_TRUE(static_cast<bool>(wb.add_threaded_comment(0, Comment(kReply, 0, 0, kBob, "A", kThread))));
   auto result = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.deferred_feature_count, 0U);
   auto back = io::xlsb::read_xlsb(io::ByteSpan{result.value().bytes.data(), result.value().bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   EXPECT_EQ(back.value().workbook.sheet(0).threaded_comments().size(), 2U);
   EXPECT_TRUE(back.value().workbook.sheet(0).comments().empty());
   EXPECT_EQ(back.value().workbook.persons().size(), wb.persons().size());
@@ -871,7 +871,7 @@ TEST(ThreadedComments, MentionOffsetsCountStoredCrlfBreaks) {
       "mentionpersonId=\"{11111111-AAAA-4BBB-8CCC-DDDDDDDDDDDD}\" mentionId=\"{1973AC3F-C284-4457-8714-BDF923863401}\" "
       "startIndex=\"6\" length=\"13\"/></mentions></threadedComment></ThreadedComments>";
   const auto read = io::read_threaded_comments(std::vector<std::uint8_t>(excel.begin(), excel.end()));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   ASSERT_EQ(read.value().size(), 2U);
   for (const ThreadedComment& c : read.value()) {
     ASSERT_EQ(c.mentions.size(), 1U);

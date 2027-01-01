@@ -42,7 +42,7 @@ TEST(PivotEvaluator, ShowAsPercentOfRow) {
   table.mutable_data_fields()[0].show_as = ShowValuesAs::PercentOfRow;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // North row totals: Gadget=50, Widget=125, sum=175.
@@ -69,7 +69,7 @@ TEST(PivotEvaluator, ShowAsPercentOfRowReaggregatesNonAdditiveDenominator) {
   table.mutable_data_fields()[0].show_as = ShowValuesAs::PercentOfRow;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   const std::size_t north = row_index(r, "North");
@@ -90,7 +90,7 @@ TEST(PivotEvaluator, ShowAsPercentOfTotalReaggregatesNonAdditiveDenominatorWithT
   table.mutable_data_fields()[0].show_as = ShowValuesAs::PercentOfTotal;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   const std::size_t north = row_index(r, "North");
@@ -109,7 +109,7 @@ TEST(PivotEvaluator, ShowAsPercentOfCol) {
   table.mutable_data_fields()[0].show_as = ShowValuesAs::PercentOfCol;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Column totals: Gadget = 50 + 300 = 350, Widget = 125 + 200 = 325.
@@ -130,7 +130,7 @@ TEST(PivotEvaluator, ShowAsPercentOfTotal) {
   table.mutable_data_fields()[0].show_as = ShowValuesAs::PercentOfTotal;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Grand total = 100+50+200+300+25 = 675.
@@ -146,7 +146,7 @@ TEST(PivotEvaluator, ShowAsRunningTotalInRow) {
   table.mutable_data_fields()[0].show_as = ShowValuesAs::RunningTotalInRow;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   const std::size_t north = row_index(r, "North");
@@ -165,7 +165,7 @@ TEST(PivotEvaluator, ShowAsIndex) {
   table.mutable_data_fields()[0].show_as = ShowValuesAs::Index;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Index(N, Gadget) = (cell * total) / (row_sum * col_sum)
@@ -218,7 +218,7 @@ TEST(PivotEvaluator, ShowAsPercentRowZeroSumYieldsDiv0) {
   table.set_grand_totals(/*rows=*/false, /*cols=*/false);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 1U);
   ASSERT_EQ(r.cols.size(), 2U);
@@ -312,7 +312,7 @@ TEST(PivotEvaluator, ShowAsPercentOfRowTransformsRowSubtotal) {
   PivotTable table = build_show_as_table(ShowValuesAs::PercentOfRow, /*grand_totals=*/false);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.row_subtotals.size(), 2U);
@@ -347,7 +347,7 @@ TEST(PivotEvaluator, ShowAsPercentOfRowGrandTotalIsOne) {
   PivotTable table = build_show_as_table(ShowValuesAs::PercentOfRow, /*grand_totals=*/true);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.grand_totals.size(), 1U);
@@ -370,7 +370,7 @@ TEST(PivotEvaluator, ShowAsPercentOfRowTransformsMarginTotals) {
   table.mutable_data_fields()[0].show_as = ShowValuesAs::PercentOfRow;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   const std::size_t north = row_index(r, "North");
@@ -396,7 +396,7 @@ TEST(PivotEvaluator, ShowAsPercentOfColTransformsMarginTotals) {
   table.mutable_data_fields()[0].show_as = ShowValuesAs::PercentOfCol;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.col_leaf_totals.size(), 2U);
@@ -444,7 +444,7 @@ TEST(PivotEvaluator, ShowAsPercentOfColTransformsColSubtotal) {
   table.set_grand_totals(/*rows=*/false, /*cols=*/false);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.col_subtotals.size(), 2U);
@@ -508,7 +508,7 @@ TEST(PivotEvaluator, ShowAsPercentOfColReaggregatesNonAdditiveColSubtotalDenomin
   table.set_grand_totals(/*rows=*/false, /*cols=*/false);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.col_subtotals.size(), 2U);
@@ -537,7 +537,7 @@ TEST(PivotEvaluator, ShowAsPercentOfTotalAppliesToSubtotalsAndGrandTotal) {
   PivotTable table = build_show_as_table(ShowValuesAs::PercentOfTotal, /*grand_totals=*/true);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Grand total = 360 originally, after PercentOfTotal => 1.0.
@@ -598,7 +598,7 @@ TEST(PivotEvaluator, ShowAsRunningTotalInRowAccumulatesSubtotalsAndBlanksTotalsA
   PivotTable table = build_show_as_table(ShowValuesAs::RunningTotalInRow, /*grand_totals=*/true);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // North / Gadget: Online=30, Store=40 -> 30, 70.
@@ -687,7 +687,7 @@ TEST(PivotEvaluator, ShowAsDifferenceFromPreviousRowAxis) {
   df.show_as_base_item = kShowAsBasePrev;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.values.size(), 3U);
   ASSERT_EQ(r.values[0][0].size(), 1U);
@@ -710,7 +710,7 @@ TEST(PivotEvaluator, ShowAsPercentDifferenceFromPrevious) {
   df.show_as_base_item = kShowAsBasePrev;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.values.size(), 3U);
   EXPECT_TRUE(r.values[0][0][0].is_blank());
@@ -729,7 +729,7 @@ TEST(PivotEvaluator, ShowAsDifferenceFromSpecificItem) {
   df.show_as_base_item = 0U;  // -> field.items[0].name = "A"
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.values.size(), 3U);
   EXPECT_TRUE(r.values[0][0][0].is_blank());  // The base item itself is blank.
@@ -757,7 +757,7 @@ TEST(PivotEvaluator, ShowAsDifferenceFromUnnamedItemMatchesItsBoundLabel) {
   df.show_as_base_item = 1U;  // -> shared_items[1] = "B"
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.values.size(), 3U);
   ASSERT_TRUE(r.values[0][0][0].is_number());
@@ -820,7 +820,7 @@ TEST(PivotEvaluator, ShowAsPercentOfParentRowSingleParent) {
   table.set_grand_totals(/*rows=*/false, /*cols=*/false);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   // 4 leaves in row-axis DFS order: N/A, N/B, S/A, S/B.
   ASSERT_EQ(r.values.size(), 4U);
@@ -866,7 +866,7 @@ TEST(PivotEvaluator, ShowAsPercentOfParentColSingleParent) {
   table.set_grand_totals(/*rows=*/false, /*cols=*/false);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   // 1 implicit row leaf, 4 col leaves: N/A, N/B, S/A, S/B.
   ASSERT_EQ(r.values.size(), 1U);
@@ -891,7 +891,7 @@ TEST(PivotEvaluator, IndexWorksWithoutGrandTotals) {
   table.set_grand_totals(/*rows=*/false, /*cols=*/false);
   table.mutable_data_fields()[0].show_as = ShowValuesAs::Index;
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   // At least one leaf cell must be a non-zero index (the pre-fix behaviour
   // collapsed every cell to 0 because the total denominator was 0).
@@ -918,7 +918,7 @@ TEST(PivotEvaluator, RunTotalDirectionFollowsBaseFieldAxis) {
   table.mutable_data_fields()[0].show_as = ShowValuesAs::RunningTotalInCol;
   table.mutable_data_fields()[0].show_as_base_field = 1;  // Product = a column field.
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   const std::size_t south = row_index(r, "South");
   ASSERT_LT(south, r.values.size());
@@ -978,7 +978,7 @@ TEST(PivotEvaluator, ShowAsPercentOfBaseItem) {
   df.show_as_base_item = 1U;  // items[1] = "B"
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.values.size(), 3U);
   EXPECT_EQ(r.values[0][0][0].as_number(), 10.0 / 25.0);
@@ -995,7 +995,7 @@ TEST(PivotEvaluator, ShowAsPercentDifferenceFromFirstItemPreviousIsItself) {
   df.show_as_base_item = kShowAsBasePrev;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   EXPECT_EQ(r.values[0][0][0].as_number(), 1.0);  // The first item's previous is itself.
   EXPECT_EQ(r.values[1][0][0].as_number(), 25.0 / 10.0);
@@ -1009,7 +1009,7 @@ TEST(PivotEvaluator, ShowAsPercentOfRunningTotalDividesByTheTotalOverTheBaseFiel
   df.show_as_base_field = 0U;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   EXPECT_EQ(r.values[0][0][0].as_number(), 10.0 / 75.0);
   EXPECT_EQ(r.values[1][0][0].as_number(), 35.0 / 75.0);
@@ -1026,14 +1026,14 @@ TEST(PivotEvaluator, ShowAsRankIsDenseAndTiesShareARank) {
   df.show_as_base_field = 0U;
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   EXPECT_EQ(r_or.value().values[0][0][0].as_number(), 2.0);
   EXPECT_EQ(r_or.value().values[1][0][0].as_number(), 2.0);
   EXPECT_EQ(r_or.value().values[2][0][0].as_number(), 1.0);
 
   table.mutable_data_fields()[0].show_as = ShowValuesAs::RankAscending;
   auto asc_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(asc_or)) << asc_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(asc_or)) << asc_or.error().message();
   EXPECT_EQ(asc_or.value().values[0][0][0].as_number(), 1.0);
   EXPECT_EQ(asc_or.value().values[1][0][0].as_number(), 1.0);
   EXPECT_EQ(asc_or.value().values[2][0][0].as_number(), 2.0);
@@ -1048,7 +1048,7 @@ TEST(PivotEvaluator, ShowAsPercentOfParentRowIsBlankWhenTheParentIsZero) {
   PivotTable table = build_show_as_table(ShowValuesAs::PercentOfParentRow, /*grand_totals=*/true);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   // North / Gadget: the North subtotal in the same column is 0 -> blank (not #DIV/0!).
   EXPECT_TRUE(r.values[0][0][0].is_blank());
@@ -1134,7 +1134,7 @@ TEST(PivotEvaluator, ShowAsBaseItemAGroupDoesNotDrawIsNA) {
        {ShowValuesAs::DifferenceFrom, ShowValuesAs::PercentDifferenceFrom, ShowValuesAs::PercentOf}) {
     SCOPED_TRACE(static_cast<int>(mode));
     auto r_or = evaluate(build_absent_base_table(mode, /*base_visible=*/true), cache);
-    ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
     const PivotResult& r = r_or.value();
     expect_na(r, leaf_row(r, "East", "A"));
     const Value& north_a = r.values[leaf_row(r, "North", "A")][0][0];
@@ -1148,7 +1148,7 @@ TEST(PivotEvaluator, ShowAsBaseItemAGroupDoesNotDrawIsNA) {
 TEST(PivotEvaluator, ShowAsHiddenBaseItemIsNA) {
   PivotCache cache = build_absent_base_cache();
   auto r_or = evaluate(build_absent_base_table(ShowValuesAs::DifferenceFrom, /*base_visible=*/false), cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   expect_na(r, leaf_row(r, "North", "A"));
   expect_na(r, leaf_row(r, "South", "A"));
@@ -1213,7 +1213,7 @@ TEST(PivotEvaluator, ShowAsBaseItemTellsANumberFromTheSameTextWhenTheTextIsHidde
   const PivotCache cache = build_number_text_key_cache();
   const auto leaf = [&cache](ShowValuesAs mode, std::uint32_t base_item) {
     auto r_or = evaluate(build_number_text_key_table(mode, base_item, cache), cache);
-    EXPECT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+    EXPECT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
     if (!r_or || r_or.value().rows.size() != 1U || r_or.value().rows[0].children.size() != 1U ||
         r_or.value().values.empty()) {
       ADD_FAILURE() << "expected one group with one drawn key";

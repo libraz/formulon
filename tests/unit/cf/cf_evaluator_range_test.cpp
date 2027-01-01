@@ -348,7 +348,7 @@ TEST(CFEvaluator, PreparedRelativeFormulaReusesScratchWithinSmallCallerArenaBudg
   host.arena = &arena;
   const auto result = evaluate_cf_for_range(harness.sheet, MakeRange(0U, 0U, kCellCount - 1U, 0U), host);
 
-  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   ASSERT_EQ(result.value().size(), kCellCount);
   for (std::uint32_t row = 0; row < kCellCount; ++row) {
     EXPECT_EQ(result.value()[row].cell, At(row, 0U)) << "row=" << row;
@@ -383,9 +383,9 @@ TEST(CFEvaluator, RangeEvaluatorReportsParseExhaustionWithoutPartialResults) {
 
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_NE(result.error().context.find("cell="), std::string::npos);
-  EXPECT_EQ(result.error().context.rfind("part=cf_formula_arena limit=", 0U), 0U);
-  EXPECT_EQ(result.error().context.find("requested="), std::string::npos);
+  EXPECT_NE(result.error().context().find("cell="), std::string::npos);
+  EXPECT_EQ(result.error().context().rfind("part=cf_formula_arena limit=", 0U), 0U);
+  EXPECT_EQ(result.error().context().find("requested="), std::string::npos);
 }
 
 TEST(CFEvaluator, ParseShiftEvaluationLatchesScratchExhaustionForNonzeroShift) {
@@ -429,7 +429,7 @@ TEST(CFEvaluator, RangeEvaluatorReportsShiftExhaustionEvenWhenRuleDoesNotMatch) 
   CFHost control_host = MakeHost(harness);
   control_host.arena = &control_arena;
   const auto control = evaluate_cf_for_range(harness.sheet, MakeRange(0U, 0U, 1U, 0U), control_host);
-  ASSERT_TRUE(static_cast<bool>(control)) << (control ? "" : control.error().message);
+  ASSERT_TRUE(static_cast<bool>(control)) << (control ? "" : control.error().message());
   ASSERT_EQ(control.value().size(), 1U);
   EXPECT_EQ(control.value()[0].cell, At(0U, 0U));
   ASSERT_EQ(control.value()[0].matches.size(), 1U);
@@ -444,9 +444,9 @@ TEST(CFEvaluator, RangeEvaluatorReportsShiftExhaustionEvenWhenRuleDoesNotMatch) 
 
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_NE(result.error().context.find("cell="), std::string::npos);
-  EXPECT_EQ(result.error().context.rfind("part=cf_formula_arena limit=", 0U), 0U);
-  EXPECT_EQ(result.error().context.find("requested="), std::string::npos);
+  EXPECT_NE(result.error().context().find("cell="), std::string::npos);
+  EXPECT_EQ(result.error().context().rfind("part=cf_formula_arena limit=", 0U), 0U);
+  EXPECT_EQ(result.error().context().find("requested="), std::string::npos);
 }
 
 // A rule reads each formula cell at its stored value and never evaluates it in the caller's state: the caller's memo,
@@ -486,7 +486,7 @@ TEST(CFEvaluator, StoredTextReadsLeaveTheCallerStateUntouchedAcrossTargetsAndAnc
 
   const auto result = evaluate_cf_for_range(harness.sheet, MakeRange(0U, 1U, 1U, 2U), host);
 
-  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   ASSERT_EQ(result.value().size(), 3U);
   EXPECT_EQ(result.value()[0].cell, At(0U, 1U));
   ASSERT_EQ(result.value()[0].matches.size(), 1U);
@@ -531,7 +531,7 @@ TEST(CFEvaluator, PreparedFormulaReadsCachedValuesOutsideTheCallerObserver) {
 
   const auto result = evaluate_cf_for_range(harness.sheet, MakeRange(0U, 1U, 0U, 1U), host);
 
-  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   EXPECT_TRUE(result.value().empty());  // A1's cached 0 is read, not its formula text (=1).
   EXPECT_TRUE(observer.observed_reads().empty());
   EXPECT_EQ(observer.lookup_memo(&harness.sheet, 9U, 9U), caller_memo);
@@ -554,7 +554,7 @@ TEST(CFEvaluator, RangeCellIsBetweenRetainsBothFormulaOperands) {
   const auto host = MakeHost(harness);
   const auto result = evaluate_cf_for_range(harness.sheet, MakeRange(0U, 2U, 0U, 2U), host);
 
-  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   ASSERT_EQ(result.value().size(), 1U);
   ASSERT_EQ(result.value()[0].matches.size(), 1U);
   EXPECT_EQ(result.value()[0].matches[0].kind, CFMatchKind::DifferentialFormat);
@@ -577,7 +577,7 @@ TEST(CFEvaluator, RangeColorScaleEvaluatesTwoFormulaCfvosFromTheirAnchor) {
   const auto host = MakeHost(harness);
   const auto result = evaluate_cf_for_range(harness.sheet, MakeRange(0U, 1U, 2U, 1U), host);
 
-  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   ASSERT_EQ(result.value().size(), 3U);
   ASSERT_TRUE(result.value().front().matches[0].resolved_fill_color.has_value());
   ASSERT_TRUE(result.value().back().matches[0].resolved_fill_color.has_value());
@@ -604,7 +604,7 @@ TEST(CFEvaluator, StopIfTrueSkipsAnUnreachableLargeFormula) {
   host.arena = &arena;
   const auto result = evaluate_cf_for_range(harness.sheet, MakeRange(0U, 0U, 0U, 0U), host);
 
-  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   ASSERT_EQ(result.value().size(), 1U);
   ASSERT_EQ(result.value()[0].matches.size(), 1U);
   EXPECT_EQ(result.value()[0].matches[0].rule_id, "stop");

@@ -155,7 +155,7 @@ TEST(OoxmlSaxMetadata, LargeSheetRecoversMetadataAndSharedFormulas) {
       << "sheet must exceed the SAX threshold to exercise the streaming path";
 
   auto load_or = io::read_ooxml(SpanOf(BuildPackage(sheet_body)));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message();
   const Workbook& wb = load_or.value().workbook;
   ASSERT_EQ(wb.sheet_count(), 1U);
   const Sheet& sheet = wb.sheet(0);
@@ -320,10 +320,10 @@ TEST(OoxmlSaxMetadata, DomAndSaxPathsAgree) {
 
   // DOM path: SIZE_MAX threshold forces the DOM branch.
   auto dom_or = io::internal::ReadOoxmlWithSaxThresholdForTesting(SpanOf(pkg), static_cast<std::size_t>(-1));
-  ASSERT_TRUE(static_cast<bool>(dom_or)) << dom_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(dom_or)) << dom_or.error().message();
   // SAX path: threshold 0 forces the streaming branch on this small sheet.
   auto sax_or = io::internal::ReadOoxmlWithSaxThresholdForTesting(SpanOf(pkg), 0U);
-  ASSERT_TRUE(static_cast<bool>(sax_or)) << sax_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(sax_or)) << sax_or.error().message();
 
   ASSERT_EQ(dom_or.value().workbook.sheet_count(), 1U);
   ASSERT_EQ(sax_or.value().workbook.sheet_count(), 1U);
@@ -375,8 +375,8 @@ TEST(OoxmlSaxMetadata, EmptyNumericValueHasSameBlankMeaningOnBothPaths) {
 
   auto dom_or = io::internal::ReadOoxmlWithSaxThresholdForTesting(SpanOf(pkg), static_cast<std::size_t>(-1));
   auto sax_or = io::internal::ReadOoxmlWithSaxThresholdForTesting(SpanOf(pkg), 0U);
-  ASSERT_TRUE(static_cast<bool>(dom_or)) << dom_or.error().message;
-  ASSERT_TRUE(static_cast<bool>(sax_or)) << sax_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(dom_or)) << dom_or.error().message();
+  ASSERT_TRUE(static_cast<bool>(sax_or)) << sax_or.error().message();
 
   const Cell* dom = dom_or.value().workbook.sheet(0).cell_at(0U, 0U);
   const Cell* sax = sax_or.value().workbook.sheet(0).cell_at(0U, 0U);
@@ -413,7 +413,7 @@ TEST(OoxmlSaxMetadata, ArraySpillFromCacheDoesNotCollideOnRecalc) {
   // threshold SIZE_MAX -> DOM; threshold 0 -> SAX. Both must behave the same.
   for (const std::size_t threshold : {static_cast<std::size_t>(-1), static_cast<std::size_t>(0)}) {
     auto load_or = io::internal::ReadOoxmlWithSaxThresholdForTesting(SpanOf(pkg), threshold);
-    ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message();
     Workbook wb = std::move(load_or.value().workbook);
     const Sheet& sheet = wb.sheet(0);
 
@@ -422,7 +422,7 @@ TEST(OoxmlSaxMetadata, ArraySpillFromCacheDoesNotCollideOnRecalc) {
     EXPECT_EQ(sheet.resolve_cell_value(6U, 5U).as_number(), 2.0) << "F7 cached phantom (threshold=" << threshold << ")";
 
     auto recalc_or = wb.recalc(eval::default_registry());
-    ASSERT_TRUE(static_cast<bool>(recalc_or)) << (recalc_or ? "" : recalc_or.error().message);
+    ASSERT_TRUE(static_cast<bool>(recalc_or)) << (recalc_or ? "" : recalc_or.error().message());
 
     // After recalc the anchor spills 1/2/3 with no #SPILL! collision.
     const Value f6 = wb.sheet(0).resolve_cell_value(5U, 5U);

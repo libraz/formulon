@@ -117,13 +117,13 @@ inline Workbook LoadFixture(const std::string& name) {
 
 inline Workbook OoxmlRoundTrip(const Workbook& wb) {
   auto saved = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   if (!saved) {
     return Workbook::create_empty();
   }
   const io::ByteSpan span{saved.value().data(), saved.value().size()};
   auto read = io::read_ooxml(span);
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create_empty();
 }
 
@@ -206,18 +206,18 @@ inline bool NoRefresh(const Workbook& wb) {
 
 template <typename T>
 T Must(Expected<T, Error> got) {
-  EXPECT_TRUE(static_cast<bool>(got)) << (got ? "" : got.error().message);
+  EXPECT_TRUE(static_cast<bool>(got)) << (got ? "" : got.error().message());
   return got ? std::move(got.value()) : T{};
 }
 
 inline void MustOk(const Expected<void, Error>& got) {
-  EXPECT_TRUE(static_cast<bool>(got)) << (got ? "" : got.error().message);
+  EXPECT_TRUE(static_cast<bool>(got)) << (got ? "" : got.error().message());
 }
 
 template <typename E>
 void ExpectCode(const E& got, Code code) {
   ASSERT_FALSE(static_cast<bool>(got));
-  EXPECT_EQ(got.error().code, code) << got.error().message;
+  EXPECT_EQ(got.error().code, code) << got.error().message();
 }
 
 /// Sheet1: A1 blank, B1:D1 names, A2:A5 text categories, B2:D5 numbers, F1:G5 scatter pairs.

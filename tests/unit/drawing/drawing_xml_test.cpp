@@ -576,9 +576,9 @@ TEST(DrawingXml, ChartsheetSurvivesSaveAndReload) {
   Workbook wb = ChartSheetZero();
   const std::size_t chartsheet = AddChartsheet(wb, "Chart1", 1);
   auto bytes = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   auto read = io::read_ooxml(io::ByteSpan{bytes.value().data(), bytes.value().size()});
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   const Workbook& reloaded = read.value().workbook;
   ASSERT_TRUE(reloaded.sheet(chartsheet).is_opaque_ooxml_sheet());
   auto all = all_chart_parts(reloaded);

@@ -122,7 +122,7 @@ constexpr std::string_view kWorkbookWithAll =
 TEST(OoxmlWorkbookPrRoundTrip, Date1904FlagAndRawElementsSurvive) {
   const std::vector<std::uint8_t> source = BuildPackage(kWorkbookWithAll);
   auto load_or = io::read_ooxml(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
   const Workbook& wb = load_or.value().workbook;
 
   // Model-level date1904 flag parsed from <workbookPr date1904="1">.
@@ -136,7 +136,7 @@ TEST(OoxmlWorkbookPrRoundTrip, Date1904FlagAndRawElementsSurvive) {
   EXPECT_NE(wb.workbook_ext_lst_xml().find("urn:test:workbook-extension"), std::string::npos);
 
   auto save_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
 
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
@@ -199,11 +199,11 @@ TEST(OoxmlWorkbookPrRoundTrip, LoadedWorkbookWithoutWorkbookPrSavesABareOne) {
       "  </sheets>\n"
       "</workbook>\n";
   auto load_or = io::read_ooxml(SpanOf(BuildPackage(kPlain)));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
   EXPECT_FALSE(load_or.value().workbook.date1904());
 
   auto save_or = load_or.value().workbook.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
   const std::vector<std::uint8_t> out = ReadPart(zip, "xl/workbook.xml");
@@ -223,12 +223,12 @@ TEST(OoxmlWorkbookPrRoundTrip, ProgrammaticDate1904SynthesisesWorkbookPr) {
                           "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">\n"
                           "  <sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets>\n"
                           "</workbook>\n")));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
   Workbook wb = std::move(load_or.value().workbook);
   wb.set_date1904(true);
 
   auto save_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
   const std::vector<std::uint8_t> out = ReadPart(zip, "xl/workbook.xml");

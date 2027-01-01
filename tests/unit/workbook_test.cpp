@@ -207,7 +207,7 @@ TEST(WorkbookTest, MutateSheetNamePropagates) {
 TEST(WorkbookTest, SaveProducesNonEmptyBytes) {
   Workbook wb = Workbook::create();
   auto result = wb.save();
-  ASSERT_TRUE(static_cast<bool>(result)) << "save() failed: " << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << "save() failed: " << result.error().message();
   const std::vector<std::uint8_t>& bytes = result.value();
   EXPECT_GT(bytes.size(), 0u);
 }
@@ -510,8 +510,8 @@ TEST(WorkbookTest, DefinedNameScopeOutsideTheWorkbookIsASheetIndexRefusal) {
     const auto set = wb.set_defined_name_scoped("Rate", "=1", scope);
     ASSERT_FALSE(static_cast<bool>(set));
     EXPECT_EQ(set.error().code, FormulonErrorCode::kSheetIndexOutOfRange);
-    EXPECT_EQ(set.error().message, "local_sheet_id " + std::to_string(scope) + " is out of range (1 sheet)");
-    EXPECT_EQ(set.error().context, "scope=" + std::to_string(scope) + " sheet_count=1");
+    EXPECT_EQ(set.error().message(), "local_sheet_id " + std::to_string(scope) + " is out of range (1 sheet)");
+    EXPECT_EQ(set.error().context(), "scope=" + std::to_string(scope) + " sheet_count=1");
   }
   EXPECT_TRUE(wb.defined_names().empty());
 }

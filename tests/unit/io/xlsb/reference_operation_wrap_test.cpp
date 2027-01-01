@@ -91,14 +91,14 @@ TEST(XlsbReferenceOperationWrap, CellsAndNamesStoreExcelsTokens) {
     wb.sheet(0).set_cell_formula(row++, 4U, r.formula);
   }
   auto saved = write_xlsb(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   for (const Row& r : kRows) {
     EXPECT_TRUE(Stores(saved.value(), "xl/worksheets/sheet1.bin", r.rgce, r.rgcb)) << r.formula;
   }
   EXPECT_TRUE(Stores(saved.value(), "xl/workbook.bin",
                      "2920003a00000000000000003b00000000000002000000000000001e020022021d00101519100000"));
   auto loaded = read_xlsb(ByteSpan{saved.value().data(), saved.value().size()});
-  ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
+  ASSERT_TRUE(loaded.has_value()) << loaded.error().message();
   row = 4U;
   for (const Row& r : kRows) {
     const Cell* cell = loaded.value().workbook.sheet(0).cell_at(row++, 4U);
@@ -112,7 +112,7 @@ TEST(XlsbReferenceOperationWrap, SeveralWholeColumnsAreOneArea) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_formula(0U, 9U, "=SUM((A:B,D:E))");
   auto saved = write_xlsb(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_TRUE(Stores(saved.value(), "xl/worksheets/sheet1.bin",
                      "26000000001b002500000000ffff0f00004001402500000000ffff0f0003400440101519100000",
                      "0200000000000000ffff0f00000000000100000000000000ffff0f000300000004000000"));
@@ -123,10 +123,10 @@ TEST(XlsbReferenceOperationWrap, ANameBodyKeepsItsSpaces) {
   Workbook wb = Book();
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("spc", "=1+ SUM(1,2)")));
   auto saved = write_xlsb(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_TRUE(Stores(saved.value(), "xl/workbook.bin", "1e01001e01001e0200194000016202040003"));
   auto loaded = read_xlsb(ByteSpan{saved.value().data(), saved.value().size()});
-  ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
+  ASSERT_TRUE(loaded.has_value()) << loaded.error().message();
   std::string text;
   for (const DefinedName& name : loaded.value().workbook.defined_names()) {
     if (name.name == "spc") {

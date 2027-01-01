@@ -59,7 +59,7 @@ std::vector<std::uint8_t> Entry(const std::vector<std::uint8_t>& package, const 
 
 Workbook Load(const std::vector<std::uint8_t>& bytes) {
   auto r = read_xlsb(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message);
+  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message());
   return r ? std::move(r.value().workbook) : Workbook::create_empty();
 }
 
@@ -173,7 +173,7 @@ TEST(XlsbPivotFidelity, CaptionFilterDecodesLikeTheXlsxElement) {
   const std::vector<std::uint8_t> xlsx =
       ReadFixtureFile(std::string(FORMULON_FIXTURES_DIR) + "/excel/pivot_caption_filter.xlsx");
   auto twin = read_pivot_table_definition(Entry(xlsx, "xl/pivotTables/pivotTable1.xml"));
-  ASSERT_TRUE(static_cast<bool>(twin)) << twin.error().message;
+  ASSERT_TRUE(static_cast<bool>(twin)) << twin.error().message();
   ASSERT_EQ(twin.value().active_filters().size(), 1U);
   ASSERT_TRUE(table.active_filters()[0].source.has_value());
   ASSERT_TRUE(twin.value().active_filters()[0].source.has_value());
@@ -204,7 +204,7 @@ TEST(XlsbPivotFidelity, FilteredPivotStaysFreshOnAnXlsbSave) {
   ASSERT_EQ(wb.sheet(0).pivot_tables().size(), 1U);
   // The retained part matches the decoded model, so the save keeps it.
   auto xlsb = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   EXPECT_EQ(Entry(xlsb.value(), kPivotPart), Entry(source, kPivotPart));
   const Workbook back = Load(xlsb.value());
   ASSERT_EQ(back.sheet(0).pivot_tables().size(), 1U);
@@ -221,7 +221,7 @@ TEST(XlsbPivotFidelity, UnmodelledFilterLeavesThePivotAlone) {
   const Workbook wb = Load(source);
   EXPECT_TRUE(wb.sheet(0).pivot_tables().empty());
   auto xlsb = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   EXPECT_EQ(Entry(xlsb.value(), kPivotPart), Entry(source, kPivotPart));
 }
 
@@ -298,7 +298,7 @@ TEST(XlsbPivotFidelity, SaveKeepsThePivotCacheListOfEveryTwin) {
     const std::vector<std::pair<std::uint32_t, std::string>> expected = PivotCacheIds(source);
     ASSERT_FALSE(expected.empty());
     auto xlsb = write_xlsb(Load(source));
-    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
     EXPECT_EQ(PivotCacheIds(xlsb.value()), expected);
     // The list sits ahead of BrtFileRecover, the future-record blocks and BrtEndBook, as Excel places it.
     const std::vector<std::uint8_t> part_bytes = Entry(xlsb.value(), "xl/workbook.bin");

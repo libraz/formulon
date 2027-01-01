@@ -195,7 +195,7 @@ HostFunctionSpec RecordedSpec(std::string name, Recorder* rec, std::vector<std::
 
 void Register(Workbook& wb, HostFunctionSpec spec) {
   auto added = wb.add_host_function(std::move(spec));
-  ASSERT_TRUE(static_cast<bool>(added)) << added.error().message;
+  ASSERT_TRUE(static_cast<bool>(added)) << added.error().message();
 }
 
 Value CachedAt(const Workbook& wb, std::uint32_t row, std::uint32_t col) {
@@ -276,7 +276,7 @@ std::string Evaluate(Workbook& wb, Context context, const std::string& formula, 
       wb.sheet(0U).mutable_validations().push_back(std::move(dv));
       auto outcome = validate_value(wb, wb.sheet(0U), kAnchorRow, kAnchorCol, Value::number(1.0));
       if (!outcome) {
-        return "error " + outcome.error().message;
+        return "error " + outcome.error().message();
       }
       return outcome.value().valid ? "TRUE" : "FALSE";
     }

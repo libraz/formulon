@@ -67,9 +67,9 @@ TEST(XlsbHiddenRowHeightWriter, HiddenRowStatesTheSheetDefaultAsExcelDoes) {
 
   const Bytes source = test::ReadBytes(Fixture("row_zero_height_src.xlsx"));
   auto read = read_ooxml(ByteSpan{source.data(), source.size()});
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   auto written = write_xlsb(read.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const RowHeights ours = ReadRowHeights(written.value());
   ASSERT_EQ(ours.hidden.size(), 1U);
   EXPECT_EQ(ours.hidden.begin()->first, excel.hidden.begin()->first);

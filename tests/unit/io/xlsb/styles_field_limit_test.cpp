@@ -104,7 +104,7 @@ std::string LoadError(const std::vector<std::uint8_t>& part) {
     return "";
   }
   EXPECT_EQ(loaded.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
-  return loaded.error().message;
+  return loaded.error().message();
 }
 
 TEST(XlsbStylesFieldLimit, ParentBelowTheSentinelIsWritten) {
@@ -168,7 +168,7 @@ TEST(XlsbStylesFieldLimit, WorkbookSaveRefusesADxfPropertyPastTheSize) {
   auto saved = write_xlsb_with_result(wb);
   ASSERT_FALSE(static_cast<bool>(saved));
   EXPECT_EQ(saved.error().code, FormulonErrorCode::kIoFeatureNotWritable);
-  EXPECT_NE(saved.error().context.find("kind=dxf_text"), std::string::npos) << saved.error().context;
+  EXPECT_NE(saved.error().context().find("kind=dxf_text"), std::string::npos) << saved.error().context();
 }
 
 TEST(XlsbStylesFieldLimit, ShortXfFailsAtTheFirstFieldItCuts) {
@@ -178,14 +178,14 @@ TEST(XlsbStylesFieldLimit, ShortXfFailsAtTheFirstFieldItCuts) {
     ASSERT_FALSE(loaded.has_value()) << size;
     EXPECT_EQ(loaded.error().code, FormulonErrorCode::kIoXlsbRecordTruncated) << size;
     const char* expected = size == 10U || size == 11U ? "xlsb u8 read out of range" : "xlsb u16 read out of range";
-    EXPECT_EQ(loaded.error().message, expected) << size;
+    EXPECT_EQ(loaded.error().message(), expected) << size;
   }
 }
 
 TEST(XlsbStylesFieldLimit, FullLengthXfReads) {
   const std::vector<std::uint8_t> part = PartWithShortXf(16U);
   auto loaded = read_styles_bin(ByteSpan{part.data(), part.size()});
-  ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
+  ASSERT_TRUE(loaded.has_value()) << loaded.error().message();
   EXPECT_EQ(loaded.value().cell_xfs.size(), 2U);
 }
 
@@ -246,7 +246,7 @@ TEST(XlsbStylesFieldLimit, ShortStyleFailsAtTheFirstFieldItCuts) {
   }
   const std::vector<std::uint8_t> part = write_styles_bin(table).value();
   auto loaded = read_styles_bin(ByteSpan{part.data(), part.size()});
-  ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
+  ASSERT_TRUE(loaded.has_value()) << loaded.error().message();
   ASSERT_EQ(loaded.value().cell_styles.size(), 1U);
   const CellStyleRecord& read = loaded.value().cell_styles[0];
   EXPECT_EQ(read.name, "Total");
@@ -275,7 +275,7 @@ TEST(XlsbStylesFieldLimit, ShortTableStyleElementFailsAtTheFirstFieldItCuts) {
   }
   const std::vector<std::uint8_t> part = write_styles_bin(table).value();
   auto loaded = read_styles_bin(ByteSpan{part.data(), part.size()});
-  ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
+  ASSERT_TRUE(loaded.has_value()) << loaded.error().message();
   ASSERT_EQ(loaded.value().table_styles.styles.size(), 1U);
   ASSERT_EQ(loaded.value().table_styles.styles[0].elements.size(), 1U);
   const TableStyleElement& read = loaded.value().table_styles.styles[0].elements[0];

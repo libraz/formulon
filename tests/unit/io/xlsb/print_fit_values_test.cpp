@@ -132,7 +132,7 @@ TEST(XlsbPrintFitValues, ModelBuiltSheetWritesTheValues) {
       print.sheet_pr_xml = "<sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>";
     }
     auto saved = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     ExpectFit(saved.value().bytes, c);
   }
 }
@@ -160,7 +160,7 @@ TEST(XlsbPrintFitValues, DeclinedPrinterDefaultsStoreNoPageSetup) {
     Workbook wb = Workbook::create();
     wb.sheet(0).mutable_print_settings().page_setup_xml = "<pageSetup " + std::string(c.attributes) + "/>";
     auto saved = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     ZipReader zip;
     ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(saved.value().bytes))));
     auto part = zip.read_entry("xl/worksheets/sheet1.bin");
@@ -209,16 +209,16 @@ TEST(XlsbPrintFitValues, DeclinedPrinterDefaultsKeepTheOtherAttributes) {
     }
     expected.insert(expected.end(), {c.flags_low, c.flags_high, 0xFFU, 0xFFU, 0xFFU, 0xFFU});
     auto saved = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(FirstRecord(saved.value().bytes, kBrtPageSetup), expected);
     auto loaded = read_xlsb(SpanOf(saved.value().bytes));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     EXPECT_EQ(loaded.value().workbook.sheet(0).print_settings().page_setup_xml,
               "<pageSetup paperSize=\"0\" scale=\"0\"" + std::string(c.leading) +
                   " orientation=\"portrait\" usePrinterDefaults=\"0\"" + c.trailing +
                   " horizontalDpi=\"0\" verticalDpi=\"0\" copies=\"0\"/>");
     auto resaved = write_xlsb_with_result(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message;
+    ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message();
     EXPECT_EQ(FirstRecord(resaved.value().bytes, kBrtPageSetup), expected);
   }
 }
@@ -227,14 +227,14 @@ TEST(XlsbPrintFitValues, ExcelXlsxReadsIntoTheModelAndSavesExcelsBytes) {
   for (const FitCase& c : kCases) {
     SCOPED_TRACE(c.name);
     auto loaded = read_ooxml(SpanOf(Fixture(c.name, ".xlsx")));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     const PageSetup& setup = loaded.value().workbook.sheet(0).print_settings().page_setup;
     EXPECT_EQ(setup.fit_to_width, c.width);
     EXPECT_EQ(setup.fit_to_height, c.height);
     EXPECT_EQ(setup.fit_to_page, c.fit_to_page);
 
     auto saved = write_xlsb_with_result(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     ExpectFit(saved.value().bytes, c);
     EXPECT_EQ(FirstRecord(saved.value().bytes, kBrtPageSetup), FirstRecord(Fixture(c.name, ".xlsb"), kBrtPageSetup));
   }
@@ -245,9 +245,9 @@ TEST(XlsbPrintFitValues, ExcelXlsbResaveKeepsPageSetupBytesAndFitBit) {
     SCOPED_TRACE(c.name);
     const Bytes excel = Fixture(c.name, ".xlsb");
     auto loaded = read_xlsb(SpanOf(excel));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     auto saved = write_xlsb_with_result(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(FirstRecord(saved.value().bytes, kBrtPageSetup), FirstRecord(excel, kBrtPageSetup));
     EXPECT_EQ(FitBit(saved.value().bytes), c.fit_to_page);
     EXPECT_EQ(FirstRecord(saved.value().bytes, static_cast<std::uint16_t>(XlsbRecordType::BrtWsProp)),
@@ -270,23 +270,23 @@ TEST(XlsbPrintFitValues, ExcelXlsbLoadsThePageSetupOfItsXlsxTwinThroughEitherSav
   for (const FitCase& c : kCases) {
     SCOPED_TRACE(c.name);
     auto twin = read_ooxml(SpanOf(Fixture(c.name, ".xlsx")));
-    ASSERT_TRUE(static_cast<bool>(twin)) << twin.error().message;
+    ASSERT_TRUE(static_cast<bool>(twin)) << twin.error().message();
     const SheetPrintSettings& want = twin.value().workbook.sheet(0).print_settings();
     auto loaded = read_xlsb(SpanOf(Fixture(c.name, ".xlsb")));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     const Workbook& wb = loaded.value().workbook;
     ExpectSamePageSetup(wb.sheet(0).print_settings(), want);
 
     auto as_xlsx = write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message();
     auto from_xlsx = read_ooxml(SpanOf(as_xlsx.value()));
-    ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
     ExpectSamePageSetup(from_xlsx.value().workbook.sheet(0).print_settings(), want);
 
     auto as_xlsb = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message();
     auto from_xlsb = read_xlsb(SpanOf(as_xlsb.value().bytes));
-    ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
     ExpectSamePageSetup(from_xlsb.value().workbook.sheet(0).print_settings(), want);
   }
 }
@@ -301,9 +301,9 @@ TEST(XlsbPrintFitValues, ModelBuiltFitSurvivesAnXlsbRoundTrip) {
   print.sheet_pr_xml = "<sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>";
   print.page_setup.fit_to_page = true;
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto loaded = read_xlsb(SpanOf(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ExpectSamePageSetup(loaded.value().workbook.sheet(0).print_settings(), wb.sheet(0).print_settings());
 }
 
@@ -317,7 +317,7 @@ TEST(XlsbPrintFitValues, PaperStatedBySizeIsReportedAsDeferred) {
     wb.sheet(0).mutable_print_settings().page_setup_xml = xml;
     wb.sheet(0).mutable_print_settings().page_setup.orientation = Orientation::kLandscape;
     auto saved = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, deferred);
   }
 }
@@ -358,11 +358,11 @@ TEST(XlsbPrintFitValues, PageSetupHoldingMoreIsAdoptedAndStaysPassThrough) {
     return payload;
   });
   auto plain = read_xlsb(SpanOf(excel));
-  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message;
+  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message();
   const PageSetup& stated = plain.value().workbook.sheet(0).print_settings().page_setup;
   for (const Bytes* source : {&with_flag, &with_rel_id}) {
     auto loaded = read_xlsb(SpanOf(*source));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     const SheetPrintSettings& print = loaded.value().workbook.sheet(0).print_settings();
     EXPECT_FALSE(print.page_setup_xml.empty());
     EXPECT_EQ(print.page_setup.fit_to_width, stated.fit_to_width);
@@ -370,7 +370,7 @@ TEST(XlsbPrintFitValues, PageSetupHoldingMoreIsAdoptedAndStaysPassThrough) {
     EXPECT_EQ(print.page_setup.scale, stated.scale);
     EXPECT_EQ(print.page_setup.paper_size, stated.paper_size);
     auto saved = write_xlsb_with_result(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(FirstRecord(saved.value().bytes, kBrtPageSetup), FirstRecord(*source, kBrtPageSetup));
   }
 }
@@ -410,10 +410,10 @@ TEST(XlsbSheetPrFlags, ExcelXlsbReadsAsItsXlsxTwinSpellsSheetPr) {
   for (const SheetPrCase& c : kSheetPrCases) {
     SCOPED_TRACE(c.name);
     auto twin = read_ooxml(SpanOf(SheetPrFixture(c, ".xlsx")));
-    ASSERT_TRUE(static_cast<bool>(twin)) << twin.error().message;
+    ASSERT_TRUE(static_cast<bool>(twin)) << twin.error().message();
     EXPECT_EQ(twin.value().workbook.sheet(0).print_settings().sheet_pr_xml, c.sheet_pr);
     auto loaded = read_xlsb(SpanOf(SheetPrFixture(c, ".xlsb")));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     EXPECT_EQ(loaded.value().workbook.sheet(0).print_settings().sheet_pr_xml, c.sheet_pr);
   }
 }
@@ -422,9 +422,9 @@ TEST(XlsbSheetPrFlags, ExcelXlsxSavesExcelsWsPropBytes) {
   for (const SheetPrCase& c : kSheetPrCases) {
     SCOPED_TRACE(c.name);
     auto loaded = read_ooxml(SpanOf(SheetPrFixture(c, ".xlsx")));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     auto saved = write_xlsb_with_result(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(WsProp(saved.value().bytes), WsProp(SheetPrFixture(c, ".xlsb")));
   }
 }
@@ -434,9 +434,9 @@ TEST(XlsbSheetPrFlags, ExcelXlsbResaveKeepsWsPropBytes) {
     SCOPED_TRACE(c.name);
     const Bytes excel = SheetPrFixture(c, ".xlsb");
     auto loaded = read_xlsb(SpanOf(excel));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     auto saved = write_xlsb_with_result(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(WsProp(saved.value().bytes), WsProp(excel));
   }
 }
@@ -456,7 +456,7 @@ TEST(XlsbSheetPrFlags, ModelBuiltSheetPrSavesExcelsWsPropBytes) {
     Workbook wb = Workbook::create();
     wb.sheet(0).mutable_print_settings().sheet_pr_xml = c.sheet_pr;
     auto saved = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(WsProp(saved.value().bytes), WsProp(SheetPrFixture(c, ".xlsb")));
   }
 }

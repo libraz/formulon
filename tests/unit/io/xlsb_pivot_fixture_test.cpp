@@ -102,7 +102,7 @@ Workbook LoadFixture() {
     return Workbook::create_empty();
   }
   auto result_or = io::xlsb::read_xlsb(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(result_or)) << "read_xlsb failed: " << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << "read_xlsb failed: " << (result_or ? "" : result_or.error().message());
   if (!result_or) {
     return Workbook::create_empty();
   }
@@ -220,7 +220,7 @@ TEST(XlsbPivotFixture, RecalcReproducesTheExcelGetPivotDataAnswers) {
   Workbook wb = LoadFixture();
   ASSERT_EQ(wb.sheet_count(), 1U);
   auto recalc_or = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc_or)) << (recalc_or ? "" : recalc_or.error().message);
+  ASSERT_TRUE(static_cast<bool>(recalc_or)) << (recalc_or ? "" : recalc_or.error().message());
 
   struct Probe {
     std::uint32_t row;
@@ -247,7 +247,7 @@ TEST(XlsbPivotFixture, TheMeasureResolvesByDisplayNameAndBySourceColumn) {
   // the dependency graph already tracks.
   wb.sheet(0).set_cell_formula(kProbeRowGrandTotal, kProbeCol, "=GETPIVOTDATA(\"合計 / Amt\",$E$1)");
   auto recalc_or = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc_or)) << (recalc_or ? "" : recalc_or.error().message);
+  ASSERT_TRUE(static_cast<bool>(recalc_or)) << (recalc_or ? "" : recalc_or.error().message());
 
   const Value by_display = wb.sheet(0).resolve_cell_value(kProbeRowGrandTotal, kProbeCol);
   ASSERT_TRUE(by_display.is_number()) << "the display-name spelling did not resolve";
@@ -281,7 +281,7 @@ TEST(XlsbPivotFixture, FieldAndItemArraysLiftTheCall) {
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, kRow + 2U, kProbeCol, probe.first)));
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, kRow + 2U, kProbeCol + 1U, probe.second)));
     auto recalc_or = wb.recalc_full(eval::default_registry());
-    ASSERT_TRUE(static_cast<bool>(recalc_or)) << (recalc_or ? "" : recalc_or.error().message);
+    ASSERT_TRUE(static_cast<bool>(recalc_or)) << (recalc_or ? "" : recalc_or.error().message());
     const Sheet& sheet = wb.sheet(0);
     for (std::uint32_t i = 0; i < 2U; ++i) {
       const Value lifted = sheet.resolve_cell_value(kRow, kProbeCol + i);
@@ -312,7 +312,7 @@ io::xlsb::PivotTableDoc FixtureTableDoc() {
   EXPECT_TRUE(static_cast<bool>(part));
   const std::vector<std::uint8_t> bytes = part ? std::move(part.value()) : std::vector<std::uint8_t>{};
   auto doc = io::xlsb::decode_pivot_table(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(doc)) << (doc ? "" : doc.error().message);
+  EXPECT_TRUE(static_cast<bool>(doc)) << (doc ? "" : doc.error().message());
   return doc ? std::move(doc.value()) : io::xlsb::PivotTableDoc{};
 }
 
@@ -345,7 +345,7 @@ TEST(XlsbPivotFixture, LocationRecordAtTheGridEdgeClearsTheBoundsCheck) {
   doc.location.last_row = Sheet::kMaxRows - 1U;
   doc.location.last_col = Sheet::kMaxCols - 1U;
   auto table_or = ReadDoc(doc);
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   EXPECT_EQ(table_or.value().anchor_row() + table_or.value().span_rows(), Sheet::kMaxRows);
 }
 
@@ -397,7 +397,7 @@ TEST(XlsbPivotFixture, DuplicatedPivotRelsResolveToTheLastEntry) {
         TwoRelsOfType(rel_ns + "pivotCacheRecords", "missingRecords.bin", "pivotCacheRecords1.bin")}});
 
   auto result_or = io::xlsb::read_xlsb(io::ByteSpan{repacked.data(), repacked.size()});
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const Workbook& wb = result_or.value().workbook;
   ASSERT_EQ(wb.pivot_caches().size(), 1U);
   EXPECT_EQ(wb.pivot_caches().front()->records().size(), 6U);
@@ -412,8 +412,8 @@ TEST(XlsbPivotFixture, InlineRecordDatesMatchTheXlsxTwin) {
   const std::vector<std::uint8_t> xlsx = ReadFileBytes(stem + ".xlsx");
   auto from_xlsb = io::xlsb::read_xlsb(io::ByteSpan{xlsb.data(), xlsb.size()});
   auto from_xlsx = io::read_ooxml(io::ByteSpan{xlsx.data(), xlsx.size()});
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   const Workbook& b = from_xlsb.value().workbook;
   const Workbook& x = from_xlsx.value().workbook;
   ASSERT_EQ(b.pivot_caches().size(), 1U);

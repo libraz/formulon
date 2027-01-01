@@ -43,11 +43,11 @@ namespace {
 // parses its first child as a `<c>` element using `STORAGE` as the
 // caller-owned text-storage buffer, and binds the resulting
 // `ParsedCell` to `VAR` by const reference.
-#define ASSERT_PARSE_OK(VAR, XML, DOC, STORAGE)                                                \
-  ASSERT_TRUE((DOC).load_string((XML))) << "load_string failed for: " << (XML);                \
-  auto VAR##_or = parse_cell_element((DOC).first_child(), (STORAGE));                          \
-  ASSERT_TRUE(static_cast<bool>(VAR##_or))                                                     \
-      << "parse error: " << (VAR##_or.has_value() ? std::string{} : VAR##_or.error().message); \
+#define ASSERT_PARSE_OK(VAR, XML, DOC, STORAGE)                                                  \
+  ASSERT_TRUE((DOC).load_string((XML))) << "load_string failed for: " << (XML);                  \
+  auto VAR##_or = parse_cell_element((DOC).first_child(), (STORAGE));                            \
+  ASSERT_TRUE(static_cast<bool>(VAR##_or))                                                       \
+      << "parse error: " << (VAR##_or.has_value() ? std::string{} : VAR##_or.error().message()); \
   const ParsedCell& VAR = VAR##_or.value()
 
 // ---------------------------------------------------------------------------

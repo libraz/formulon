@@ -259,12 +259,12 @@ Expected<std::vector<FormulaProbeResult>, Error> evaluate_pivot_formula_probes(B
     const std::size_t sheet_index = built->workbook->sheet_index_by_name(probe.sheet);
     auto stored = built->workbook->set_cell_formula(sheet_index, probe.row, probe.col, probe.formula);
     if (!stored) {
-      return invalid("formula probe '" + probe.id + "' could not be stored: " + stored.error().message);
+      return invalid("formula probe '" + probe.id + "' could not be stored: " + stored.error().message());
     }
   }
   auto recalculated = built->workbook->recalc(eval::default_registry());
   if (!recalculated) {
-    return invalid("formula probe recalc failed: " + recalculated.error().message);
+    return invalid("formula probe recalc failed: " + recalculated.error().message());
   }
 
   std::vector<FormulaProbeResult> out;

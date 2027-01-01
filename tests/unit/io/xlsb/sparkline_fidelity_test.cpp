@@ -55,13 +55,13 @@ std::vector<std::uint8_t> ReadFixture(const std::string& file) {
 
 std::vector<std::uint8_t> SaveXlsb(const Workbook& wb) {
   auto bytes = write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(bytes)) << (bytes ? "" : bytes.error().message);
+  EXPECT_TRUE(static_cast<bool>(bytes)) << (bytes ? "" : bytes.error().message());
   return bytes ? std::move(bytes.value()) : std::vector<std::uint8_t>{};
 }
 
 Workbook LoadXlsb(const std::vector<std::uint8_t>& bytes) {
   auto r = read_xlsb(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message);
+  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message());
   return r ? std::move(r.value().workbook) : Workbook::create_empty();
 }
 
@@ -254,7 +254,7 @@ TEST(XlsbSparklineFidelity, UnencodableGroupFailsTheSave) {
   auto result = write_xlsb_with_result(wb);
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kIoFeatureNotWritable);
-  EXPECT_EQ(result.error().context, "context=write_xlsb kind=sparklines sheet_index=0");
+  EXPECT_EQ(result.error().context(), "context=write_xlsb kind=sparklines sheet_index=0");
 }
 
 TEST(XlsbSparklineFidelity, GroupWithoutSparklinesFailsTheSave) {
@@ -275,7 +275,7 @@ TEST(XlsbSparklineFidelity, GroupWithoutSparklinesFailsTheSave) {
   auto result = write_xlsb_with_result(wb);
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kIoFeatureNotWritable);
-  EXPECT_EQ(result.error().context, "context=write_xlsb kind=sparklines sheet_index=0");
+  EXPECT_EQ(result.error().context(), "context=write_xlsb kind=sparklines sheet_index=0");
 }
 
 TEST(XlsbSparklineFidelity, XlsxGroupsSurviveConversionToXlsb) {

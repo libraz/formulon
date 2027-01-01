@@ -61,12 +61,12 @@ std::string Claim(const std::string& name) {
 
 std::vector<std::uint8_t> Converted(const std::string& stem) {
   auto loaded = read_ooxml(SpanOf(ReadFile(Claim(stem + "_src.xlsx"))));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   if (!loaded) {
     return {};
   }
   auto written = write_xlsb_with_result(loaded.value().workbook);
-  EXPECT_TRUE(static_cast<bool>(written)) << written.error().message;
+  EXPECT_TRUE(static_cast<bool>(written)) << written.error().message();
   return written ? std::move(written.value().bytes) : std::vector<std::uint8_t>{};
 }
 
@@ -122,7 +122,7 @@ TEST(XlsbParityClaims, LegacyCfRuleRecordsMatchExcel) {
 // takes no `@` and the workbook carries no hidden SINGLE name; Excel's names part has the defined name alone.
 TEST(XlsbParityClaims, SelfBookNameOfACellTakesNoImpliedIntersection) {
   auto loaded = read_ooxml(SpanOf(ReadFile(Claim("name_scope_zero_src.xlsx"))));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Cell* cell = loaded.value().workbook.sheet(0).cell_at(0U, 0U);
   ASSERT_NE(cell, nullptr);
   EXPECT_EQ(cell->formula_text, "=[0]!LocalOnly");
@@ -156,7 +156,7 @@ TEST(XlsbParityClaims, LegacyCompanionLoadsAsOneRule) {
   const std::vector<std::uint8_t> bytes =
       ReadFile(std::string(FORMULON_FIXTURES_DIR) + "/excel/cf_custom_icon_set.xlsb");
   auto loaded = read_xlsb(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& wb = loaded.value().workbook;
   ASSERT_EQ(RuleCount(wb), 1U);
   EXPECT_EQ(wb.sheet(0).conditional_formats()[0].rules[0].priority, 1);
@@ -286,9 +286,9 @@ TEST(XlsbParityClaims, ExternSheetMatchesExcel) {
     ASSERT_FALSE(excel.empty());
     EXPECT_EQ(X14CfRun(Part(Converted(path), "xl/worksheets/sheet1.bin")), excel);
     auto reloaded = read_xlsb(SpanOf(excel_file));
-    ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
     auto rewritten = write_xlsb_with_result(reloaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(rewritten)) << rewritten.error().message;
+    ASSERT_TRUE(static_cast<bool>(rewritten)) << rewritten.error().message();
     EXPECT_EQ(X14CfRun(Part(rewritten.value().bytes, "xl/worksheets/sheet1.bin")), excel);
   }
 }
@@ -359,7 +359,7 @@ TEST(XlsbParityClaims, NameBodiesWithAtMatchExcel) {
   };
   const std::vector<std::uint8_t> excel = ReadFile(Claim("../arraymode/name_at.xlsb"));
   auto loaded = read_xlsb(SpanOf(excel));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   auto written = write_xlsb_with_result(loaded.value().workbook);
   ASSERT_TRUE(static_cast<bool>(written));
   const auto theirs = bodies(Part(excel, "xl/workbook.bin"));
@@ -434,7 +434,7 @@ TEST(XlsbParityClaims, IndexedAndAutomaticTabColorsMatchExcel) {
     wb.add_sheet("Sheet1");
     wb.sheet(0).mutable_print_settings().tab_color = twin.color;
     auto saved = write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     const auto prop = RecordsOf(Part(saved.value(), "xl/worksheets/sheet1.bin"), kBrtWsProp);
     ASSERT_EQ(prop.size(), 1U);
     ASSERT_GE(prop[0].size(), kColorAt + 8U);
@@ -466,11 +466,11 @@ TEST(XlsbParityClaims, NameRecordsAreOrderedLikeExcel) {
     SCOPED_TRACE(file);
     const std::vector<std::uint8_t> excel = ReadFile(std::string(FORMULON_FIXTURES_DIR) + "/excel/" + file);
     auto loaded = read_xlsb(SpanOf(excel));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     Workbook& wb = loaded.value().workbook;
     wb.set_excel_profile(profile);
     auto written = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     const auto want = NameList(excel);
     ASSERT_FALSE(want.empty());
     EXPECT_EQ(NameList(written.value().bytes), want);
@@ -509,11 +509,11 @@ TEST(XlsbParityClaims, ImpliedIntersectionNamesMatchExcel) {
   for (const Row& row : rows) {
     SCOPED_TRACE(row.stem);
     auto loaded = read_ooxml(SpanOf(ReadFile(Claim(std::string(row.stem) + "_src.xlsx"))));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     Workbook& wb = loaded.value().workbook;
     wb.set_excel_profile(mac_365_ja_jp_profile());
     auto written = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     const std::vector<std::uint8_t>& ours = written.value().bytes;
     const std::vector<std::uint8_t> excel = ReadFile(Claim(std::string(row.stem) + ".xlsb"));
     const auto want = NameList(excel);
@@ -529,7 +529,7 @@ TEST(XlsbParityClaims, ImpliedIntersectionNamesMatchExcel) {
       }
       // An array formula's name index in Excel's save is not compared here; the engine's own round trip is held.
       auto back = read_xlsb(SpanOf(ours));
-      ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+      ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
       const Cell* saved = back.value().workbook.sheet(i).cell_at(g2.first, g2.second);
       const Cell* source = wb.sheet(i).cell_at(g2.first, g2.second);
       ASSERT_NE(saved, nullptr);
@@ -559,14 +559,14 @@ TEST(XlsbParityClaims, IferrorNameRecordMatchesExcel) {
     SCOPED_TRACE(stem);
     const std::vector<std::uint8_t> excel = ReadFile(Claim(std::string(stem) + ".xlsb"));
     auto loaded = read_xlsb(SpanOf(excel));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     Workbook& wb = loaded.value().workbook;
     for (const DefinedName& name : wb.defined_names()) {
       EXPECT_NE(name.name.rfind("_xlfn.", 0), 0U) << name.name;
     }
     wb.set_excel_profile(mac_365_ja_jp_profile());
     auto written = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     EXPECT_EQ(name_records(written.value().bytes), name_records(excel));
   }
 }

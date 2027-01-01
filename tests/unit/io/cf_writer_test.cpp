@@ -241,7 +241,7 @@ TEST(CFWriter, ColorScaleAutoThresholdIsRefused) {
     wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
     auto written = write_ooxml(wb);
     ASSERT_FALSE(static_cast<bool>(written));
-    EXPECT_EQ(written.error().code, FormulonErrorCode::kInvalidArgument) << written.error().message;
+    EXPECT_EQ(written.error().code, FormulonErrorCode::kInvalidArgument) << written.error().message();
   }
 }
 
@@ -264,8 +264,8 @@ TEST(CFWriter, IconSetAutoThresholdIsRefused) {
       wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
       auto written = write_ooxml(wb);
       ASSERT_FALSE(static_cast<bool>(written));
-      EXPECT_EQ(written.error().code, FormulonErrorCode::kInvalidArgument) << written.error().message;
-      EXPECT_EQ(written.error().message,
+      EXPECT_EQ(written.error().code, FormulonErrorCode::kInvalidArgument) << written.error().message();
+      EXPECT_EQ(written.error().message(),
                 "XLSX icon set threshold must be a number, percent, percentile, minimum, maximum or formula");
     }
   }
@@ -886,15 +886,15 @@ TEST(CFWriter, AutomaticBoundsAreWrittenAsLegacyMinMaxWithTheirExtension) {
     Workbook back = Workbook::create();
     if (xlsb) {
       const auto bytes = xlsb::write_xlsb(wb);
-      ASSERT_TRUE(bytes.has_value()) << bytes.error().message;
+      ASSERT_TRUE(bytes.has_value()) << bytes.error().message();
       auto read = xlsb::read_xlsb(ByteSpan{bytes.value().data(), bytes.value().size()});
-      ASSERT_TRUE(read.has_value()) << read.error().message;
+      ASSERT_TRUE(read.has_value()) << read.error().message();
       back = std::move(read.value().workbook);
     } else {
       const auto bytes = write_ooxml(wb);
-      ASSERT_TRUE(bytes.has_value()) << bytes.error().message;
+      ASSERT_TRUE(bytes.has_value()) << bytes.error().message();
       auto read = read_ooxml(ByteSpan{bytes.value().data(), bytes.value().size()});
-      ASSERT_TRUE(read.has_value()) << read.error().message;
+      ASSERT_TRUE(read.has_value()) << read.error().message();
       back = std::move(read.value().workbook);
     }
     const std::vector<cf::ConditionalFormat>& formats = back.sheet(0).conditional_formats();
@@ -1323,7 +1323,7 @@ TEST(CFWriter, LoadedThresholdFormulaIsSpelledLikeARuleFormula) {
   const auto bytes = write_ooxml(wb);
   ASSERT_TRUE(bytes.has_value());
   auto read = read_ooxml(ByteSpan{bytes.value().data(), bytes.value().size()});
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   const std::vector<cf::ConditionalFormat>& formats = read.value().workbook.sheet(0).conditional_formats();
   ASSERT_EQ(formats.size(), 1U);
   ASSERT_EQ(formats[0].rules.size(), 2U);
@@ -1345,15 +1345,15 @@ TEST(CFWriter, ADataBarWithoutAnIdKeepsItsExtensionSettingsAcrossASave) {
     Workbook back = Workbook::create();
     if (xlsb) {
       const auto bytes = xlsb::write_xlsb(wb);
-      ASSERT_TRUE(bytes.has_value()) << bytes.error().message;
+      ASSERT_TRUE(bytes.has_value()) << bytes.error().message();
       auto read = xlsb::read_xlsb(ByteSpan{bytes.value().data(), bytes.value().size()});
-      ASSERT_TRUE(read.has_value()) << read.error().message;
+      ASSERT_TRUE(read.has_value()) << read.error().message();
       back = std::move(read.value().workbook);
     } else {
       const auto bytes = write_ooxml(wb);
-      ASSERT_TRUE(bytes.has_value()) << bytes.error().message;
+      ASSERT_TRUE(bytes.has_value()) << bytes.error().message();
       auto read = read_ooxml(ByteSpan{bytes.value().data(), bytes.value().size()});
-      ASSERT_TRUE(read.has_value()) << read.error().message;
+      ASSERT_TRUE(read.has_value()) << read.error().message();
       back = std::move(read.value().workbook);
     }
     const std::vector<cf::ConditionalFormat>& formats = back.sheet(0).conditional_formats();

@@ -406,9 +406,7 @@ Expected<void, Error> check_totals_row_free(const Workbook& wb, std::size_t inde
 
 /// A kInvalidArgument error carrying `message` and `context`.
 inline Error invalid_argument(std::string message, std::string context = {}) {
-  Error err = make_error(FormulonErrorCode::kInvalidArgument, std::move(message));
-  err.context = std::move(context);
-  return err;
+  return make_error(FormulonErrorCode::kInvalidArgument, std::move(message), std::move(context));
 }
 
 /// The range of table `table_index`, which must be a table of `sheet_index`.

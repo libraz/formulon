@@ -88,7 +88,7 @@ std::vector<SwitchTarget> load_targets() {
                                 [](const std::string& suite) { return suite == kSuite; });
     const auto captured = capture_clock(t.cases.empty() ? JsonValue() : t.cases.front().environment);
     if (!captured) {
-      ADD_FAILURE() << t.id << ": " << captured.error().message;
+      ADD_FAILURE() << t.id << ": " << captured.error().message();
       continue;
     }
     t.captured = captured.value();

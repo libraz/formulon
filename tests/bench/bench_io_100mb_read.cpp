@@ -116,7 +116,7 @@ int main(int argc, char* argv[]) {
   std::fprintf(stderr, "bench_io_100mb_read: serialising workbook...\n");
   auto saved = wb.save();
   if (!saved.has_value()) {
-    std::fprintf(stderr, "bench_io_100mb_read: save() failed: %s\n", saved.error().message.c_str());
+    std::fprintf(stderr, "bench_io_100mb_read: save() failed: %s\n", saved.error().message().c_str());
     return 1;
   }
   std::vector<std::uint8_t> bytes = std::move(saved.value());
@@ -133,7 +133,7 @@ int main(int argc, char* argv[]) {
   bench.run("read_ooxml ~100MB workbook", [&]() {
     auto result = formulon::io::read_ooxml(span);
     if (!result.has_value()) {
-      std::fprintf(stderr, "read_ooxml failed: %s\n", result.error().message.c_str());
+      std::fprintf(stderr, "read_ooxml failed: %s\n", result.error().message().c_str());
       std::abort();
     }
     ankerl::nanobench::doNotOptimizeAway(result);

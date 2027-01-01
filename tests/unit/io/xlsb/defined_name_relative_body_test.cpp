@@ -43,14 +43,14 @@ Workbook TwoSheets() {
 
 std::vector<std::uint8_t> Save(const Workbook& wb) {
   auto saved = write_xlsb_with_result(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? saved.value().bytes : std::vector<std::uint8_t>{};
 }
 
 std::map<std::string, std::string> LoadedBodies(const std::vector<std::uint8_t>& bytes) {
   std::map<std::string, std::string> out;
   auto loaded = read_xlsb(ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   if (loaded) {
     for (const DefinedName& dn : loaded.value().workbook.defined_names()) {
       out[dn.name] = dn.formula;

@@ -183,13 +183,13 @@ ErrorCode ErrorOfType(int error_type) {
   if (file.size() > 5U && file.compare(file.size() - 5U, 5U, ".xlsb") == 0) {
     auto loaded = io::xlsb::read_xlsb(test::span_of(bytes));
     if (!loaded) {
-      return ::testing::AssertionFailure() << "read_xlsb failed: " << loaded.error().message;
+      return ::testing::AssertionFailure() << "read_xlsb failed: " << loaded.error().message();
     }
     *out = std::move(loaded.value().workbook);
   } else {
     auto loaded = io::read_ooxml(test::span_of(bytes));
     if (!loaded) {
-      return ::testing::AssertionFailure() << "read_ooxml failed: " << loaded.error().message;
+      return ::testing::AssertionFailure() << "read_ooxml failed: " << loaded.error().message();
     }
     *out = std::move(loaded.value().workbook);
   }
@@ -212,7 +212,7 @@ void ExpectStoredText(const Workbook& wb, const std::vector<ExpectedRow>& rows) 
 
 void ExpectValues(Workbook& wb, const std::vector<ExpectedRow>& rows) {
   auto recalc = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message();
   for (const ExpectedRow& r : rows) {
     SCOPED_TRACE("E" + std::to_string(r.row));
     const Value v = wb.sheet(0).resolve_cell_value(r.row - 1U, kColE);
@@ -313,7 +313,7 @@ TEST(LetA1NamesFixture, SavedXlsxFormulaTextMatchesExcel) {
       Workbook wb = Workbook::create_empty();
       ASSERT_TRUE(LoadFixture(file, &wb));
       auto saved = io::write_ooxml(wb);
-      ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+      ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
       std::string xml;
       ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &xml));
       for (const ExpectedRow& r : c.rows()) {
@@ -331,7 +331,7 @@ TEST(LetA1NamesFixture, SavedXlsbRoundTripsTextValuesAndNames) {
       Workbook wb = Workbook::create_empty();
       ASSERT_TRUE(LoadFixture(file, &wb));
       auto saved = io::xlsb::write_xlsb(wb);
-      ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+      ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
 
       std::string workbook_bin;
       ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/workbook.bin", &workbook_bin));
@@ -346,7 +346,7 @@ TEST(LetA1NamesFixture, SavedXlsbRoundTripsTextValuesAndNames) {
       EXPECT_TRUE(has_cell_name);
 
       auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-      ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+      ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
       Workbook after = std::move(reloaded.value().workbook);
       ExpectStoredText(after, c.rows());
       ExpectValues(after, c.rows());
@@ -399,12 +399,12 @@ TEST(LetBoundBareNamesFixture, ReaderWriterKeepsExcelCells) {
     std::string excel_xml;
     ASSERT_TRUE(test::extract_part(test::span_of(bytes), "xl/worksheets/sheet1.xml", &excel_xml));
     auto loaded = io::read_ooxml(test::span_of(bytes));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     Workbook wb = std::move(loaded.value().workbook);
     auto recalc = wb.recalc(eval::default_registry());
-    ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+    ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message();
     auto saved = io::write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     std::string ours_xml;
     ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &ours_xml));
     for (const char* ref : book.whole) {
@@ -429,7 +429,7 @@ TEST(LetBoundBareNamesFixture, BareIdentifierBesideABoundNameStaysAColumn) {
   const std::vector<std::uint8_t> bytes = test::read_file_bytes(FixturePath("let_bound_bare_names.xlsx"));
   ASSERT_FALSE(bytes.empty());
   auto loaded = io::read_ooxml(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook wb = std::move(loaded.value().workbook);
   constexpr std::uint32_t kRow = 22U;  // F23
   constexpr std::uint32_t kColF = 5U;
@@ -439,12 +439,12 @@ TEST(LetBoundBareNamesFixture, BareIdentifierBesideABoundNameStaysAColumn) {
     EXPECT_EQ(cell->formula_text, "=LET(_xlpm.LE,5,LE:NA())");
     EXPECT_EQ(parser::spell_names_for_display(cell->formula_text), "=LET(LE,5,LE:NA())");
     auto recalc = book.recalc(eval::default_registry());
-    ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+    ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message();
     EXPECT_EQ(book.sheet(0).resolve_cell_value(kRow, kColF), Value::error(ErrorCode::Ref));
   };
   check(wb);
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string workbook_bin;
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/workbook.bin", &workbook_bin));
   bool has_param = false;
@@ -454,7 +454,7 @@ TEST(LetBoundBareNamesFixture, BareIdentifierBesideABoundNameStaysAColumn) {
   }
   EXPECT_TRUE(has_param);
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   Workbook after = std::move(reloaded.value().workbook);
   check(after);
 }
@@ -467,11 +467,11 @@ TEST(LetBoundBareNamesFixture, ExcelXlsbReadsAsTheXlsx) {
     EXPECT_FALSE(bytes.empty()) << file;
     if (xlsb) {
       auto loaded = io::xlsb::read_xlsb(test::span_of(bytes));
-      EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+      EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
       return std::move(loaded.value().workbook);
     }
     auto loaded = io::read_ooxml(test::span_of(bytes));
-    EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     return std::move(loaded.value().workbook);
   };
   const Workbook xlsx = load("let_bound_bare_names.xlsx", false);
@@ -574,14 +574,14 @@ TEST(LetValueCallFixture, AlwaysCalculateMarkMatchesExcel) {
   ASSERT_EQ(excel_flags.size(), 4U);
 
   auto from_xlsx = io::read_ooxml(test::span_of(xlsx_bytes));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   auto from_xlsb = io::xlsb::read_xlsb(test::span_of(xlsb_bytes));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   Workbook* books[] = {&from_xlsx.value().workbook, &from_xlsb.value().workbook};
   for (Workbook* wb : books) {
     SCOPED_TRACE(wb == books[0] ? "loaded from xlsx" : "loaded from xlsb");
     auto saved_xlsx = io::write_ooxml(*wb);
-    ASSERT_TRUE(static_cast<bool>(saved_xlsx)) << saved_xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved_xlsx)) << saved_xlsx.error().message();
     std::string ours_xml;
     ASSERT_TRUE(test::extract_part(test::span_of(saved_xlsx.value()), "xl/worksheets/sheet1.xml", &ours_xml));
     for (const char* ref : {"A1", "A2", "A4"}) {
@@ -599,7 +599,7 @@ TEST(LetValueCallFixture, AlwaysCalculateMarkMatchesExcel) {
     EXPECT_EQ(formula_of(CellElement(ours_xml, "A3")), excel_now);
 
     auto saved_xlsb = io::xlsb::write_xlsb(*wb);
-    ASSERT_TRUE(static_cast<bool>(saved_xlsb)) << saved_xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved_xlsb)) << saved_xlsb.error().message();
     std::string ours_bin;
     ASSERT_TRUE(test::extract_part(test::span_of(saved_xlsb.value()), "xl/worksheets/sheet1.bin", &ours_bin));
     EXPECT_EQ(FormulaCellFlags(ours_bin), excel_flags);

@@ -67,13 +67,13 @@ std::vector<std::uint8_t> FixtureBytes() {
 
 Workbook Load(const std::vector<std::uint8_t>& bytes) {
   auto result = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   return result ? std::move(result.value().workbook) : Workbook::create_empty();
 }
 
 std::vector<std::uint8_t> Save(const Workbook& wb) {
   auto saved = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : std::vector<std::uint8_t>();
 }
 
@@ -463,7 +463,7 @@ TEST(AutoFilterModel, UnknownColumnContentIsRetainedTyped) {
       "<filterColumn colId=\"2\" hiddenButton=\"1\" x:future=\"7\"><filters><filter val=\"x\"/></filters>"
       "<futureChild a=\"1\"/></filterColumn></autoFilter>";
   auto parsed = io::parse_auto_filter_xml(xml);
-  ASSERT_TRUE(static_cast<bool>(parsed)) << parsed.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed)) << parsed.error().message();
   const FilterColumn& col = parsed.value().columns.at(0);
   EXPECT_TRUE(col.hidden_button);
   ASSERT_EQ(col.extra_attrs.size(), 1U);
@@ -483,7 +483,7 @@ TEST(AutoFilterModel, ExtLstRoundTrips) {
       "</xlrd2:filterColumn></ext><ext uri=\"{00000000-0000-0000-0000-00000000FFFF}\"><y:other/></ext></extLst>"
       "</filterColumn><extLst><ext uri=\"{00000000-0000-0000-0000-00000000EEEE}\"/></extLst></autoFilter>";
   auto parsed = io::parse_auto_filter_xml(xml);
-  ASSERT_TRUE(static_cast<bool>(parsed)) << parsed.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed)) << parsed.error().message();
   const FilterColumn& col = parsed.value().columns.at(0);
   ASSERT_EQ(col.kind, FilterKind::kValues);
   ASSERT_EQ(col.values.date_groups.size(), 1U);
@@ -512,7 +512,7 @@ TEST(AutoFilterModel, SortStateRoundTripsAndMoves) {
       "<sortCondition descending=\"1\" ref=\"B2:B9\"/><sortCondition sortBy=\"icon\" ref=\"C2:C9\" "
       "iconSet=\"3Flags\" iconId=\"2\"/></sortState></autoFilter>";
   auto parsed = io::parse_auto_filter_xml(xml);
-  ASSERT_TRUE(static_cast<bool>(parsed)) << parsed.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed)) << parsed.error().message();
   ASSERT_TRUE(parsed.value().sort.has_value());
   EXPECT_EQ(parsed.value().sort->conditions.at(1).icon_set, cf::IconSetName::Three_Flags);
   EXPECT_EQ(io::serialize_auto_filter(parsed.value()), xml);
@@ -595,7 +595,7 @@ TEST(AutoFilterModel, AnEmptyValueBesideRichDateGroupsIsRefusedAtEntryAndKeptOnL
       "<xlrd2:filters><xlrd2:filter val=\"\"/><xlrd2:dateGroupItem year=\"2024\" dateTimeGrouping=\"year\"/>"
       "</xlrd2:filters></xlrd2:filterColumn></ext></extLst></filterColumn></autoFilter>";
   auto loaded = io::parse_auto_filter_xml(xml);
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const AutoFilter& refused = loaded.value();
   ASSERT_EQ(refused.columns.at(0).values.values, std::vector<std::string>{""});
   EXPECT_TRUE(static_cast<bool>(validate_auto_filter(refused)));
@@ -679,7 +679,7 @@ TEST(AutoFilterModel, DateGroupItemFillsAFieldMissingWithinItsGrouping) {
       "<dateGroupItem year=\"2026\" month=\"4\" dateTimeGrouping=\"day\"/>"
       "<dateGroupItem year=\"2026\" month=\"4\" day=\"9\" dateTimeGrouping=\"second\"/>"
       "</filters></filterColumn></autoFilter>");
-  ASSERT_TRUE(static_cast<bool>(parsed)) << parsed.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed)) << parsed.error().message();
   const std::vector<DateGroupItem>& groups = parsed.value().columns.at(0).values.date_groups;
   ASSERT_EQ(groups.size(), 3U);
   EXPECT_EQ(groups[0].month, 1U);
@@ -729,16 +729,16 @@ TEST(AutoFilterModel, XlsbSaveWritesTheFilterAndReportsWhatItCannotHold) {
   auto probe = io::parse_auto_filter_xml(kProbeFilter);
   ASSERT_TRUE(static_cast<bool>(wb.set_sheet_auto_filter(0, probe.value())));
   auto written = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   EXPECT_EQ(written.value().diagnostics.deferred_feature_count, 0U);
 
   // A top-ten criterion Excel has not applied carries no threshold, which the record cannot leave out.
   auto unapplied = io::parse_auto_filter_xml(
       "<autoFilter ref=\"B2:F12\"><filterColumn colId=\"1\"><top10 val=\"5\"/></filterColumn></autoFilter>");
-  ASSERT_TRUE(static_cast<bool>(unapplied)) << unapplied.error().message;
+  ASSERT_TRUE(static_cast<bool>(unapplied)) << unapplied.error().message();
   ASSERT_TRUE(static_cast<bool>(wb.set_sheet_auto_filter(0, unapplied.value())));
   written = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   EXPECT_EQ(written.value().diagnostics.deferred_feature_count, 1U);
 }
 

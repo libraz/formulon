@@ -67,13 +67,13 @@ std::vector<std::uint8_t> ReadFixture(const std::string& name) {
 
 Workbook LoadXlsx(const std::vector<std::uint8_t>& bytes) {
   auto loaded = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return std::move(loaded.value().workbook);
 }
 
 Workbook LoadXlsb(const std::vector<std::uint8_t>& bytes) {
   auto loaded = io::xlsb::read_xlsb(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return std::move(loaded.value().workbook);
 }
 
@@ -166,7 +166,7 @@ std::pair<Value, Value> GrandTotals(const Workbook& wb) {
 
 void Refresh(Workbook& wb) {
   const auto refreshed = wb.refresh_pivot_cache(Cache(wb).cache_id(), eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(refreshed)) << (refreshed ? "" : refreshed.error().message);
+  ASSERT_TRUE(static_cast<bool>(refreshed)) << (refreshed ? "" : refreshed.error().message());
 }
 
 TEST(PivotCacheIndexFixture, UnreadableIndexLoadsAndResavesVerbatim) {
@@ -178,7 +178,7 @@ TEST(PivotCacheIndexFixture, UnreadableIndexLoadsAndResavesVerbatim) {
   EXPECT_FALSE(pivot::cache_has_dangling_index(Cache(wb)));
 
   auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::string part = Entry(saved.value(), "xl/pivotCache/pivotCacheRecords1.xml");
   EXPECT_EQ(RecordXml(part, kLastRecord), R"(<r><x v="abc"/><x v="0"/><n v="70"/><n v="6"/></r>)");
 }
@@ -191,7 +191,7 @@ TEST(PivotCacheIndexFixture, LeadingZeroIndexResavesVerbatim) {
   EXPECT_FALSE(pivot::record_has_unreadable_index(record));
 
   auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::string part = Entry(saved.value(), "xl/pivotCache/pivotCacheRecords1.xml");
   EXPECT_EQ(RecordXml(part, kLastRecord), R"(<r><x v="02"/><x v="0"/><n v="70"/><n v="6"/></r>)");
 }
@@ -204,7 +204,7 @@ TEST(PivotCacheIndexFixture, DanglingIndexLoadsAndResavesVerbatimXlsx) {
   EXPECT_TRUE(pivot::cache_has_dangling_index(Cache(wb)));
 
   auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::string part = Entry(saved.value(), "xl/pivotCache/pivotCacheRecords1.xml");
   EXPECT_EQ(RecordXml(part, kLastRecord), R"(<r><x v="3"/><x v="0"/><n v="70"/><n v="6"/></r>)");
 }
@@ -214,7 +214,7 @@ TEST(PivotCacheIndexFixture, DanglingIndexLoadsAndResavesVerbatimXlsb) {
   EXPECT_TRUE(pivot::cache_has_dangling_index(Cache(wb)));
 
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   // BrtPCRRecord (0x21 0x18): Region index u32 3, Product index 0, Amt 70.0, Qty 6.0.
   std::string record("\x21\x18\x03\x00\x00\x00\x00\x00\x00\x00", 10);
   record += std::string("\x00\x00\x00\x00\x00\x80\x51\x40\x00\x00\x00\x00\x00\x00\x18\x40", 16);
@@ -255,7 +255,7 @@ TEST(PivotCacheIndexFixture, IndexClassesRefuseAGroupingEdit) {
     const auto refused = wb.check_numeric_group(PivotSheet(wb), 0U, kAmt, std::nullopt, std::nullopt, 100.0);
     ASSERT_FALSE(static_cast<bool>(refused));
     EXPECT_EQ(refused.error().code, FormulonErrorCode::kPreconditionFailed);
-    EXPECT_EQ(refused.error().message, pivot::kRelayoutRefusal);
+    EXPECT_EQ(refused.error().message(), pivot::kRelayoutRefusal);
   }
   Workbook control = LoadXlsx(ReadFixture("leading_zero_index.xlsx"));
   EXPECT_TRUE(
@@ -285,13 +285,13 @@ TEST(PivotCacheIndexFixture, IndexClassesRefuseShowDetails) {
     const auto refused = wb.show_pivot_details(PivotSheet(wb), 0U, kDataRow, kDataCol);
     ASSERT_FALSE(static_cast<bool>(refused));
     EXPECT_EQ(refused.error().code, FormulonErrorCode::kPreconditionFailed);
-    EXPECT_EQ(refused.error().message, pivot::kRelayoutRefusal);
+    EXPECT_EQ(refused.error().message(), pivot::kRelayoutRefusal);
     EXPECT_EQ(wb.sheet_count(), sheets);
   }
   Workbook control = LoadXlsx(ReadFixture("leading_zero_index.xlsx"));
   const std::size_t sheets = control.sheet_count();
   const auto shown = control.show_pivot_details(PivotSheet(control), 0U, kDataRow, kDataCol);
-  ASSERT_TRUE(static_cast<bool>(shown)) << (shown ? "" : shown.error().message);
+  ASSERT_TRUE(static_cast<bool>(shown)) << (shown ? "" : shown.error().message());
   EXPECT_EQ(control.sheet_count(), sheets + 1U);
 }
 
@@ -366,7 +366,7 @@ TEST(PivotCacheIndexFixture, InvalidCacheSavesWithoutRecords) {
     ASSERT_EQ(wb.pivot_caches().size(), 1U);
 
     auto xlsx = io::write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
     EXPECT_FALSE(HasEntry(xlsx.value(), "xl/pivotCache/pivotCacheRecords1.xml"));
     const std::string definition = Entry(xlsx.value(), "xl/pivotCache/pivotCacheDefinition1.xml");
     EXPECT_NE(definition.find(R"( invalid="1")"), std::string::npos);
@@ -374,7 +374,7 @@ TEST(PivotCacheIndexFixture, InvalidCacheSavesWithoutRecords) {
     EXPECT_EQ(definition.find(" r:id="), std::string::npos);
 
     auto xlsb = io::xlsb::write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
     EXPECT_FALSE(HasEntry(xlsb.value(), "xl/pivotCache/pivotCacheRecords1.bin"));
     const std::string header = DefinitionHeader(Entry(xlsb.value(), "xl/pivotCache/pivotCacheDefinition1.bin"));
     ASSERT_GT(header.size(), kDefPresence);
@@ -396,19 +396,19 @@ TEST(PivotCacheIndexFixture, AnyRefreshFeatureTextIsCarriedVerbatim) {
   ext.replace(at, std::string(kSaved).size(), kFuture);
 
   auto xlsb = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   Workbook reread = LoadXlsb(xlsb.value());
   ASSERT_EQ(reread.pivot_caches().size(), 1U);
   ASSERT_EQ(reread.sheet(PivotSheet(reread)).pivot_tables().size(), 1U);
   auto xlsx = io::write_ooxml(reread);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   EXPECT_NE(Entry(xlsx.value(), "xl/pivotCache/pivotCacheDefinition1.xml").find(kFuture), std::string::npos);
 }
 
 TEST(PivotCacheIndexFixture, UnreadableIndexSavesAsXlsbStreamStoppedThere) {
   Workbook wb = LoadXlsx(ReadFixture("unreadable_index.xlsx"));
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   // Excel's save of the same records: the four before the unreadable one, under a count of five, with no end record.
   const std::vector<std::uint8_t> excel = ReadFixture("invalid_short_last.xlsb");
   EXPECT_EQ(Entry(saved.value(), "xl/pivotCache/pivotCacheRecords1.bin"),
@@ -441,7 +441,7 @@ TEST(PivotCacheIndexFixture, RefreshClearsAnInvalidCache) {
     EXPECT_EQ(region.as_text(), "East");
 
     auto saved = io::write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_TRUE(HasEntry(saved.value(), "xl/pivotCache/pivotCacheRecords1.xml"));
     EXPECT_EQ(Entry(saved.value(), "xl/pivotCache/pivotCacheDefinition1.xml").find(" invalid="), std::string::npos);
   }

@@ -30,7 +30,7 @@ TEST(BudgetCharge, OverCeilingChargeKeepsContextAndBudgetDiagnostics) {
   EXPECT_EQ(over.error().code, FormulonErrorCode::kSecurityResourceLimit);
   EXPECT_EQ(budget.used(), 0U);
 
-  const std::string& context = over.error().context;
+  const std::string& context = over.error().context();
   EXPECT_EQ(context, "part=test_part requested=11 limit=10 used=0 sheet=0 anchor=A1");
 }
 
@@ -38,7 +38,7 @@ TEST(BudgetCharge, EmptyContextLeavesBudgetDiagnosticsUnpadded) {
   ResourceBudget budget(1U, "test_part");
   auto over = charge(budget, 2U, std::string());
   ASSERT_FALSE(static_cast<bool>(over));
-  EXPECT_EQ(over.error().context, "part=test_part requested=2 limit=1 used=0");
+  EXPECT_EQ(over.error().context(), "part=test_part requested=2 limit=1 used=0");
 }
 
 TEST(BudgetCharge, ChargeRefusalIsResourceLimit) {
@@ -69,7 +69,7 @@ TEST(ChargeThenReserve, OverCeilingChargeLeavesCapacityUntouched) {
   EXPECT_EQ(cells.capacity(), before);
   EXPECT_EQ(budget.used(), 0U);
 
-  const std::string& context = over.error().context;
+  const std::string& context = over.error().context();
   EXPECT_EQ(context, "part=test_part requested=9 limit=8 used=0 sheet=0 record=BrtArrFmla");
 }
 

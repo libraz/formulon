@@ -52,14 +52,14 @@ inline Workbook LoadFixture(std::string_view extension) {
   }
   if (extension == ".xlsb") {
     auto loaded = read_xlsb(ByteSpan{bytes.data(), bytes.size()});
-    EXPECT_TRUE(static_cast<bool>(loaded)) << path << ": " << (loaded ? "" : loaded.error().message);
+    EXPECT_TRUE(static_cast<bool>(loaded)) << path << ": " << (loaded ? "" : loaded.error().message());
     if (!loaded) {
       return Workbook::create_empty();
     }
     return std::move(loaded.value().workbook);
   }
   auto loaded = io::read_ooxml(ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(loaded)) << path << ": " << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << path << ": " << (loaded ? "" : loaded.error().message());
   if (!loaded) {
     return Workbook::create_empty();
   }
@@ -69,12 +69,12 @@ inline Workbook LoadFixture(std::string_view extension) {
 inline std::vector<std::uint8_t> ReadPart(const std::vector<std::uint8_t>& package, std::string_view name) {
   ZipReader zip;
   auto opened = zip.open(SpanOf(package));
-  EXPECT_TRUE(static_cast<bool>(opened)) << name << ": " << (opened ? "" : opened.error().message);
+  EXPECT_TRUE(static_cast<bool>(opened)) << name << ": " << (opened ? "" : opened.error().message());
   if (!opened) {
     return {};
   }
   auto part = zip.read_entry(name);
-  EXPECT_TRUE(static_cast<bool>(part)) << name << ": " << (part ? "" : part.error().message);
+  EXPECT_TRUE(static_cast<bool>(part)) << name << ": " << (part ? "" : part.error().message());
   return part ? std::move(part.value()) : std::vector<std::uint8_t>{};
 }
 
@@ -122,7 +122,7 @@ inline Expected<XlsbWriteResult, Error> WriteWithoutFormulaDowngradeLog(const Wo
 inline testing::AssertionResult CheckNoFormulaDowngrades(const Expected<XlsbWriteResult, Error>& saved, int line,
                                                          const char* file = __builtin_FILE()) {
   if (!saved) {
-    return testing::AssertionFailure() << saved.error().message;
+    return testing::AssertionFailure() << saved.error().message();
   }
   const testing::ScopedTrace trace(file, line, "XLSB write diagnostics");
   EXPECT_EQ(saved.value().diagnostics.downgraded_formula_count, 0U);
@@ -153,7 +153,7 @@ inline std::optional<FormulaHeader> ReadFormulaHeader(ByteSpan& payload, std::ui
   } else if (type == static_cast<std::uint16_t>(XlsbRecordType::BrtFmlaString)) {
     const auto value = read_xlwidestring(payload);
     if (!value) {
-      ADD_FAILURE() << value.error().message;
+      ADD_FAILURE() << value.error().message();
       return std::nullopt;
     }
   } else {
@@ -183,14 +183,14 @@ inline std::map<CellKey, FormulaWire> FormulaCells(const std::vector<std::uint8_
   while (cursor.size != 0U) {
     const auto record = read_record(cursor);
     if (!record) {
-      ADD_FAILURE() << record.error().message;
+      ADD_FAILURE() << record.error().message();
       return {};
     }
     if (record.value().type == static_cast<std::uint16_t>(XlsbRecordType::BrtRowHdr)) {
       ByteSpan payload = record.value().payload;
       const auto parsed_row = read_u32(payload);
       if (!parsed_row) {
-        ADD_FAILURE() << parsed_row.error().message;
+        ADD_FAILURE() << parsed_row.error().message();
         return {};
       }
       row = parsed_row.value();

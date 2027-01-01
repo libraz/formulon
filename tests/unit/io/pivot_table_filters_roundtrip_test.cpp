@@ -205,7 +205,7 @@ TEST(PivotFiltersRoundTrip, EachTypeWritesExcelsSpellingAndReadsBack) {
     EXPECT_LT(written.find("<filters"), written.find("<extLst"));
 
     auto back_or = read_pivot_table_definition(Bytes(written));
-    ASSERT_TRUE(static_cast<bool>(back_or)) << back_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(back_or)) << back_or.error().message();
     const pivot::PivotTable& back = back_or.value();
     ASSERT_EQ(back.active_filters().size(), 1U);
     const pivot::PivotFilter& f = back.active_filters()[0];
@@ -230,7 +230,7 @@ TEST(PivotFiltersRoundTrip, OperandlessTypesReadBackAsThemselves) {
     pivot::PivotTable table = FilterTable();
     table.mutable_active_filters().push_back(MakeFilter(static_cast<pivot::FilterType>(type), "Date"));
     auto back_or = read_pivot_table_definition(Bytes(write_pivot_table_definition(table)));
-    ASSERT_TRUE(static_cast<bool>(back_or)) << back_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(back_or)) << back_or.error().message();
     ASSERT_EQ(back_or.value().active_filters().size(), 1U);
     EXPECT_EQ(back_or.value().active_filters()[0].type, static_cast<pivot::FilterType>(type));
     EXPECT_TRUE(std::holds_alternative<std::monostate>(back_or.value().active_filters()[0].value));
@@ -304,7 +304,7 @@ std::string MixedFiltersDefinition() {
 TEST(PivotFiltersRoundTrip, LoadedBlockIsReEmittedVerbatim) {
   const std::string source = MixedFiltersDefinition();
   auto table_or = read_pivot_table_definition(Bytes(source));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   const pivot::PivotTable& table = table_or.value();
   ASSERT_EQ(table.active_filters().size(), 4U);
   EXPECT_EQ(table.active_filters()[0].type, pivot::FilterType::LabelEqual);
@@ -320,7 +320,7 @@ TEST(PivotFiltersRoundTrip, LoadedBlockIsReEmittedVerbatim) {
 // entry is appended under an id no loaded entry uses.
 TEST(PivotFiltersRoundTrip, EditingTheListKeepsRetainedEntriesInPlace) {
   auto table_or = read_pivot_table_definition(Bytes(MixedFiltersDefinition()));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   pivot::PivotTable& table = table_or.value();
   auto drop = [](const pivot::PivotFilter& f) { return f.type == pivot::FilterType::ValueTop10; };
   table.erase_active_filters_if(&pivot::call_filter_removal<decltype(drop)>, &drop);
@@ -351,7 +351,7 @@ TEST(PivotFiltersRoundTrip, RemovingAFieldsLastValueFilterDropsItsMeasureFilter)
   ASSERT_NE(at, std::string::npos);
   source.replace(at, plain.size(), "<pivotField axis=\"axisRow\" showAll=\"0\" measureFilter=\"1\"/>");
   auto table_or = read_pivot_table_definition(Bytes(source));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   pivot::PivotTable& table = table_or.value();
   const auto remove = [&](pivot::FilterType type) {
     auto drop = [type](const pivot::PivotFilter& f) { return f.type == type; };
@@ -382,7 +382,7 @@ TEST(PivotFiltersRoundTrip, AMeasureFilterNoRemovalConcernsStaysAsRead) {
   retained.replace(retained.find(other_field), other_field.size(), "<filter fld=\"0\" type=\"someFutureFamily\"");
   for (const std::string& xml : {alone, retained}) {
     auto table_or = read_pivot_table_definition(Bytes(xml));
-    ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
     pivot::PivotTable& table = table_or.value();
     auto drop = [](const pivot::PivotFilter&) { return true; };
     table.erase_active_filters_if(&pivot::call_filter_removal<decltype(drop)>, &drop);
@@ -397,7 +397,7 @@ pivot::PivotTable LoadedValueFilterTable() {
   source.mutable_data_fields()[0].field_index = 1U;
   source.mutable_active_filters().push_back(MakeFilter(pivot::FilterType::ValueTop10, "Region", 2, {}, 1U));
   auto table_or = read_pivot_table_definition(Bytes(write_pivot_table_definition(source)));
-  EXPECT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   pivot::PivotTable table = std::move(table_or.value());
   const char* const names[] = {"Region", "Date", "Amount"};
   for (std::size_t i = 0; i < table.fields().size(); ++i) {
@@ -441,7 +441,7 @@ TEST(PivotFiltersRoundTrip, ARetainedEntryFollowsItsDataField) {
   xml.replace(xml.find(known), known.size(), "type=\"other\"");
   for (const std::size_t removed : {1U, 2U}) {
     auto table_or = read_pivot_table_definition(Bytes(xml));
-    ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
     pivot::PivotTable& table = table_or.value();
     ASSERT_EQ(table.retained_filters().size(), 1U);
     pivot::drop_field_aggregates(table, removed);
@@ -458,7 +458,7 @@ TEST(PivotFiltersRoundTrip, ARetainedEntryFollowsItsDataField) {
 // instead of re-emitting a stale `fld`.
 TEST(PivotFiltersRoundTrip, DecodedEntryFollowsItsFieldWhenTheIndexChanges) {
   auto table_or = read_pivot_table_definition(Bytes(MixedFiltersDefinition()));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   pivot::PivotTable& table = table_or.value();
   table.mutable_fields()[0].source_name = "Region";
   table.mutable_fields()[1].source_name = "Date";
@@ -498,7 +498,7 @@ TEST(PivotFiltersRoundTrip, LooselyShapedEntriesDecodeAndReEmitVerbatim) {
       "<filters><filter val=\"*star\"/></filters></filterColumn></autoFilter></filter>");
   xml.append("</filters></pivotTableDefinition>");
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   const std::vector<pivot::PivotFilter>& filters = table_or.value().active_filters();
   ASSERT_EQ(filters.size(), 3U);
   EXPECT_EQ(filters[0].value, Payload(std::string("b")));
@@ -520,7 +520,7 @@ TEST(PivotFiltersRoundTrip, ALiteralNumberEqualityIsRewrittenAsAPlainList) {
       "<filterColumn colId=\"0\"><filters><filter val=\"5\"/></filters></filterColumn></autoFilter></filter>"
       "</filters></pivotTableDefinition>");
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   pivot::PivotTable& table = table_or.value();
   ASSERT_EQ(table.active_filters().size(), 1U);
   ASSERT_TRUE(table.active_filters()[0].literal);
@@ -564,7 +564,7 @@ TEST(PivotFiltersRoundTrip, UndecodableEntriesStayRetained) {
   xml.append("<filter fld=\"0\" type=\"someFutureFamily\" id=\"7\"><autoFilter ref=\"A1\"/></filter>");
   xml.append("</filters></pivotTableDefinition>");
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   EXPECT_TRUE(table_or.value().active_filters().empty());
   EXPECT_EQ(table_or.value().retained_filters().size(), 7U);
   EXPECT_EQ(FiltersBlock(write_pivot_table_definition(table_or.value())), FiltersBlock(xml));
@@ -704,7 +704,7 @@ std::string SweepDefinition() {
 TEST(PivotDefinitionRoundTrip, LoadSaveKeepsEveryAttributeAndChild) {
   const std::string source = SweepDefinition();
   auto table_or = read_pivot_table_definition(Bytes(source));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   const std::string written = write_pivot_table_definition(table_or.value());
 
   pugi::xml_document want;
@@ -714,7 +714,7 @@ TEST(PivotDefinitionRoundTrip, LoadSaveKeepsEveryAttributeAndChild) {
   ExpectSameTree(want.document_element(), got.document_element(), "");
 
   auto again_or = read_pivot_table_definition(Bytes(written));
-  ASSERT_TRUE(static_cast<bool>(again_or)) << again_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(again_or)) << again_or.error().message();
   EXPECT_EQ(write_pivot_table_definition(again_or.value()), written);
 }
 
@@ -722,7 +722,7 @@ TEST(PivotDefinitionRoundTrip, LoadSaveKeepsEveryAttributeAndChild) {
 // again, which resets the table and every field to the derived form.
 TEST(PivotDefinitionRoundTrip, SettingTheLayoutDropsTheFormsReadFromTheFile) {
   auto table_or = read_pivot_table_definition(Bytes(SweepDefinition()));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   pivot::PivotTable& table = table_or.value();
   ASSERT_EQ(table.layout(), pivot::PivotLayout::Outline);
   table.set_layout(pivot::PivotLayout::Tabular);
@@ -748,7 +748,7 @@ TEST(PivotDefinitionRoundTrip, SettingTheLayoutDropsTheFormsReadFromTheFile) {
 // markers with no model counterpart (`blank`, `grand`) keep their place.
 TEST(PivotDefinitionRoundTrip, EditedSubtotalsRegenerateMarkersAndKeepTheRest) {
   auto table_or = read_pivot_table_definition(Bytes(SweepDefinition()));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   pivot::PivotTable& table = table_or.value();
   table.mutable_fields()[0].subtotal_fns = {pivot::SubtotalFn::Max};
   table.mutable_fields()[2].subtotal_fns = {pivot::SubtotalFn::Sum};

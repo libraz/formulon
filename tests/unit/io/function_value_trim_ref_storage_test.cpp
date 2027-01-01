@@ -107,7 +107,7 @@ TEST(FunctionValueTrimRefStorage, ExcelXlsxReadsToFormulaBarTextAndValues) {
     const std::vector<std::uint8_t> bytes = test::read_file_bytes(Fixture(file));
     ASSERT_FALSE(bytes.empty());
     auto read = read_ooxml(test::span_of(bytes));
-    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
     if (is_trim) {
       ExpectReadAndRecalc(read.value().workbook, kTrimRefs);
     } else {
@@ -122,7 +122,7 @@ TEST(FunctionValueTrimRefStorage, ExcelXlsbReadsToFormulaBarTextAndValues) {
     const std::vector<std::uint8_t> bytes = test::read_file_bytes(Fixture(file));
     ASSERT_FALSE(bytes.empty());
     auto read = xlsb::read_xlsb(test::span_of(bytes));
-    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
     EXPECT_EQ(read.value().undecoded_formula_count, 0U) << file;
     EXPECT_TRUE(read.value().workbook.defined_names().empty()) << file << ": a storage placeholder leaked in";
     if (is_trim) {
@@ -175,7 +175,7 @@ TEST(FunctionValueTrimRefStorage, FormulasEnteredFreshStoreAsExcelDoes) {
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(sheet, c.row, c.col, c.formula)));
   }
   auto saved = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string xml;
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &xml));
   const std::map<std::string, std::string> stored = FormulaTexts(xml);
@@ -337,9 +337,9 @@ TEST(FunctionValueTrimRefStorage, XlsbSaveStoresExcelsTokens) {
     const std::vector<std::uint8_t> excel = test::read_file_bytes(Fixture(file));
     ASSERT_FALSE(excel.empty());
     auto read = xlsb::read_xlsb(test::span_of(excel));
-    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
     auto written = xlsb::write_xlsb_with_result(read.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message << " | " << written.error().context;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message() << " | " << written.error().context();
     EXPECT_EQ(written.value().diagnostics.downgraded_formula_count, 0U) << file;
     const std::map<std::string, std::string> want = CellTokens(excel);
     EXPECT_FALSE(want.empty()) << file;
@@ -354,9 +354,9 @@ TEST(FunctionValueTrimRefStorage, XlsbHiddenNamesCarryExcelsFlags) {
   ASSERT_FALSE(trim_excel.empty());
   for (const std::vector<std::uint8_t>* excel : {&fn_excel, &trim_excel}) {
     auto read = xlsb::read_xlsb(test::span_of(*excel));
-    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
     auto written = xlsb::write_xlsb_with_result(read.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     const std::map<std::string, std::uint32_t> want = NameFlags(*excel);
     // `_xleta.ABS`, bound by a LET and passed to MAP, keeps the fCalcExp (0x10) it was read with.
     if (want.count("_xleta.ABS") != 0U) {

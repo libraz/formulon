@@ -56,19 +56,19 @@ std::vector<std::uint8_t> ReadFixture(const std::string& relative) {
 
 Workbook LoadXlsx(const std::vector<std::uint8_t>& bytes) {
   auto r = read_ooxml(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message);
+  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message());
   return r ? std::move(r.value().workbook) : Workbook::create_empty();
 }
 
 Workbook LoadXlsb(const std::vector<std::uint8_t>& bytes) {
   auto r = read_xlsb(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message);
+  EXPECT_TRUE(static_cast<bool>(r)) << (r ? "" : r.error().message());
   return r ? std::move(r.value().workbook) : Workbook::create_empty();
 }
 
 std::vector<std::uint8_t> SaveXlsb(const Workbook& wb) {
   auto bytes = write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(bytes)) << (bytes ? "" : bytes.error().message);
+  EXPECT_TRUE(static_cast<bool>(bytes)) << (bytes ? "" : bytes.error().message());
   return bytes ? std::move(bytes.value()) : std::vector<std::uint8_t>{};
 }
 
@@ -248,7 +248,7 @@ TEST(XlsbX14Visual, ExcelSavedNegativeFillsReadAndSaveAsStated) {
     const Workbook from_xlsb = LoadXlsb(excel_xlsb);
     for (const Workbook* wb : {&from_xlsx, &from_xlsb}) {
       auto xlsx = write_ooxml(*wb);
-      ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+      ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
       const Workbook resaved_xlsx = LoadXlsx(xlsx.value());
       const Workbook resaved_xlsb = LoadXlsb(SaveXlsb(*wb));
       for (const Workbook* read : std::initializer_list<const Workbook*>{wb, &resaved_xlsx, &resaved_xlsb}) {
@@ -410,12 +410,12 @@ Workbook BookWith(const cf::CFRule& rule, bool pivot_scope = false) {
 void ExpectRefused(const Workbook& wb) {
   auto written = write_xlsb(wb);
   ASSERT_FALSE(static_cast<bool>(written));
-  EXPECT_EQ(written.error().code, FormulonErrorCode::kInvalidArgument) << written.error().message;
+  EXPECT_EQ(written.error().code, FormulonErrorCode::kInvalidArgument) << written.error().message();
 }
 
 void ExpectWritten(const cf::CFRule& rule) {
   auto written = write_xlsb(BookWith(rule));
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
 }
 
 TEST(XlsbX14Visual, NegativePriorityReadsBack) {
@@ -511,7 +511,7 @@ TEST(XlsbX14Visual, ColorScaleAutoThresholdIsRefused) {
   ExpectRefused(BookWith(rule));
   auto written = write_xlsb(BookWith(rule));
   ASSERT_FALSE(static_cast<bool>(written));
-  EXPECT_EQ(written.error().message,
+  EXPECT_EQ(written.error().message(),
             "XLSB colour scale threshold must be a number, percent, percentile, minimum, maximum or formula");
 }
 
@@ -844,7 +844,7 @@ TEST(XlsbX14Visual, LegacyRulesWithAnIdButNoPayloadSaveToXlsxLegacyOnly) {
   ASSERT_FALSE(excel.first.empty());
   ASSERT_FALSE(excel.second);
   auto bytes = write_ooxml(LoadXlsx(ReadFixture("cf_id3/b.xlsx")));
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   const auto ours = XlsxCfBlocks(SheetPart(bytes.value(), kXmlPart));
   EXPECT_FALSE(ours.second);
   EXPECT_EQ(ours.first.find("<extLst"), std::string::npos);
@@ -958,13 +958,13 @@ TEST(XlsbX14Visual, XlsxSaveDropsWhatExcelDrops) {
     ASSERT_EQ(XlsxX14Rules(ReadFixture(std::string("x14_visual_cross/") + c.stem + "_sit.xlsx")).find(c.gone),
               std::string::npos);
     auto bytes = write_ooxml(LoadXlsx(ReadFixture(std::string("x14_visual_cross/") + c.stem + ".xlsx")));
-    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
     const std::string ours = XlsxX14Rules(bytes.value());
     ASSERT_NE(ours.find("<x14:cfRule"), std::string::npos);
     EXPECT_EQ(ours.find(c.gone), std::string::npos);
   }
   auto pivot = write_ooxml(LoadXlsx(ReadFixture("x14_visual_cross/G1_pivot_scope.xlsx")));
-  ASSERT_TRUE(static_cast<bool>(pivot)) << pivot.error().message;
+  ASSERT_TRUE(static_cast<bool>(pivot)) << pivot.error().message();
   EXPECT_NE(XlsxX14Rules(pivot.value()).find("pivot=\"1\""), std::string::npos);
 }
 
@@ -992,7 +992,7 @@ TEST(XlsbX14Visual, AxisColourOfABarWithoutAnAxisReloadsAsExcelsSaveDoes) {
   const cf::DataBarSpec excel = first_bar(LoadXlsx(ReadFixture("x14_visual_cross/W6_sit.xlsx")));
   EXPECT_EQ(rgba(excel.axis_color), rgba(cf::DataBarSpec{}.axis_color));
   auto bytes = write_ooxml(authored);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   EXPECT_EQ(rgba(first_bar(LoadXlsx(bytes.value())).axis_color), rgba(excel.axis_color));
 }
 
@@ -1093,7 +1093,7 @@ TEST(XlsbX14Visual, FormulaThresholdsWriteToXlsxAsExcelDoes) {
   for (const Case& c : cases) {
     SCOPED_TRACE(c.stem);
     auto bytes = write_ooxml(LoadXlsb(ReadFixture(std::string("cfvo_formula/") + c.stem + ".xlsb")));
-    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
     const std::vector<std::uint8_t> part = SheetPart(bytes.value(), "xl/worksheets/sheet1.xml");
     EXPECT_NE(std::string(part.begin(), part.end()).find(c.spelled), std::string::npos);
   }
@@ -1153,7 +1153,7 @@ TEST(XlsbX14Visual, X14OnlyIconSetsSaveToXlsxWithoutALegacyRule) {
     SCOPED_TRACE(stem);
     const std::vector<std::uint8_t> excel_file = ReadFixture(IconSetFixture(stem, ".xlsx"));
     auto bytes = write_ooxml(LoadXlsx(excel_file));
-    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
     const std::vector<std::uint8_t> part = SheetPart(bytes.value(), "xl/worksheets/sheet1.xml");
     const std::string xml(part.begin(), part.end());
     EXPECT_EQ(xml.find("<conditionalFormatting "), std::string::npos);

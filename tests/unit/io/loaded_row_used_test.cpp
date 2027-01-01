@@ -41,7 +41,7 @@ Workbook Load(std::string_view rows, bool streamed) {
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), xml);
   const std::size_t threshold = streamed ? 0U : static_cast<std::size_t>(-1);
   auto read = io::internal::ReadOoxmlWithSaxThresholdForTesting(test::span_of(pkg), threshold);
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create();
 }
 
@@ -59,17 +59,17 @@ double Count(const Workbook& wb) {
 
 Workbook ReopenXlsx(const Workbook& wb) {
   auto saved = wb.save();
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   auto read = io::read_ooxml(test::span_of(saved.value()));
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return std::move(read.value().workbook);
 }
 
 Workbook ReopenXlsb(const Workbook& wb) {
   auto saved = io::xlsb::write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   auto read = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return std::move(read.value().workbook);
 }
 

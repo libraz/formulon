@@ -72,7 +72,7 @@ std::vector<std::uint8_t> FixtureBytes(const std::string& stem) {
 
 Workbook Load(const std::vector<std::uint8_t>& bytes) {
   auto result_or = read_xlsb(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message());
   if (!result_or) {
     return Workbook::create_empty();
   }
@@ -81,7 +81,7 @@ Workbook Load(const std::vector<std::uint8_t>& bytes) {
 
 std::vector<std::uint8_t> Save(const Workbook& wb) {
   auto result_or = write_xlsb_with_result(wb);
-  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message());
   if (!result_or) {
     return {};
   }
@@ -118,7 +118,7 @@ std::vector<Rec> Records(const std::string& bytes) {
   while (cursor.size > 0U) {
     auto rec_or = read_record(cursor);
     if (!rec_or) {
-      ADD_FAILURE() << rec_or.error().message;
+      ADD_FAILURE() << rec_or.error().message();
       break;
     }
     const XlsbRecord& rec = rec_or.value();
@@ -223,7 +223,7 @@ std::string FormulaAt(const Workbook& wb, std::size_t sheet, std::uint32_t row, 
 
 Value Recalculated(Workbook& wb, std::size_t sheet, std::uint32_t row, std::uint32_t col) {
   auto recalc_or = wb.recalc(eval::default_registry());
-  EXPECT_TRUE(static_cast<bool>(recalc_or)) << (recalc_or ? "" : recalc_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(recalc_or)) << (recalc_or ? "" : recalc_or.error().message());
   const Cell* cell = wb.sheet(sheet).cell_at(row, col);
   return cell == nullptr ? Value::blank() : cell->cached_value;
 }
@@ -530,7 +530,7 @@ TEST(XlsbWriterExternalLink, AnOleLinkIsNotASupportingBook) {
   SetFormula(wb, 0, "=[Book.xlsx]S!A1");
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 1, 0, "=[Embedded.xlsx]S!A1")));
   auto result_or = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   // The formula naming the OLE link keeps its cached value.
   EXPECT_EQ(result_or.value().diagnostics.downgraded_formula_count, 1U);
   const std::vector<std::uint8_t>& bytes = result_or.value().bytes;

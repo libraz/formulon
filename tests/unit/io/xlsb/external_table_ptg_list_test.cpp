@@ -57,13 +57,13 @@ std::vector<std::uint8_t> FixtureBytes(const char* name) {
 
 Workbook ReadXlsb(const std::vector<std::uint8_t>& bytes) {
   auto read = io::xlsb::read_xlsb(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create_empty();
 }
 
 Workbook ReadXlsx(const std::vector<std::uint8_t>& bytes) {
   auto read = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create_empty();
 }
 
@@ -177,7 +177,7 @@ TEST(ExternalTablePtgList, SavingTheXlsxWritesExcelsTokens) {
   ASSERT_EQ(want.size(), 6U);
 
   auto saved = io::xlsb::write_xlsb_with_result(ReadXlsx(FixtureBytes("external_table_ref_closed.xlsx")));
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.downgraded_formula_count, 0U);
   EXPECT_EQ(FormulaRecords(ZipPart(saved.value().bytes, "xl/worksheets/sheet1.bin")), want);
 }
@@ -185,10 +185,10 @@ TEST(ExternalTablePtgList, SavingTheXlsxWritesExcelsTokens) {
 TEST(ExternalTablePtgList, AnXlsbSaveReadsBackInBothFormats) {
   const Workbook from_excel = ReadXlsb(FixtureBytes("external_table_ref_closed.xlsb"));
   auto xlsb = io::xlsb::write_xlsb(from_excel);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   const Workbook reread = ReadXlsb(xlsb.value());
   auto xlsx = io::write_ooxml(reread);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const Workbook as_xlsx = ReadXlsx(xlsx.value());
   for (const auto& cell : kFormulaCells) {
     EXPECT_EQ(FormulaAt(reread, cell[0], cell[1]), FormulaAt(from_excel, cell[0], cell[1]));
@@ -206,7 +206,7 @@ TEST(ExternalTablePtgList, AnUnmeasuredFormIsSavedAsItsValue) {
     const std::string formula = "=ROWS(" + sum.substr(5U, sum.find("Tbl[") + 3U - 5U) + "[" + payload + "])";
     wb.sheet(0).set_cell_formula(5U, 0U, formula);
     auto saved = io::xlsb::write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(saved.value().diagnostics.downgraded_formula_count, 1U) << formula;
   }
 }
@@ -221,7 +221,7 @@ TEST(ExternalTablePtgList, AStemSheetThatIsNotLastSavesTheValue) {
   links[0].book.sheet_names = {"src", "Sheet1"};
   wb.set_external_links(std::move(links));
   auto saved = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.downgraded_formula_count, 5U);
 }
 
@@ -255,7 +255,7 @@ TEST(ExternalTablePtgList, SavingEveryMeasuredFormWritesExcelsTokens) {
     const std::map<CellKey, std::string> want =
         FormulaRecords(ZipPart(FormBook(book, ".xlsb"), "xl/worksheets/sheet1.bin"));
     auto saved = io::xlsb::write_xlsb_with_result(from_xlsx);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(saved.value().diagnostics.downgraded_formula_count, 0U);
     EXPECT_EQ(FormulaRecords(ZipPart(saved.value().bytes, "xl/worksheets/sheet1.bin")), want);
   }
@@ -267,7 +267,7 @@ TEST(ExternalTablePtgList, TheTotalsFormsWriteExcelsTokens) {
   const std::map<CellKey, std::string> want =
       FormulaRecords(ZipPart(FormBook("selectors", ".xlsb"), "xl/worksheets/sheet1.bin"));
   auto saved = io::xlsb::write_xlsb_with_result(ReadXlsx(FormBook("selectors", ".xlsx")));
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::map<CellKey, std::string> got = FormulaRecords(ZipPart(saved.value().bytes, "xl/worksheets/sheet1.bin"));
   for (const std::uint32_t row : {10U, 50U}) {
     SCOPED_TRACE(row);
@@ -285,7 +285,7 @@ TEST(ExternalTablePtgList, AnEnteredThisRowFormIsStoredLongAndPlain) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 81U, 0U, "=src_a.xlsx!Tbl[#Headers]")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   auto xlsx = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const std::string sheet = ZipPart(xlsx.value(), "xl/worksheets/sheet1.xml");
   EXPECT_NE(sheet.find("<f>[1]!Tbl[[#This Row],[v]]</f>"), std::string::npos) << sheet;
   EXPECT_NE(sheet.find("<f t=\"array\" ref=\"A82\">[1]!Tbl[#Headers]</f>"), std::string::npos) << sheet;
@@ -302,7 +302,7 @@ TEST(ExternalTablePtgList, AReopenedLinkNamesItsTableThroughAnAppendedStemSheet)
     const Workbook wb = ReadXlsx(FormBook(book, ".xlsx"));
     ASSERT_EQ(wb.external_links().size(), 1U);
     auto saved = io::xlsb::write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(saved.value().diagnostics.downgraded_formula_count, 0U);
     EXPECT_EQ(wb.external_links()[0].book.sheet_names,
               ReadXlsx(FormBook(book, ".xlsx")).external_links()[0].book.sheet_names);
@@ -334,7 +334,7 @@ TEST(ExternalTablePtgList, AnOpenSourceXlsbReadsAsItsXlsxTwin) {
 TEST(ExternalTablePtgList, ALinkWithNoStemSheetEntryKeepsItsXlsxFormula) {
   const std::vector<std::uint8_t> excel = FormBook("entered_open", ".xlsx");
   auto saved = io::write_ooxml(ReadXlsx(excel));
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::string sheet = ZipPart(saved.value(), "xl/worksheets/sheet1.xml");
   EXPECT_NE(sheet.find("<f>SUM([1]!Tbl[v])</f>"), std::string::npos) << sheet;
   const auto sheet_names = [](const std::string& part) {
@@ -365,7 +365,7 @@ TEST(ExternalTablePtgList, ALinkWithNoSheetEntrySavesTheStemAsItsOneSheet) {
     const std::string excel_name = std::string(book) + "_saved";
 
     auto xlsb = io::xlsb::write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
     EXPECT_EQ(xlsb.value().diagnostics.downgraded_formula_count, 0U);
     const std::vector<std::uint8_t> excel_xlsb = FormBook(excel_name, ".xlsb");
     const std::vector<std::uint8_t>& ours = xlsb.value().bytes;
@@ -380,7 +380,7 @@ TEST(ExternalTablePtgList, ALinkWithNoSheetEntrySavesTheStemAsItsOneSheet) {
               FormulaRecords(ZipPart(excel_xlsb, "xl/worksheets/sheet1.bin"), /*numbers=*/true));
 
     auto xlsx = io::write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
     const std::vector<std::uint8_t> excel_xlsx = FormBook(excel_name, ".xlsx");
     const char* const xml_link = "xl/externalLinks/externalLink1.xml";
     EXPECT_NE(ZipPart(xlsx.value(), "xl/worksheets/sheet1.xml").find("<f>SUM([1]!Tbl[v])</f>"), std::string::npos);
@@ -390,7 +390,7 @@ TEST(ExternalTablePtgList, ALinkWithNoSheetEntrySavesTheStemAsItsOneSheet) {
 
     // A reload holds the stem as a sheet entry, and its save writes the same one.
     auto again = io::write_ooxml(ReadXlsx(xlsx.value()));
-    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
     EXPECT_EQ(sheet_entries(ZipPart(again.value(), xml_link)), sheet_entries(ZipPart(excel_xlsx, xml_link)));
   }
 }
@@ -405,7 +405,7 @@ TEST(ExternalTablePtgList, AMissingPathLinkSavesExcelsTokens) {
     const std::vector<std::uint8_t> source = FormBook("path_missing_space", extension);
     const Workbook wb = std::string(extension) == ".xlsb" ? ReadXlsb(source) : ReadXlsx(source);
     auto saved = io::xlsb::write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(saved.value().diagnostics.downgraded_formula_count, 0U);
     EXPECT_EQ(FormulaRecords(ZipPart(saved.value().bytes, "xl/worksheets/sheet1.bin"), /*numbers=*/true),
               FormulaRecords(ZipPart(excel, "xl/worksheets/sheet1.bin"), /*numbers=*/true));

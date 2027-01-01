@@ -43,23 +43,23 @@ Workbook PhoneticLayoutBook() {
 
 Workbook ViaXlsb(const Workbook& wb) {
   auto saved = write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   if (!saved) {
     return Workbook::create_empty();
   }
   auto loaded = read_xlsb(Span(saved.value()));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
 Workbook ViaXlsx(const Workbook& wb) {
   auto saved = write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   if (!saved) {
     return Workbook::create_empty();
   }
   auto loaded = read_ooxml(Span(saved.value()));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
@@ -89,7 +89,7 @@ TEST(XlsbSheetLayoutPhonetic, ExcelSavedColumnFlagReadsAsPhonetic) {
   const std::vector<std::uint8_t> bytes =
       test::read_file_bytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/sheet_view_selection.xlsb");
   auto loaded = read_xlsb(Span(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const SheetLayout& layout = loaded.value().workbook.sheet(0).layout();
   ASSERT_EQ(layout.columns.size(), 1U);
   EXPECT_EQ(layout.columns[0].first, 2U);

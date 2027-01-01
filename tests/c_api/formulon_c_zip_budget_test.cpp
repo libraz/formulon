@@ -68,7 +68,7 @@ Bytes AddBudgetDefault(const Bytes& content_types) {
 Bytes BuildXlsbBudgetPackage() {
   formulon::Workbook workbook = formulon::Workbook::create();
   auto base_or = formulon::io::xlsb::write_xlsb(workbook);
-  EXPECT_TRUE(static_cast<bool>(base_or)) << "write_xlsb failed: " << base_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(base_or)) << "write_xlsb failed: " << base_or.error().message();
   if (!base_or) {
     return {};
   }

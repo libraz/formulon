@@ -89,7 +89,7 @@ TEST_P(PivotAggregationFixture, EngineMatchesTheValuesExcelSaved) {
   const std::vector<std::uint8_t> bytes = ReadFileBytes(path);
   ASSERT_FALSE(bytes.empty()) << "could not read " << path;
   auto read_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   const Workbook& workbook = read_or.value().workbook;
 
   const Sheet* sheet = nullptr;
@@ -107,9 +107,9 @@ TEST_P(PivotAggregationFixture, EngineMatchesTheValuesExcelSaved) {
   ASSERT_TRUE(parse_excel_profile_id("mac-365-ja_JP", &profile));
   const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(profile, TextIndexUnit::kCodePoints);
   auto result_or = pivot::evaluate(table, *cache, options);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   auto cells_or = pivot::layout(table, result_or.value(), options);
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
 
   // Label cells compare by rendered text: Excel stores a numeric item as a number.
   const pivot::PivotCells& grid = cells_or.value();

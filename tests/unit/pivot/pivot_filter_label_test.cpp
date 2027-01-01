@@ -131,7 +131,7 @@ TEST(PivotEvaluator, LabelContainsFilterDropsRecords) {
   table.mutable_active_filters().push_back(f);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.rows.size(), 1U);
@@ -151,7 +151,7 @@ TEST(PivotEvaluator, LabelBeginsWithFilterDropsRecords) {
   table.mutable_active_filters().push_back(f);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.rows.size(), 1U);
@@ -165,7 +165,7 @@ TEST(PivotEvaluator, AuthoredCaptionEqualFilterDropsRecords) {
   table.mutable_active_filters().push_back(decoded_filter(0, FilterType::LabelEqual, std::string("North")));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.rows.size(), 1U);
@@ -180,7 +180,7 @@ TEST(PivotEvaluator, AuthoredCaptionFilterIgnoresCase) {
   table.mutable_active_filters().push_back(decoded_filter(0, FilterType::LabelEqual, std::string("nOrTh")));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "North");
 }
@@ -192,7 +192,7 @@ TEST(PivotEvaluator, AuthoredCaptionNotContainsFilterDropsMatchingRecords) {
   table.mutable_active_filters().push_back(decoded_filter(0, FilterType::LabelNotContains, std::string("outh")));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "North");
 }
@@ -475,7 +475,7 @@ TEST(PivotEvaluator, AuthoredCaptionBetweenFilterKeepsTheInclusiveRange) {
       decoded_filter(1, FilterType::LabelBetween, std::string("A"), std::string("M")));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "Gadget");
   EXPECT_EQ(r_or.value().values[0][0][0].as_number(), 350.0);  // 50 + 300
@@ -488,7 +488,7 @@ TEST(PivotEvaluator, AuthoredCaptionFilterWithOutOfRangeFieldIsInert) {
   table.mutable_active_filters().push_back(decoded_filter(99, FilterType::LabelEqual, std::string("North")));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   EXPECT_EQ(r_or.value().rows.size(), 2U);
 }
 
@@ -503,7 +503,7 @@ TEST(PivotEvaluator, ManualFilterHidesItem) {
   };
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Only North survives.
@@ -528,7 +528,7 @@ TEST(PivotEvaluator, ManualFilterHidesTheBlankItem) {
   ASSERT_TRUE(table.fields()[0].items[0].name.empty());
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   const PivotLayoutOptions defaults;
@@ -555,7 +555,7 @@ TEST(PivotEvaluator, HidingPlaceholderSpelledTextKeepsTheBlankItem) {
   ASSERT_EQ(table.fields()[0].items[0].name, defaults.blank_item_label);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.rows.size(), 2U);
@@ -576,7 +576,7 @@ TEST(PivotEvaluator, UnnamedItemBoundByCacheIndexHidesItsValue) {
   ASSERT_TRUE(table.fields()[0].items[0].name.empty());
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 1U);
   EXPECT_EQ(r.rows[0].label, "North");
@@ -611,7 +611,7 @@ TEST(PivotEvaluator, ManualFilterMatchesNumericDisplayLabel) {
   table.mutable_fields()[2].items = {PivotItem{"300", /*visible=*/false}};
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   const std::size_t north = row_index(r, "North");
   const std::size_t south = row_index(r, "South");
@@ -628,7 +628,7 @@ TEST(PivotEvaluator, ManualFilterHidesNonIntegralNumericItem) {
   table.mutable_fields()[2].items = {PivotItem{display_string(Value::number(1.5)), /*visible=*/false}};
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   const std::size_t north = row_index(r, "North");
   ASSERT_NE(north, static_cast<std::size_t>(-1));
@@ -643,7 +643,7 @@ TEST(PivotEvaluator, ManualFilterHidesNumericItemBeyondIntegerRange) {
   table.mutable_fields()[2].items = {PivotItem{display_string(Value::number(1e20)), /*visible=*/false}};
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   const std::size_t south = row_index(r, "South");
   ASSERT_NE(south, static_cast<std::size_t>(-1));
@@ -664,7 +664,7 @@ TEST(PivotEvaluator, LabelContainsFilterMatchesNumericItemLabel) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 1U);
   EXPECT_EQ(r.rows[0].label, "South");
@@ -676,7 +676,7 @@ TEST(PivotEvaluator, AnItemListThatHidesNothingDoesNotChangeTheResult) {
   PivotTable unfiltered = build_sum_amount_table(/*row=*/{0}, /*col=*/{});
   unfiltered.set_grand_totals(/*rows=*/false, /*cols=*/false);
   auto baseline_or = evaluate(unfiltered, cache);
-  ASSERT_TRUE(static_cast<bool>(baseline_or)) << baseline_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(baseline_or)) << baseline_or.error().message();
 
   PivotTable listed = build_sum_amount_table(/*row=*/{0}, /*col=*/{});
   listed.set_grand_totals(/*rows=*/false, /*cols=*/false);
@@ -687,7 +687,7 @@ TEST(PivotEvaluator, AnItemListThatHidesNothingDoesNotChangeTheResult) {
   listed.mutable_fields()[0].items.push_back(PivotItem{"North", /*visible=*/true});
   listed.mutable_fields()[0].items.push_back(PivotItem{"South", /*visible=*/true});
   auto listed_or = evaluate(listed, cache);
-  ASSERT_TRUE(static_cast<bool>(listed_or)) << listed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(listed_or)) << listed_or.error().message();
 
   const PivotResult& baseline = baseline_or.value();
   const PivotResult& with_list = listed_or.value();
@@ -711,7 +711,7 @@ TEST(PivotEvaluator, OneFieldHidesTheBlankAndANamedItemTogether) {
   resolve_pivot_names(table, cache);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Only the text value spelled like the placeholder survives.
@@ -732,7 +732,7 @@ TEST(PivotEvaluator, AnUnlabelledHiddenItemBoundToAValueHidesThatValue) {
   table.mutable_fields()[0].items.push_back(std::move(unlabelled));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // North is gone; the blank group and the text value spelled like the
@@ -797,7 +797,7 @@ TEST(PivotEvaluator, AHiddenBoundItemHidesTheValueItBindsToNotItsLabel) {
     }
     resolve_pivot_names(table, cache);
     auto r_or = evaluate(table, cache);
-    EXPECT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+    EXPECT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
     double total = 0.0;
     if (r_or) {
       for (std::size_t i = 0; i < r_or.value().rows.size(); ++i) {
@@ -823,7 +823,7 @@ TEST(PivotEvaluator, ManualFilterMatchesANumericLabelAmongManyItems) {
   table.mutable_fields()[2].items.push_back(PivotItem{"300", /*visible=*/false});
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   const std::size_t south = row_index(r, "South");
   ASSERT_NE(south, static_cast<std::size_t>(-1));
@@ -878,7 +878,7 @@ TEST(PivotEvaluator, ManualFilterCostDoesNotFollowTheItemListLength) {
     const auto started = std::chrono::steady_clock::now();
     auto r_or = evaluate(table, cache);
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-    EXPECT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+    EXPECT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
     EXPECT_EQ(r_or.value().rows.size(), kRecords);
     return seconds;
   };
@@ -905,7 +905,7 @@ TEST(PivotEvaluator, LabelFilterResolvesFieldByCustomName) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Only the North records survive, so both the axis and the aggregate move.
@@ -933,7 +933,7 @@ TEST(PivotEvaluator, LabelFilterResolvesFieldByDataFieldName) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Only the Amount=100 record starts with "1".

@@ -236,7 +236,7 @@ std::vector<std::uint8_t> BuildPackageWithChartSheet() {
 TEST(OoxmlPassthroughRels, UnknownWorkbookRelsAreCaptured) {
   const std::vector<std::uint8_t> bytes = BuildPackageWithThemeAndCalcChain();
   auto load_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
   // The calcChain relationship is recognised and consumed with its part, so only the theme stays unknown.
   const std::vector<UnknownRelationship>& rels = load_or.value().workbook.unknown_workbook_rels();
   ASSERT_EQ(rels.size(), 1U);
@@ -247,7 +247,7 @@ TEST(OoxmlPassthroughRels, UnknownWorkbookRelsAreCaptured) {
 
 TEST(OoxmlPassthroughRels, UnknownSheetRelationshipsAndTargetsRoundTrip) {
   auto load_or = io::read_ooxml(SpanOf(BuildPackageWithUnknownSheetRelationship()));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
   ASSERT_EQ(load_or.value().workbook.sheet(0).unknown_relationships().size(), 1U);
   const UnknownRelationship& relationship = load_or.value().workbook.sheet(0).unknown_relationships().front();
   EXPECT_EQ(relationship.id, "rId9");
@@ -261,7 +261,7 @@ TEST(OoxmlPassthroughRels, UnknownSheetRelationshipsAndTargetsRoundTrip) {
   EXPECT_NE(controls->xml.find("r:id=\"rId9\""), std::string::npos);
 
   auto save_or = load_or.value().workbook.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
   ASSERT_TRUE(zip.has_entry("xl/controls/control1.xml"));
@@ -279,7 +279,7 @@ TEST(OoxmlPassthroughRels, UnknownSheetRelationshipsAndTargetsRoundTrip) {
 TEST(OoxmlPassthroughRels, ChartSheetIsAcceptedAndRoundTripsAsOpaqueSheet) {
   const std::vector<std::uint8_t> source_bytes = BuildPackageWithChartSheet();
   auto load_or = io::read_ooxml(SpanOf(source_bytes));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
   const Workbook& wb = load_or.value().workbook;
   ASSERT_EQ(wb.sheet_count(), 2U);
   EXPECT_EQ(wb.sheet(0).name(), "Data");
@@ -289,7 +289,7 @@ TEST(OoxmlPassthroughRels, ChartSheetIsAcceptedAndRoundTripsAsOpaqueSheet) {
   EXPECT_EQ(wb.sheet(1).opaque_ooxml_part_path(), "xl/chartsheets/sheet1.xml");
 
   auto save_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
   ASSERT_TRUE(zip.has_entry("xl/chartsheets/sheet1.xml"));
@@ -305,7 +305,7 @@ TEST(OoxmlPassthroughRels, ChartSheetIsAcceptedAndRoundTripsAsOpaqueSheet) {
   EXPECT_NE(rels.find("relationships/chartsheet\" Target=\"chartsheets/sheet1.xml\""), std::string::npos);
 
   auto roundtrip_or = io::read_ooxml(SpanOf(save_or.value()));
-  ASSERT_TRUE(static_cast<bool>(roundtrip_or)) << "second read failed: " << roundtrip_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(roundtrip_or)) << "second read failed: " << roundtrip_or.error().message();
   ASSERT_EQ(roundtrip_or.value().workbook.sheet_count(), 2U);
   EXPECT_TRUE(roundtrip_or.value().workbook.sheet(1).is_opaque_ooxml_sheet());
 }
@@ -313,12 +313,12 @@ TEST(OoxmlPassthroughRels, ChartSheetIsAcceptedAndRoundTripsAsOpaqueSheet) {
 TEST(OoxmlPassthroughRels, UnknownWorkbookRelsRoundTrip) {
   const std::vector<std::uint8_t> source_bytes = BuildPackageWithThemeAndCalcChain();
   auto load_or = io::read_ooxml(SpanOf(source_bytes));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
 
   // Save back through the writer and reopen the archive to inspect the
   // raw rels and content-types parts.
   auto save_or = load_or.value().workbook.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
   const std::vector<std::uint8_t>& out_bytes = save_or.value();
 
   io::ZipReader zip;
@@ -467,9 +467,9 @@ TEST(OoxmlPassthroughRels, ExtensionOnlyPivotCacheKeepsItsRelationshipAndStaleId
       {"xl/pivotCache/pivotCacheDefinition1.xml", cache_xml},
   });
   auto load_or = io::read_ooxml(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message();
   auto save_or = load_or.value().workbook.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message();
 
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
@@ -548,11 +548,11 @@ TEST(OoxmlPassthroughRels, SourceSheetIdsSurviveAndNewSheetsTakeFreshOnes) {
       {"xl/worksheets/sheet2.xml", sheet_xml},
   });
   auto load_or = io::read_ooxml(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message();
   Workbook& wb = load_or.value().workbook;
   wb.add_sheet("Third");
   auto save_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message();
 
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
@@ -664,9 +664,9 @@ std::string LegacyDrawingVml(const std::vector<std::uint8_t>& saved) {
 
 TEST(OoxmlSheetRelsIntegrity, CheckboxOnlyLegacyDrawingSurvivesAResave) {
   auto load_or = io::read_ooxml(SpanOf(BuildPackageWithCheckboxOnlyVml()));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message();
   auto save_or = load_or.value().workbook.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message();
   const std::string vml = LegacyDrawingVml(save_or.value());
   EXPECT_NE(vml.find("ObjectType=\"Checkbox\""), std::string::npos) << vml;
   io::ZipReader zip;
@@ -676,11 +676,11 @@ TEST(OoxmlSheetRelsIntegrity, CheckboxOnlyLegacyDrawingSurvivesAResave) {
 
 TEST(OoxmlSheetRelsIntegrity, NoteAddedBesideACheckboxKeepsBoth) {
   auto load_or = io::read_ooxml(SpanOf(BuildPackageWithCheckboxOnlyVml()));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message();
   Workbook& wb = load_or.value().workbook;
   wb.sheet(0).mutable_comments().push_back(CellComment{0, 0, "A", "note"});
   auto save_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message();
   const std::string vml = LegacyDrawingVml(save_or.value());
   EXPECT_NE(vml.find("ObjectType=\"Checkbox\""), std::string::npos) << vml;
   EXPECT_NE(vml.find("_x0000_s1025"), std::string::npos) << vml;
@@ -715,7 +715,7 @@ TEST(OoxmlSheetRelsIntegrity, TablePartRidMatchesItsOwnTableRelationship) {
   s.set_unknown_relationships({unknown});
 
   auto save_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
 
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
@@ -768,7 +768,7 @@ TEST(OoxmlSheetRelsIntegrity, MissingInternalTargetIsDroppedButValidPassthroughS
   wb.set_passthrough_parts({std::move(control)});
 
   auto save_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
 
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
@@ -797,7 +797,7 @@ TEST(OoxmlSheetRelsIntegrity, OnlyMissingInternalTargetProducesNoRelsPart) {
   wb.sheet(0).set_unknown_relationships({missing});
 
   auto save_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
 
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
@@ -814,7 +814,7 @@ TEST(OoxmlSheetRelsIntegrity, ExternalUnknownRelationshipSurvivesWithoutPayload)
   wb.sheet(0).set_unknown_relationships({external});
 
   auto save_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
 
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
@@ -845,7 +845,7 @@ TEST(OoxmlSheetRelsIntegrity, MissingInternalTargetDropsStrayReservedRelsPassthr
   wb.set_passthrough_parts({std::move(stray_rels)});
 
   auto save_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
 
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
@@ -868,7 +868,7 @@ TEST(OoxmlSheetRelsIntegrity, GeneratedStylesCollisionDropsUnknownRelationship) 
   wb.set_passthrough_parts({std::move(colliding_styles)});
 
   auto save_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
 
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
@@ -962,7 +962,7 @@ std::vector<std::uint8_t> BuildPackageWithTwoVmlDrawings(bool with_comments) {
 TEST(OoxmlSheetRelsIntegrity, TwoVmlDrawingRelationshipsBothSurviveRoundTrip) {
   const std::vector<std::uint8_t> source = BuildPackageWithTwoVmlDrawings(/*with_comments=*/true);
   auto load_or = io::read_ooxml(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
   const Sheet& loaded = load_or.value().workbook.sheet(0);
   // The comment geometry VML is the one <legacyDrawing> names, not
   // whichever kRelVmlDrawing relationship happened to be read last.
@@ -982,7 +982,7 @@ TEST(OoxmlSheetRelsIntegrity, TwoVmlDrawingRelationshipsBothSurviveRoundTrip) {
   EXPECT_TRUE(saw_hf_relationship) << "legacyDrawingHF's vmlDrawing relationship was dropped instead of preserved";
 
   auto save_or = load_or.value().workbook.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
 
@@ -1025,7 +1025,7 @@ TEST(OoxmlSheetRelsIntegrity, TwoVmlDrawingRelationshipsBothSurviveRoundTrip) {
 TEST(OoxmlSheetRelsIntegrity, HeaderFooterVmlWithoutCommentsSurvivesRoundTrip) {
   const std::vector<std::uint8_t> source = BuildPackageWithTwoVmlDrawings(/*with_comments=*/false);
   auto load_or = io::read_ooxml(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(load_or)) << "read failed: " << load_or.error().message();
   const Sheet& loaded = load_or.value().workbook.sheet(0);
   // No comments on this sheet, so no relationship is modelled as the
   // comment-VML slot.
@@ -1044,7 +1044,7 @@ TEST(OoxmlSheetRelsIntegrity, HeaderFooterVmlWithoutCommentsSurvivesRoundTrip) {
       << "the sole vmlDrawing relationship on a comment-less sheet must not be silently dropped";
 
   auto save_or = load_or.value().workbook.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
 
@@ -1093,7 +1093,7 @@ TEST(OoxmlSheetRelsIntegrity, UnknownRelationshipsOnlySheetDoesNotDuplicateRelsE
   wb.set_passthrough_parts(std::move(parts));
 
   auto save_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
 
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
@@ -1123,7 +1123,7 @@ TEST(OoxmlSheetRelsIntegrity, InternalOnlyHyperlinksProduceNoRelsPart) {
   s.mutable_hyperlinks().push_back(h);
 
   auto save_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save failed: " << save_or.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
   EXPECT_FALSE(zip.has_entry("xl/worksheets/_rels/sheet1.xml.rels"))
@@ -1131,7 +1131,7 @@ TEST(OoxmlSheetRelsIntegrity, InternalOnlyHyperlinksProduceNoRelsPart) {
 
   // The hyperlink itself still round-trips via its inline location=.
   auto reload_or = io::read_ooxml(SpanOf(save_or.value()));
-  ASSERT_TRUE(static_cast<bool>(reload_or)) << "reload failed: " << reload_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(reload_or)) << "reload failed: " << reload_or.error().message();
   ASSERT_EQ(reload_or.value().workbook.sheet(0).hyperlinks().size(), 1U);
   EXPECT_EQ(reload_or.value().workbook.sheet(0).hyperlinks()[0].location, "Sheet1!B2");
   EXPECT_TRUE(reload_or.value().workbook.sheet(0).hyperlinks()[0].target.empty());

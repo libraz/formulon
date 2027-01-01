@@ -45,9 +45,9 @@ Workbook BookWithSecondRunAt(std::size_t start) {
 
 TEST(XlsbCommentRunLimit, RunAtTheFieldMaximumIsWritten) {
   auto saved = write_xlsb_with_result(BookWithSecondRunAt(0xFFFFU));
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto loaded = read_xlsb(ByteSpan{saved.value().bytes.data(), saved.value().bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const std::vector<CellComment>& notes = loaded.value().workbook.sheet(1).comments();
   ASSERT_EQ(notes.size(), 1U);
   ASSERT_EQ(notes[0].runs.size(), 2U);
@@ -59,8 +59,8 @@ TEST(XlsbCommentRunLimit, RunPastTheFieldRefuses) {
   auto saved = write_xlsb_with_result(BookWithSecondRunAt(0x10000U));
   ASSERT_FALSE(static_cast<bool>(saved));
   EXPECT_EQ(saved.error().code, FormulonErrorCode::kIoFeatureNotWritable);
-  EXPECT_NE(saved.error().context.find("kind=comment_rich_text sheet_index=1"), std::string::npos)
-      << saved.error().context;
+  EXPECT_NE(saved.error().context().find("kind=comment_rich_text sheet_index=1"), std::string::npos)
+      << saved.error().context();
 }
 
 }  // namespace

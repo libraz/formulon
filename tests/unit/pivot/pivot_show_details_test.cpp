@@ -189,7 +189,7 @@ Grid WithHeader(const Grid& body) {
 
 std::size_t ShowDetails(Workbook& wb, CellAt at, std::size_t sheet = kPivotSheet) {
   auto shown = wb.show_pivot_details(sheet, 0U, at.row, at.col);
-  EXPECT_TRUE(static_cast<bool>(shown)) << (shown ? "" : shown.error().message);
+  EXPECT_TRUE(static_cast<bool>(shown)) << (shown ? "" : shown.error().message());
   return shown ? shown.value() : 0U;
 }
 
@@ -240,7 +240,7 @@ TEST(PivotShowDetails, FirstEvaluationKeepsCalculatedFieldValues) {
     const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
     eval::PivotFormulaEvaluator host;
     auto added = pivot::add_calculated_field(cache, {table.get()}, "Price", "Amt/Qty", host);
-    ASSERT_TRUE(static_cast<bool>(added)) << added.error().message;
+    ASSERT_TRUE(static_cast<bool>(added)) << added.error().message();
     ASSERT_EQ(added.value(), 4U);
   }
   pivot::PivotDataField price;
@@ -434,8 +434,8 @@ TEST(PivotShowDetails, EveryPivotEntryRefusesAMissingPivotAlike) {
   Workbook wb = PivotBook(RowsPivot({kRegion, kProduct}));
   const auto expect_past = [](const Error& error) {
     EXPECT_EQ(error.code, FormulonErrorCode::kIndexOutOfRange);
-    EXPECT_EQ(error.message, "pivot_index 1 is out of range (1 item)");
-    EXPECT_EQ(error.context, "pivot_index=1 count=1");
+    EXPECT_EQ(error.message(), "pivot_index 1 is out of range (1 item)");
+    EXPECT_EQ(error.context(), "pivot_index=1 count=1");
   };
   expect_past(wb.check_pivot_slot(kPivotSheet, 1U).error());
   expect_past(wb.show_pivot_details(kPivotSheet, 1U, 0U, 0U).error());
@@ -449,14 +449,14 @@ TEST(PivotShowDetails, EveryPivotEntryRefusesAMissingPivotAlike) {
   expect_past(wb.move_pivot(kPivotSheet, 1U, Sheet::kMaxRows, 0U).error());
   const Error outside = wb.move_pivot(kPivotSheet, 0U, Sheet::kMaxRows, 0U).error();
   EXPECT_EQ(outside.code, FormulonErrorCode::kInvalidArgument);
-  EXPECT_EQ(outside.message, "row and col lie outside the grid");
-  EXPECT_EQ(outside.context, "row=1048576 col=0");
+  EXPECT_EQ(outside.message(), "row and col lie outside the grid");
+  EXPECT_EQ(outside.context(), "row=1048576 col=0");
 
   wb.sheet(kPivotSheet).mutable_pivot_tables().push_back(nullptr);
   const auto expect_empty = [](const Error& error) {
     EXPECT_EQ(error.code, FormulonErrorCode::kEvalPivotInvalid);
-    EXPECT_EQ(error.message, "pivot table entry is NULL");
-    EXPECT_EQ(error.context, "sheet_index=1 pivot_index=1");
+    EXPECT_EQ(error.message(), "pivot table entry is NULL");
+    EXPECT_EQ(error.context(), "sheet_index=1 pivot_index=1");
   };
   expect_empty(wb.check_pivot_slot(kPivotSheet, 1U).error());
   expect_empty(wb.rename_pivot(kPivotSheet, 1U, "Other").error());

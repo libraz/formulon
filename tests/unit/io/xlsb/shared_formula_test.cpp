@@ -64,7 +64,7 @@ Workbook LoadFixture(std::uint32_t* undecoded = nullptr) {
   const std::vector<std::uint8_t> bytes =
       ReadFixtureFile(std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsb_shared_formula_groups.xlsb");
   auto result = read_xlsb(test::span_of(bytes));
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   if (!result) {
     return Workbook::create_empty();
   }
@@ -869,7 +869,7 @@ Workbook LoadSheet(const std::vector<std::uint8_t>& data, std::uint32_t* skipped
   parts.push_back({"xl/worksheets/sheet1.bin", body});
   parts.push_back({"xl/worksheets/sheet2.bin", SheetBinReal(1.0)});
   auto result = read_xlsb(SpanOf(BuildZip(parts)));
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   if (skipped != nullptr && result) {
     *skipped = result.value().skipped_feature_count;
   }
@@ -921,14 +921,15 @@ TEST(XlsbSharedFormula, FollowerTextIsCharged) {
   const std::uint64_t exact = 2U * kSheetLoadRowBytes + 4U * kSheetLoadCellBytes + std::string("=A2*10").size();
   Workbook fits = Workbook::create();
   auto ok = decode(fits, exact);
-  ASSERT_TRUE(static_cast<bool>(ok)) << ok.error().context;
+  ASSERT_TRUE(static_cast<bool>(ok)) << ok.error().context();
   EXPECT_EQ(fits.sheet(0).cell_at(1, 2)->formula_text, "=A2*10");
 
   Workbook over = Workbook::create();
   auto refused = decode(over, exact - 1U);
   ASSERT_FALSE(static_cast<bool>(refused));
   EXPECT_EQ(refused.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_NE(refused.error().context.find(" sheet_index=0 row=1 col=2"), std::string::npos) << refused.error().context;
+  EXPECT_NE(refused.error().context().find(" sheet_index=0 row=1 col=2"), std::string::npos)
+      << refused.error().context();
 }
 
 TEST(XlsbSharedFormula, MemberWithoutItsRecordKeepsTheCachedValue) {

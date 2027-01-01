@@ -150,7 +150,7 @@ TEST(ExternalLinkRenumber, XlsxSaveMatchesExcelsSave) {
     const Workbook saved = LoadRenumberSaved(row);
     Workbook authored = LoadRenumberAuthored(row);
     auto bytes = io::write_ooxml(authored);
-    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
     const Workbook reloaded = LoadBytes(bytes.value());
     EXPECT_EQ(StoredTargets(reloaded), StoredTargets(saved));
     EXPECT_EQ(CellFormulas(reloaded), CellFormulas(saved));
@@ -163,7 +163,7 @@ TEST(ExternalLinkRenumber, XlsbSaveMatchesExcelsSave) {
     const Workbook saved = LoadRenumberSaved(row);
     Workbook authored = LoadRenumberAuthored(row);
     auto bytes = io::xlsb::write_xlsb(authored);
-    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
     const Workbook reloaded = LoadXlsbBytes(bytes.value());
     EXPECT_EQ(StoredTargets(reloaded), StoredTargets(saved));
     EXPECT_EQ(CellFormulas(reloaded), CellFormulas(saved));
@@ -245,9 +245,9 @@ std::vector<std::string> StoredSheetFormulas(const std::vector<std::uint8_t>& pa
 void ExpectXlsbReopenAsExcel(const char* input_stem, const char* reopened_stem) {
   const Workbook input = LoadFixture(input_stem, ".xlsb");
   auto saved = io::write_ooxml(input);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto reloaded = io::read_ooxml(io::ByteSpan{saved.value().data(), saved.value().size()});
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   const Workbook excel = LoadFixture(reopened_stem, ".xlsx");
   EXPECT_EQ(StoredTargets(reloaded.value().workbook), StoredTargets(excel));
   const std::vector<std::uint8_t> excel_package =
@@ -284,7 +284,7 @@ TEST(ExternalLinkRenumber, AnXlsbBookNoXtiNamesIsDroppedOnSave) {
 std::vector<std::uint8_t> SaveRuleFixture(const std::string& stem, std::vector<std::uint8_t>* excel) {
   const Workbook input = LoadFixture(stem + "_input", ".xlsx");
   auto saved = io::write_ooxml(input);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   *excel = ReadFileBytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/" + stem + "_saved.xlsx");
   return saved ? saved.value() : std::vector<std::uint8_t>{};
 }
@@ -305,7 +305,7 @@ std::vector<std::string> LinkPartTargets(const Workbook& wb) {
 /// The stored link targets of a saved package, by file name, in stored order.
 std::vector<std::string> StoredTargetsOf(const std::vector<std::uint8_t>& package) {
   auto loaded = io::read_ooxml(io::ByteSpan{package.data(), package.size()});
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? LinkPartTargets(loaded.value().workbook) : std::vector<std::string>{};
 }
 
@@ -505,7 +505,7 @@ TEST(ExternalLinkRuleText, ARuleOverAnExternalNameIsStoredInTheLegacyBlockByBook
 TEST(ExternalLinkRuleText, AnExternalNameRuleIsStoredAsALegacyXlsbRecord) {
   const Workbook input = LoadFixture("external_link_renumber/rule_external_name_sum_input", ".xlsx");
   auto saved = io::xlsb::write_xlsb(input);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::vector<std::uint8_t> excel = ReadFileBytes(
       std::string(FORMULON_FIXTURES_DIR) + "/excel/external_link_renumber/rule_external_name_sum_saved.xlsb");
   const std::vector<std::string> excel_rules = RecordPayloads(ZipPart(excel, kRuleSheetBinPart), 463U);
@@ -526,7 +526,7 @@ TEST(ExternalLinkRuleText, AValidationOverAnExternalNameIsSpelledByBookPath) {
 TEST(ExternalLinkRuleText, AValidationOverAnExternalNameIsStoredAsAnXlsbRecord) {
   const Workbook input = LoadFixture("external_link_renumber/dv_external_name_input", ".xlsx");
   auto saved = io::xlsb::write_xlsb(input);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::vector<std::uint8_t> excel =
       ReadFileBytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/external_link_renumber/dv_external_name_saved.xlsb");
   const std::vector<std::string> excel_dvs = RecordPayloads(ZipPart(excel, kRuleSheetBinPart), 64U);
@@ -597,9 +597,9 @@ std::vector<std::string> LinkRelTargets(const std::vector<std::uint8_t>& package
 TEST(ExternalLinkXlsbToXlsx, LinksKeepTheirAbsoluteLocation) {
   const Workbook input = LoadFixture("external_link_renumber/xti_permuted_excel_input", ".xlsb");
   auto saved = io::write_ooxml(input);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto reloaded = io::read_ooxml(io::ByteSpan{saved.value().data(), saved.value().size()});
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   const Workbook excel = LoadFixture("external_link_renumber/xti_permuted_excel_reopened", ".xlsx");
   EXPECT_EQ(CellFormulas(reloaded.value().workbook), CellFormulas(excel));
   const std::vector<std::uint8_t> excel_package = ReadFileBytes(
@@ -637,7 +637,7 @@ TEST(ExternalLinkRelativeUrl, XlsxRoundTripKeepsTheRelativeUrl) {
     const std::vector<std::string> loaded = RelativeTargets(input);
     ExpectEveryLinkRelative(loaded);
     auto saved = io::write_ooxml(input);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(RelativeTargets(LoadBytes(saved.value())), loaded);
     EXPECT_NE(ZipPart(saved.value(), kLink1).find("<xxl21:relativeUrl r:id=\"rId3\"/>"), std::string::npos);
     const std::vector<std::string> ids = TextsBetween(ZipPart(saved.value(), kLink1Rels), "Id=\"", "\"");
@@ -649,7 +649,7 @@ TEST(ExternalLinkRelativeUrl, XlsxRoundTripKeepsTheRelativeUrl) {
 TEST(ExternalLinkRelativeUrl, ALinkWithoutOneWritesNone) {
   const Workbook input = LoadFixture("cf_dv_external_link/x14_cf_real_path_link", ".xlsx");
   auto saved = io::write_ooxml(input);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(ZipPart(saved.value(), kLink1).find("relativeUrl"), std::string::npos);
 }
 
@@ -659,7 +659,7 @@ TEST(ExternalLinkRelativeUrl, XlsxToXlsbKeepsTheRelativeUrl) {
   const std::vector<std::string> loaded = RelativeTargets(input);
   ExpectEveryLinkRelative(loaded);
   auto saved = io::xlsb::write_xlsb(input);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(RelativeTargets(LoadXlsbBytes(saved.value())), loaded);
 }
 
@@ -678,7 +678,7 @@ TEST(ExternalLinkRelativeUrl, XlsbReadMatchesTheXlsxTwinAndRoundTrips) {
   EXPECT_FALSE(third_loaded[1].empty());
   EXPECT_TRUE(third_loaded[2].empty());
   auto saved = io::xlsb::write_xlsb(third);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(RelativeTargets(LoadXlsbBytes(saved.value())), third_loaded);
 }
 
@@ -715,7 +715,7 @@ void ExpectHolderOrderAsExcel(const char* book) {
   const std::string stem = std::string("link_holder_order/") + book;
   const Workbook input = LoadFixture(stem, ".xlsx");
   auto saved = io::write_ooxml(input);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(LinkPartTargets(LoadBytes(saved.value())), LinkPartTargets(LoadFixture(stem + "_saved", ".xlsx")));
   const std::vector<std::string> excel_tables =
       TablePartFormulas(ReadFileBytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/" + stem + "_saved.xlsx"));
@@ -765,7 +765,7 @@ TEST(ExternalLinkRenumber, ARenumberedLinkIsRespelledInTheSavedChart) {
     const std::string stem = std::string("link_holder_order/") + book;
     const Workbook input = LoadFixture(stem, ".xlsx");
     auto saved = io::write_ooxml(input);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     const std::vector<std::string> formulas = ChartFormulas(LoadBytes(saved.value()));
     EXPECT_FALSE(formulas.empty());
     EXPECT_EQ(formulas, ChartFormulas(LoadFixture(stem + "_saved", ".xlsx")));
@@ -800,11 +800,11 @@ TEST(ExternalLinkRenumber, AChartKeepsItsBooksThroughAnXlsbSave) {
     ASSERT_FALSE(expected.empty());
     ASSERT_NE(expected, ChartFormulas(input));
     auto xlsb = io::xlsb::write_xlsb(input);
-    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
     const Workbook reopened = LoadXlsbBytes(xlsb.value());
     EXPECT_EQ(ChartFormulasByBook(reopened), expected);
     auto xlsx = io::write_ooxml(reopened);
-    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
     EXPECT_EQ(ChartFormulasByBook(LoadBytes(xlsx.value())), expected);
   }
 }
@@ -836,7 +836,7 @@ TEST(ExternalLinkRenumber, ASaveOfAReopenStoresExcelsOrder) {
     Workbook input = LoadFixture(row.input, ".xlsx");
     const Workbook reopened = LoadFixture(row.reopened, ".xlsx");
     auto bytes = io::write_ooxml(input);
-    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
     const Workbook reloaded = LoadBytes(bytes.value());
     EXPECT_EQ(StoredTargets(reloaded), StoredTargets(reopened));
     EXPECT_EQ(WithoutBookDirectories(CellFormulas(reloaded)), WithoutBookDirectories(CellFormulas(reopened)));
@@ -865,7 +865,7 @@ TEST(ExternalLinkRenumber, LoadedPartsKeepTheirPathsUntilTheNextSave) {
 TEST(ExternalLinkRenumber, SaveWritesEachLinkAtTheDensePathOfItsNumber) {
   Workbook wb = LoadFixture("external_link_renumber/out_of_use_order_authored", ".xlsx");
   auto bytes = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   const char* rels[] = {"xl/externalLinks/_rels/externalLink1.xml.rels",
                         "xl/externalLinks/_rels/externalLink2.xml.rels",
                         "xl/externalLinks/_rels/externalLink3.xml.rels"};
@@ -967,7 +967,7 @@ TEST(ExternalLinkPathMissing, SavesWriteTheRelationshipAsExcelDoes) {
       for (const char* extension : {".xlsx", ".xlsb"}) {
         SCOPED_TRACE(std::string(stem) + source + " -> " + extension);
         auto saved = std::string_view(extension) == ".xlsb" ? io::xlsb::write_xlsb(wb) : io::write_ooxml(wb);
-        ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+        ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
         const std::vector<std::uint8_t> excel = PathMissingBytes(stem, extension);
         for (std::size_t number = 1; number <= wb.external_links().size(); ++number) {
           const std::vector<std::string> ours =
@@ -1014,7 +1014,7 @@ TEST(ExternalLinkPathMissing, SavesEncodeTheTargetAsExcelDoes) {
       for (const char* extension : {".xlsx", ".xlsb"}) {
         SCOPED_TRACE(std::string(stem) + source + " -> " + extension);
         auto saved = std::string_view(extension) == ".xlsb" ? io::xlsb::write_xlsb(wb) : io::write_ooxml(wb);
-        ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+        ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
         const std::vector<std::uint8_t> excel = PathMissingBytes(saved_stem.c_str(), extension);
         EXPECT_EQ(Relationships(ZipPart(saved.value(), LinkRelsPart(1, extension).c_str())),
                   Relationships(ZipPart(excel, LinkRelsPart(1, extension).c_str())));

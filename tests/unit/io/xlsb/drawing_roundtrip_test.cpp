@@ -79,13 +79,13 @@ Bytes FixtureBytes() {
 
 Workbook Read(const Bytes& package) {
   auto read = read_xlsb(SpanOf(package));
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create_empty();
 }
 
 Bytes Write(const Workbook& wb) {
   auto written = write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message());
   return written ? std::move(written.value()) : Bytes{};
 }
 
@@ -117,12 +117,12 @@ ChartInsertOptions ColumnChart(const char* source) {
 
 template <typename T>
 T Must(Expected<T, Error> got) {
-  EXPECT_TRUE(static_cast<bool>(got)) << (got ? "" : got.error().message);
+  EXPECT_TRUE(static_cast<bool>(got)) << (got ? "" : got.error().message());
   return got ? std::move(got.value()) : T{};
 }
 
 void MustOk(const Expected<void, Error>& got) {
-  EXPECT_TRUE(static_cast<bool>(got)) << (got ? "" : got.error().message);
+  EXPECT_TRUE(static_cast<bool>(got)) << (got ? "" : got.error().message());
 }
 
 bool HasDrawingRel(const Sheet& sheet) {
@@ -319,12 +319,12 @@ TEST(XlsbDrawingRoundTrip, UneditedFixtureKeepsTheLink) {
 TEST(XlsbDrawingRoundTrip, XlsbToXlsxKeepsCharts) {
   const Workbook wb = Read(FixtureBytes());
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   const Bytes sheet_xml = Entry(xlsx.value(), "xl/worksheets/sheet1.xml");
   EXPECT_NE(std::string(sheet_xml.begin(), sheet_xml.end()).find("<drawing r:id="), std::string::npos);
 
   auto back = read_ooxml(SpanOf(xlsx.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   EXPECT_FALSE(back.value().workbook.sheet(0).drawing_rel_target().empty());
   EXPECT_EQ(Must(list_chart_parts(back.value().workbook, 0)).size(), 4U);
 }
@@ -427,7 +427,7 @@ TEST(XlsbDrawingRoundTrip, UnliftableDrawingStaysRetained) {
     EXPECT_TRUE(HasDrawingRel(sheet));
     auto refused = InsertImage(wb, 0);
     ASSERT_FALSE(static_cast<bool>(refused));
-    EXPECT_EQ(refused.error().code, FormulonErrorCode::kIoDrawingUnparseable) << refused.error().message;
+    EXPECT_EQ(refused.error().code, FormulonErrorCode::kIoDrawingUnparseable) << refused.error().message();
   }
 }
 

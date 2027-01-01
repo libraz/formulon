@@ -45,7 +45,7 @@ TEST(StylesWriter, NormalizesEmptyNamedStyleTablesWithoutMutatingModel) {
 
   const std::vector<std::uint8_t> bytes(xml.begin(), xml.end());
   auto round_or = read_styles(bytes);
-  ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message();
   ASSERT_EQ(round_or.value().cell_style_xfs.size(), 1U);
   EXPECT_EQ(round_or.value().cell_style_xfs[0].font_index, 0U);
   ASSERT_EQ(round_or.value().cell_styles.size(), 1U);
@@ -150,7 +150,7 @@ TEST(StylesWriter, RetainsUnmodelledTopLevelStyleSections) {
       "<extLst><ext uri=\"urn:test\"><x14:future/></ext></extLst>"
       "</styleSheet>";
   auto read_or = read_styles(std::vector<std::uint8_t>(source.begin(), source.end()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
 
   const std::string xml = write_styles(read_or.value());
   // `x14` names another namespace here, so it is read escaped, Ignorable list included.
@@ -165,7 +165,7 @@ TEST(StylesWriter, RetainsUnmodelledTopLevelStyleSections) {
   EXPECT_NE(xml.find("<extLst><ext uri=\"urn:test\"><_x14:future/></ext></extLst>"), std::string::npos) << xml;
 
   auto round_or = read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
-  ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message();
   EXPECT_EQ(round_or.value().colors_xml, read_or.value().colors_xml);
   EXPECT_TRUE(round_or.value().table_styles.present);
   EXPECT_EQ(round_or.value().table_styles.default_table_style, "TableStyleMedium2");
@@ -191,7 +191,7 @@ TEST(StylesWriter, CustomTableStylesRoundTripAfterDxfsBeforeColors) {
       "<colors><mruColors><color rgb=\"FF112233\"/></mruColors></colors>"
       "</styleSheet>";
   auto read_or = read_styles(std::vector<std::uint8_t>(source.begin(), source.end()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   const TableStylesSection& section = read_or.value().table_styles;
   EXPECT_EQ(section.default_table_style, "Corporate");
   ASSERT_EQ(section.styles.size(), 2U);
@@ -220,7 +220,7 @@ TEST(StylesWriter, CustomTableStylesRoundTripAfterDxfsBeforeColors) {
   EXPECT_NE(xml.find("<tableStyleElement type=\"firstRowStripe\" size=\"2\" dxfId=\"1\"/>"), std::string::npos);
 
   auto round_or = read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
-  ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message();
   EXPECT_EQ(write_styles(round_or.value()), xml);
 }
 
@@ -428,7 +428,7 @@ TEST(StylesWriter, InvalidDirectFontSizesUseDefaultWithoutMutatingModels) {
     }
 
     auto round_or = read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
-    ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message();
     ASSERT_EQ(round_or.value().fonts.size(), 1U);
     EXPECT_EQ(round_or.value().fonts[0].size, 11.0);
     ASSERT_EQ(round_or.value().dxfs.size(), 1U);
@@ -458,7 +458,7 @@ TEST(StylesWriter, KeepsAbsentAndFiniteDifferentialFontSizes) {
   EXPECT_EQ(absent_xml.substr(absent_dxf_begin, absent_dxf_end - absent_dxf_begin).find("<sz"), std::string::npos)
       << absent_xml;
   auto absent_round_or = read_styles(std::vector<std::uint8_t>(absent_xml.begin(), absent_xml.end()));
-  ASSERT_TRUE(static_cast<bool>(absent_round_or)) << absent_round_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(absent_round_or)) << absent_round_or.error().message();
   ASSERT_EQ(absent_round_or.value().dxfs.size(), 1U);
   EXPECT_FALSE(absent_round_or.value().dxfs[0].font.has_size);
   EXPECT_EQ(absent_round_or.value().dxfs[0].font.size, 11.0);
@@ -486,7 +486,7 @@ TEST(StylesWriter, KeepsAbsentAndFiniteDifferentialFontSizes) {
     EXPECT_EQ(std::signbit(table.fonts[0].size), std::signbit(size));
     EXPECT_EQ(std::signbit(table.dxfs[0].font.size), std::signbit(size));
     auto round_or = read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
-    ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message();
     ASSERT_EQ(round_or.value().fonts.size(), 1U);
     EXPECT_EQ(round_or.value().fonts[0].size, size);
     ASSERT_EQ(round_or.value().dxfs.size(), 1U);
@@ -559,7 +559,7 @@ TEST(StylesWriter, EmitsExplicitEmptyAlignment) {
   const std::string xml = write_styles(table);
   EXPECT_NE(xml.find("<alignment/>"), std::string::npos);
   auto round_or = read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
-  ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message();
   ASSERT_EQ(round_or.value().cell_xfs.size(), 1U);
   EXPECT_TRUE(round_or.value().cell_xfs[0].has_alignment);
 }
@@ -579,7 +579,7 @@ TEST(StylesWriter, EmitsExplicitAlignmentDefaults) {
   EXPECT_NE(xml.find("wrapText=\"0\""), std::string::npos);
   EXPECT_NE(xml.find("justifyLastLine=\"0\""), std::string::npos);
   auto round_or = read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
-  ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message();
   const CellXf& round = round_or.value().cell_xfs[0];
   EXPECT_TRUE(round.has_horizontal_align);
   EXPECT_TRUE(round.has_vertical_align);
@@ -631,7 +631,7 @@ TEST(StylesWriter, RoundTripsOptionalAlignmentAttributesIncludingExplicitDefault
 
   std::vector<std::uint8_t> bytes(xml.begin(), xml.end());
   auto round_or = read_styles(bytes);
-  ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(round_or)) << round_or.error().message();
   ASSERT_EQ(round_or.value().cell_xfs.size(), 2U);
   EXPECT_FALSE(round_or.value().cell_xfs[0].has_text_rotation);
   const CellXf& round = round_or.value().cell_xfs[1];
@@ -690,7 +690,7 @@ TEST(StylesWriter, RoundTripsThroughReader) {
   const std::string xml = write_styles(original);
   std::vector<std::uint8_t> bytes(xml.begin(), xml.end());
   auto round_or = read_styles(bytes);
-  ASSERT_TRUE(static_cast<bool>(round_or)) << "read failed: " << round_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(round_or)) << "read failed: " << round_or.error().message();
   const StylesTable& rt = round_or.value();
   ASSERT_EQ(rt.fonts.size(), 1U);
   EXPECT_EQ(rt.fonts[0].name, "Arial");
@@ -773,7 +773,7 @@ TEST(StylesWriter, ProtectionPresenceRoundTrips) {
   const std::string xml = write_styles(original);
   std::vector<std::uint8_t> bytes(xml.begin(), xml.end());
   auto round_or = read_styles(bytes);
-  ASSERT_TRUE(static_cast<bool>(round_or)) << "read failed: " << round_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(round_or)) << "read failed: " << round_or.error().message();
   const StylesTable& rt = round_or.value();
   ASSERT_EQ(rt.cell_xfs.size(), 3U);
   for (const CellXf& xf : rt.cell_xfs) {
@@ -813,7 +813,7 @@ TEST(StylesWriter, RoundTripsProtectionState) {
   const std::string xml = write_styles(original);
   std::vector<std::uint8_t> bytes(xml.begin(), xml.end());
   auto round_or = read_styles(bytes);
-  ASSERT_TRUE(static_cast<bool>(round_or)) << "read failed: " << round_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(round_or)) << "read failed: " << round_or.error().message();
   const StylesTable& rt = round_or.value();
   ASSERT_EQ(rt.cell_xfs.size(), 2U);
   EXPECT_FALSE(rt.cell_xfs[0].has_protection);
@@ -852,7 +852,7 @@ TEST(StylesWriter, RoundTripsThemeAndIndexedColors) {
 
   std::vector<std::uint8_t> bytes(xml.begin(), xml.end());
   auto round_or = read_styles(bytes);
-  ASSERT_TRUE(static_cast<bool>(round_or)) << "read failed: " << round_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(round_or)) << "read failed: " << round_or.error().message();
   const StylesTable& rt = round_or.value();
   ASSERT_EQ(rt.fonts.size(), 1U);
   EXPECT_EQ(rt.fonts[0].color.kind, ColorSpec::Kind::kTheme);
@@ -885,7 +885,7 @@ TEST(StylesWriter, RoundTripsFontVertAlignFamilyCharset) {
 
   std::vector<std::uint8_t> bytes(xml.begin(), xml.end());
   auto round_or = read_styles(bytes);
-  ASSERT_TRUE(static_cast<bool>(round_or)) << "read failed: " << round_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(round_or)) << "read failed: " << round_or.error().message();
   const StylesTable& rt = round_or.value();
   ASSERT_EQ(rt.fonts.size(), 1U);
   EXPECT_EQ(rt.fonts[0].vert_align, 1U);
@@ -919,7 +919,7 @@ TEST(StylesWriter, RoundTripsFontThemeScheme) {
 
   std::vector<std::uint8_t> bytes(xml.begin(), xml.end());
   auto round_or = read_styles(bytes);
-  ASSERT_TRUE(static_cast<bool>(round_or)) << "read failed: " << round_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(round_or)) << "read failed: " << round_or.error().message();
   const StylesTable& rt = round_or.value();
   ASSERT_EQ(rt.fonts.size(), 3U);
   EXPECT_EQ(rt.fonts[0].scheme, 2U);
@@ -940,7 +940,7 @@ TEST(StylesWriter, RoundTripsDxfThemeColor) {
   const std::string xml = write_styles(original);
   std::vector<std::uint8_t> bytes(xml.begin(), xml.end());
   auto round_or = read_styles(bytes);
-  ASSERT_TRUE(static_cast<bool>(round_or)) << "read failed: " << round_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(round_or)) << "read failed: " << round_or.error().message();
   const StylesTable& rt = round_or.value();
   ASSERT_EQ(rt.dxfs.size(), 1U);
   ASSERT_TRUE(rt.dxfs[0].has_font);
@@ -970,7 +970,7 @@ TEST(StylesWriter, RoundTripsDxfAlignmentAndProtection) {
 
   std::vector<std::uint8_t> bytes(xml.begin(), xml.end());
   auto round_or = read_styles(bytes);
-  ASSERT_TRUE(static_cast<bool>(round_or)) << "read failed: " << round_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(round_or)) << "read failed: " << round_or.error().message();
   const StylesTable& rt = round_or.value();
   ASSERT_EQ(rt.dxfs.size(), 1U);
   EXPECT_NE(rt.dxfs[0].alignment_xml.find("horizontal=\"center\""), std::string::npos);
@@ -993,7 +993,7 @@ TEST(StylesWriter, UnmodelledBorderAndXfContentSurvivesReadAndWrite) {
       "<horizontal style=\"thin\"><color rgb=\"FF000000\"/></horizontal></border></dxf></dxfs>"
       "</styleSheet>";
   auto read_or = read_styles(std::vector<std::uint8_t>(source.begin(), source.end()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   const std::string xml = write_styles(read_or.value());
   EXPECT_NE(xml.find("pivotButton=\"1\""), std::string::npos) << xml;
   EXPECT_NE(xml.find("<border outline=\"0\"><start style=\"thin\"/><end/><left/>"), std::string::npos) << xml;
@@ -1029,7 +1029,7 @@ TEST(StylesWriter, StyleXfWritesApplyAttributesOnlyForExcludedGroups) {
             "  </cellStyleXfs>");
 
   auto read_or = read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   ASSERT_EQ(read_or.value().cell_style_xfs.size(), 2U);
   for (std::size_t i = 0; i < 2U; ++i) {
     EXPECT_EQ(cell_xf_key(read_or.value().cell_style_xfs[i]), cell_xf_key(table.cell_style_xfs[i])) << i;

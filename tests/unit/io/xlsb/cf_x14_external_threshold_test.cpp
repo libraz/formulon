@@ -142,7 +142,7 @@ TEST(CfX14ExternalThreshold, RefErrorQualifiedByAnUnknownSheetStaysAnErrorLitera
   validation.formula1 = "Nope!#REF!>0";
   wb.sheet(first).mutable_validations().push_back(std::move(validation));
   auto written = xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{written.value().data(), written.value().size()})));
   auto entry = zip.read_entry("xl/worksheets/sheet1.bin");
@@ -166,7 +166,8 @@ TEST(CfX14ExternalThreshold, NameThresholdOnAnotherBookRefusesTheXlsbSave) {
   for (const char* fixture : {"ext_name_authored.xlsx", "ext_name_excel_saved.xlsx"}) {
     auto saved = SaveXlsb(fixture);
     ASSERT_FALSE(static_cast<bool>(saved)) << fixture;
-    EXPECT_EQ(saved.error().message, "XLSB conditional format threshold naming another workbook has no x14 record form")
+    EXPECT_EQ(saved.error().message(),
+              "XLSB conditional format threshold naming another workbook has no x14 record form")
         << fixture;
   }
 }

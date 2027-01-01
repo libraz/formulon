@@ -91,7 +91,7 @@ bool HasMerge(const Workbook& wb, const char* a1) {
 
 void ExpectCode(const Expected<void, Error>& result, FormulonErrorCode code) {
   ASSERT_FALSE(result.has_value());
-  EXPECT_EQ(result.error().code, code) << result.error().message;
+  EXPECT_EQ(result.error().code, code) << result.error().message();
 }
 
 std::string FilterXml(const Workbook& wb) {
@@ -129,7 +129,7 @@ void AddS(Workbook& wb, const char* ref) {
     table.columns.push_back(std::move(column));
   }
   const Expected<std::size_t, Error> added = wb.add_table(std::move(table));
-  ASSERT_TRUE(added.has_value()) << added.error().message;
+  ASSERT_TRUE(added.has_value()) << added.error().message();
 }
 
 // The four header-reference formulas of the measured setup, in F1:F4.
@@ -163,13 +163,13 @@ void ExpectHeaderFormulasRefError(const Workbook& wb) {
 
 std::vector<std::uint8_t> SaveXlsx(const Workbook& wb) {
   auto saved = io::write_ooxml(wb);
-  EXPECT_TRUE(saved.has_value()) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(saved.has_value()) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : std::vector<std::uint8_t>();
 }
 
 Workbook LoadXlsx(const std::vector<std::uint8_t>& bytes) {
   auto loaded = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(loaded.has_value()) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(loaded.has_value()) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create();
 }
 

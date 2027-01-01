@@ -55,13 +55,13 @@ Workbook LoadBytes(const std::vector<std::uint8_t>& bytes, bool xlsb) {
     const io::ByteSpan span{bytes.data(), bytes.size()};
     if (xlsb) {
       auto read = io::xlsb::read_xlsb(span);
-      EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+      EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
       if (read) {
         wb = std::move(read.value().workbook);
       }
     } else {
       auto read = io::read_ooxml(span);
-      EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+      EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
       if (read) {
         wb = std::move(read.value().workbook);
       }
@@ -78,7 +78,7 @@ Workbook LoadFixture(const std::string& name) {
 /// Saves `wb` in the container named by `xlsb` and reads it back.
 Workbook SaveAndReload(const Workbook& wb, bool xlsb) {
   auto written = xlsb ? io::xlsb::write_xlsb(wb) : io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message());
   return written ? LoadBytes(written.value(), xlsb) : Workbook::create_empty();
 }
 
@@ -207,7 +207,7 @@ TEST(ChartSave, HundredThousandPointChartSaveTime) {
   const auto start = std::chrono::steady_clock::now();
   auto written = io::write_ooxml(wb);
   const auto stop = std::chrono::steady_clock::now();
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(stop - start).count();
   std::printf("[ChartSave] 100000-point chart save: %lld ms\n", static_cast<long long>(ms));
   const Workbook saved = LoadBytes(written.value(), false);

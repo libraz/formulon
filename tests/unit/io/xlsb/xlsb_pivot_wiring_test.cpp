@@ -60,13 +60,13 @@ std::string Fixture(const std::string& relative) {
 Workbook LoadXlsx(const std::string& relative) {
   const tc::Bytes bytes = tc::ReadBytes(Fixture(relative));
   auto r = read_ooxml(SpanOf(bytes));
-  EXPECT_TRUE(r.has_value()) << relative << ": " << (r ? "" : r.error().message);
+  EXPECT_TRUE(r.has_value()) << relative << ": " << (r ? "" : r.error().message());
   return r ? std::move(r.value().workbook) : Workbook::create_empty();
 }
 
 Workbook LoadXlsb(const std::vector<std::uint8_t>& bytes) {
   auto r = read_xlsb(SpanOf(bytes));
-  EXPECT_TRUE(r.has_value()) << (r ? "" : r.error().message);
+  EXPECT_TRUE(r.has_value()) << (r ? "" : r.error().message());
   return r ? std::move(r.value().workbook) : Workbook::create_empty();
 }
 
@@ -263,7 +263,7 @@ TEST(XlsbPivotWiring, AnXlsxPivotIsWrittenAndReadBack) {
   const Workbook wb = LoadXlsx("xlsb_pivot_twins/B17_page_field.xlsx");
   ASSERT_EQ(PivotCount(wb), 1U);
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
   for (const auto& [name, bytes] : Parts(saved.value().bytes, "xl/pivot")) {
     EXPECT_FALSE(bytes.empty()) << name;
@@ -283,7 +283,7 @@ TEST(XlsbPivotWiring, AnUnchangedXlsbPivotIsWrittenFromItsRetainedParts) {
   const Workbook wb = LoadXlsb(source);
   ASSERT_EQ(PivotCount(wb), 1U);
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
   for (const auto& [name, bytes] : source_parts) {
     ASSERT_FALSE(bytes.empty()) << name;
@@ -302,7 +302,7 @@ TEST(XlsbPivotWiring, AnEditedXlsbPivotIsEncodedFromTheModel) {
   wb.sheet(0).pivot_tables().empty() ? wb.sheet(1).mutable_pivot_tables()[0]->set_data_caption("Changed")
                                      : wb.sheet(0).mutable_pivot_tables()[0]->set_data_caption("Changed");
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
   const auto written = Parts(saved.value().bytes, "xl/pivotTables/");
   ASSERT_EQ(written.size(), 1U);
@@ -331,7 +331,7 @@ TEST(XlsbPivotWiring, AnEditedTableIsWrittenFromItsProjection) {
     }
   }
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
   ExpectValidXlsb(saved.value().bytes);
   const Workbook reopened = LoadXlsb(saved.value().bytes);
@@ -354,12 +354,12 @@ TEST(XlsbPivotWiring, ARefreshedXlsbPivotIsWrittenFromTheModel) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(1U, 2U, 3U, Value::number(999.0))));
   for (const auto& cache : wb.pivot_caches()) {
     const auto refreshed = wb.refresh_pivot_cache(cache->cache_id(), eval::default_registry());
-    ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message;
+    ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message();
   }
   const std::vector<std::string> refreshed = PivotLines(wb);
   ASSERT_NE(std::find(refreshed.begin(), refreshed.end(), "field Region: s:West s:North s:East"), refreshed.end());
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
   ExpectValidXlsb(saved.value().bytes);
   EXPECT_EQ(PivotLines(LoadXlsb(saved.value().bytes)), refreshed);
@@ -451,20 +451,20 @@ TEST(XlsbPivotWiring, ARefreshedTablesFormatAreaKeepsItsItem) {
   }
   for (const auto& cache : wb.pivot_caches()) {
     const auto refreshed = wb.refresh_pivot_cache(cache->cache_id(), eval::default_registry());
-    ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message;
+    ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message();
   }
   EXPECT_EQ(selected(wb), before);
 
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
   ExpectValidXlsb(saved.value().bytes);
   const Workbook from_xlsb = LoadXlsb(saved.value().bytes);
   EXPECT_EQ(selected(from_xlsb), before);
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   auto from_xlsx = read_ooxml(SpanOf(xlsx.value()));
-  ASSERT_TRUE(from_xlsx.has_value()) << from_xlsx.error().message;
+  ASSERT_TRUE(from_xlsx.has_value()) << from_xlsx.error().message();
   EXPECT_EQ(selected(from_xlsx.value().workbook), selected(from_xlsb));
 }
 
@@ -477,7 +477,7 @@ TEST(XlsbPivotWiring, AnUnreadGroupPassesThroughWhole) {
   const Workbook wb = LoadXlsb(source);
   EXPECT_EQ(PivotCount(wb), 0U);
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   for (const auto& [name, bytes] : source_parts) {
     EXPECT_EQ(tc::ReadPart(saved.value().bytes, name), bytes) << name;
   }
@@ -492,7 +492,7 @@ TEST(XlsbPivotWiring, AnXlsxSaveLeavesAnUnreadGroupOutAndCountsIt) {
   const Workbook wb = LoadXlsb(source);
   ASSERT_EQ(PivotCount(wb), 0U);
   auto saved = write_ooxml_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 1U);
   for (const std::string& name : tc::ListParts(saved.value().bytes)) {
     EXPECT_EQ(name.find("pivot"), std::string::npos) << name;
@@ -523,7 +523,7 @@ TEST(XlsbPivotWiring, ATablePartRelatedTwiceStaysPassthrough) {
   const Workbook wb = LoadXlsb(doubled);
   EXPECT_EQ(PivotCount(wb), 0U);
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotTables/").size(), 1U);
   EXPECT_EQ(tc::ReadPart(saved.value().bytes, "xl/pivotTables/pivotTable1.bin"),
             tc::ReadPart(source, "xl/pivotTables/pivotTable1.bin"));
@@ -553,7 +553,7 @@ TEST(XlsbPivotWiring, ACacheRecordsRelatedUnderAnotherIdStaysPassthrough) {
   const Workbook wb = LoadXlsb(renamed);
   EXPECT_EQ(PivotCount(wb), 0U);
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
   for (const auto& [name, bytes] : Parts(renamed, "xl/pivot")) {
     EXPECT_EQ(tc::ReadPart(saved.value().bytes, name), bytes) << name;
@@ -578,7 +578,7 @@ TEST(XlsbPivotWiring, RemovingAPivotKeepsTheLaterPivotsRetainedParts) {
   copy->set_anchor(first.anchor_row(), first.anchor_col() + 20U, first.span_rows(), first.span_cols());
   source.sheet(sheet).add_pivot_table(std::move(copy));
   auto first_save = write_xlsb_with_result(source);
-  ASSERT_TRUE(first_save.has_value()) << first_save.error().message;
+  ASSERT_TRUE(first_save.has_value()) << first_save.error().message();
   ASSERT_EQ(first_save.value().diagnostics.deferred_feature_count, 0U);
 
   Workbook wb = LoadXlsb(first_save.value().bytes);
@@ -589,7 +589,7 @@ TEST(XlsbPivotWiring, RemovingAPivotKeepsTheLaterPivotsRetainedParts) {
   ASSERT_EQ(wb.sheet(sheet).pivot_tables().size(), 1U);
 
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
   const std::map<std::string, tc::Bytes> after = Parts(saved.value().bytes, "xl/pivotTables/");
   ASSERT_EQ(after.size(), 1U);
@@ -621,7 +621,7 @@ TEST(XlsbPivotWiring, ARemovedPivotsPartIsNotWrittenForAPivotAddedLater) {
   copy->set_anchor(first.anchor_row(), first.anchor_col() + 20U, first.span_rows(), first.span_cols());
   source.sheet(sheet).add_pivot_table(std::move(copy));
   auto first_save = write_xlsb_with_result(source);
-  ASSERT_TRUE(first_save.has_value()) << first_save.error().message;
+  ASSERT_TRUE(first_save.has_value()) << first_save.error().message();
 
   Workbook wb = LoadXlsb(first_save.value().bytes);
   ASSERT_EQ(wb.sheet(sheet).pivot_tables().size(), 2U);
@@ -651,7 +651,7 @@ TEST(XlsbPivotWiring, ARemovedPivotsPartIsNotWrittenForAPivotAddedLater) {
   };
 
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
   EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotTables/").size(), 3U);
   ExpectValidXlsb(saved.value().bytes);
@@ -659,7 +659,7 @@ TEST(XlsbPivotWiring, ARemovedPivotsPartIsNotWrittenForAPivotAddedLater) {
   EXPECT_EQ(sorted_names(reread, sheet), names);
 
   auto xlsx = write_ooxml_with_result(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   std::size_t xlsx_tables = 0;
   for (const std::string& name : tc::ListParts(xlsx.value().bytes)) {
     xlsx_tables += name.rfind("xl/pivotTables/pivotTable", 0) == 0 && name.size() > 4U &&
@@ -669,14 +669,14 @@ TEST(XlsbPivotWiring, ARemovedPivotsPartIsNotWrittenForAPivotAddedLater) {
   const std::vector<std::string> findings = formulon::test::ValidateXlsxPackage(SpanOf(xlsx.value().bytes));
   EXPECT_TRUE(findings.empty()) << (findings.empty() ? "" : findings.front());
   auto reopened = read_ooxml(SpanOf(xlsx.value().bytes));
-  ASSERT_TRUE(reopened.has_value()) << reopened.error().message;
+  ASSERT_TRUE(reopened.has_value()) << reopened.error().message();
   EXPECT_EQ(sorted_names(reopened.value().workbook, sheet), names);
 }
 
 TEST(XlsbPivotWiring, TablesOnOneCacheAcrossSheetsAreWrittenAsOneGroup) {
   const Workbook wb = TwoTablesOnOneCache();
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
   EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotTables/").size(), 2U);
   EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotCache/pivotCacheDefinition").size(), 1U);
@@ -704,7 +704,7 @@ TEST(XlsbPivotWiring, ARefusedTableLeavesTheOtherOnItsCache) {
       }
     }
     auto saved = write_xlsb_with_result(wb);
-    ASSERT_TRUE(saved.has_value()) << saved.error().message;
+    ASSERT_TRUE(saved.has_value()) << saved.error().message();
     EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 1U);
     EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotTables/").size(), 1U);
     EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotCache/pivotCacheDefinition").size(), 1U);
@@ -726,13 +726,13 @@ TEST(XlsbPivotWiring, ALaterFunctionOfACalculatedFieldKeepsItsName) {
   const tc::Bytes source = LaterFunctionField();
   ASSERT_EQ(BookNames(source), std::vector<std::string>{"_xlfn.XOR"});
   auto xlsx = write_ooxml(LoadXlsb(source));
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   for (const auto& [from_xlsx, named] : {std::pair{false, false}, std::pair{false, true}, std::pair{true, true}}) {
     SCOPED_TRACE(::testing::Message() << from_xlsx << named);
     Workbook wb = Workbook::create();
     if (from_xlsx) {
       auto read = read_ooxml(SpanOf(xlsx.value()));
-      ASSERT_TRUE(read.has_value()) << read.error().message;
+      ASSERT_TRUE(read.has_value()) << read.error().message();
       wb = std::move(read.value().workbook);
     } else {
       wb = LoadXlsb(source);
@@ -743,12 +743,12 @@ TEST(XlsbPivotWiring, ALaterFunctionOfACalculatedFieldKeepsItsName) {
       ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Another", "Sheet1!$A$1")));
     }
     auto saved = write_xlsb_with_result(wb);
-    ASSERT_TRUE(saved.has_value()) << saved.error().message;
+    ASSERT_TRUE(saved.has_value()) << saved.error().message();
     EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
     const auto definitions = Parts(saved.value().bytes, "xl/pivotCache/pivotCacheDefinition");
     ASSERT_EQ(definitions.size(), 1U);
     auto doc = decode_pivot_cache_definition(SpanOf(definitions.begin()->second));
-    ASSERT_TRUE(static_cast<bool>(doc)) << doc.error().message;
+    ASSERT_TRUE(static_cast<bool>(doc)) << doc.error().message();
     const auto& rgce = doc.value().fields.back().formula_rgce;
     ASSERT_TRUE(rgce.has_value());
     ASSERT_GE(rgce->size(), 5U);
@@ -772,7 +772,7 @@ TEST(XlsbPivotWiring, AKeptNameTokenTheWriterCannotEncodeIsCounted) {
   ASSERT_GT(PivotCount(wb), 0U);
   EXPECT_EQ(wb.pivot_caches()[0]->fields().back().formula, std::optional<std::string>("XOR(MAX(1))"));
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, PivotCount(wb));
   EXPECT_TRUE(Parts(saved.value().bytes, "xl/pivotCache/").empty());
 }
@@ -783,7 +783,7 @@ TEST(XlsbPivotWiring, AnUnreadCacheThatNamesARecordIsLeftOutAndCounted) {
   const Workbook wb = LoadXlsb(source);
   ASSERT_EQ(wb.pivot_caches().size(), 0U);
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 1U);
   EXPECT_TRUE(Parts(saved.value().bytes, "xl/pivot").empty());
   ExpectValidXlsb(saved.value().bytes);
@@ -802,7 +802,7 @@ TEST(XlsbPivotWiring, AnEditedGroupBesideRetainedOnesTakesFreePartNumbers) {
     }
   }
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
   EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotTables/").size(), 3U);
   EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotCache/pivotCacheDefinition").size(), 3U);
@@ -819,7 +819,7 @@ TEST(XlsbPivotWiring, AnUnchangedCacheWithoutTablesIsKept) {
     wb.sheet(s).mutable_pivot_tables().clear();
   }
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
   const auto definitions = Parts(source, "xl/pivotCache/pivotCacheDefinition");
   ASSERT_EQ(definitions.size(), 1U);
@@ -845,7 +845,7 @@ TEST(XlsbPivotWiring, ARefusedCacheWithoutTablesIsCounted) {
   auto saved = write_xlsb_with_result(wb);
   set_structured_log_min_level(StructuredLogLevel::kOff);
   set_structured_log_sink(nullptr);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 1U);
   EXPECT_NE(log.find("\"event\":\"xlsb.writer.pivot_deferred\""), std::string::npos) << log;
   EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotCache/pivotCacheDefinition").size(), 1U);
@@ -995,7 +995,7 @@ TEST(XlsbPivotWiring, AnEditedPivotsFormatsFollowTheDxfRenumbering) {
   ASSERT_TRUE(dropped);
   table->set_data_caption("Changed");
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   const Workbook back = LoadXlsb(saved.value().bytes);
   const pivot::PivotTable* reread = nullptr;
   for (std::size_t s = 0; s < back.sheet_count() && reread == nullptr; ++s) {
@@ -1022,7 +1022,7 @@ std::vector<tc::Bytes> ItemTables(const tc::Bytes& definition) {
   while (cursor.size > 0U) {
     auto rec = read_record(cursor);
     if (!rec) {
-      ADD_FAILURE() << rec.error().message;
+      ADD_FAILURE() << rec.error().message();
       break;
     }
     if (rec.value().type == pivot_records::kBeginPCDFAtbl) {
@@ -1040,7 +1040,7 @@ void ExpectMixedTwinWritten(const std::string& stem) {
   const Workbook wb = LoadXlsx("xlsb_pivot_mixed/" + stem + ".xlsx");
   ASSERT_EQ(PivotCount(wb), 1U) << stem;
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U) << stem;
   const tc::Bytes excel = tc::ReadBytes(Fixture("xlsb_pivot_mixed/" + stem + ".xlsb"));
   EXPECT_EQ(tc::ReadPart(saved.value().bytes, kMixedRecords), tc::ReadPart(excel, kMixedRecords)) << stem;

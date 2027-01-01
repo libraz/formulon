@@ -10,7 +10,9 @@
 #define FORMULON_UTILS_ERROR_H_
 
 #include <cstdint>
+#include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace formulon {
@@ -136,34 +138,47 @@ enum class FormulonErrorCode : int32_t {
 /// Structured error payload returned by every fallible internal API.
 ///
 /// The engine never throws; instead the usual return type is
-/// `Expected<T, Error>` (see `expected.h`). `context` carries an optional
+/// `Expected<T, Error>` (see `expected.h`). `context()` carries an optional
 /// free-form `key=value` string intended for logging and diagnostics; the
-/// top-level `message` must stay concise and in English.
-struct Error {
+/// top-level `message()` must stay concise and in English.
+///
+/// The texts live behind one pointer, so passing an error up a call chain
+/// moves a code and a pointer instead of two strings at every return. When
+/// that block cannot be allocated, the error keeps its code and loses its
+/// texts.
+class Error {
+ public:
+  Error() noexcept = default;
+  Error(FormulonErrorCode error_code, std::string message, std::string context);
+  Error(const Error& other);
+  Error(Error&& other) noexcept = default;
+  Error& operator=(const Error& other);
+  Error& operator=(Error&& other) noexcept = default;
+  ~Error() = default;
+
+  const std::string& message() const noexcept;
+  const std::string& context() const noexcept;
+
+  void set_message(std::string message);
+  void append_context(std::string_view text);
+
   FormulonErrorCode code = FormulonErrorCode::kInternalError;
-  std::string message;
-  std::string context;
+
+ private:
+  struct Texts;
+  struct DropTexts {
+    void operator()(Texts* texts) const noexcept;
+  };
+  /// The text block, allocated on first use; nullptr when that fails.
+  Texts* texts() noexcept;
+
+  std::unique_ptr<Texts, DropTexts> texts_;
 };
 
-/// Builds an `Error` with the given code and message.
-inline Error make_error(FormulonErrorCode code, std::string message) {
-  Error err;
-  err.code = code;
-  err.message = std::move(message);
-  return err;
-}
-
 /// Builds an `Error` with the given code, message and free-form context.
-inline Error make_error(FormulonErrorCode code, std::string message, std::string context) {
-  Error err;
-  err.code = code;
-  err.message = std::move(message);
-  err.context = std::move(context);
-  return err;
-}
-
-/// Literal-text overloads, defined out of line so a call site passes two
-/// pointers instead of materialising both strings inline.
+/// Defined out of line, with literal-text overloads, to keep call sites small.
+Error make_error(FormulonErrorCode code, std::string message);
+Error make_error(FormulonErrorCode code, std::string message, std::string context);
 Error make_error(FormulonErrorCode code, const char* message);
 Error make_error(FormulonErrorCode code, const char* message, const char* context);
 Error make_error(FormulonErrorCode code, const char* message, std::string context);

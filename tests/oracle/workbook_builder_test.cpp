@@ -165,7 +165,7 @@ TEST(WorkbookBuilder, BuildsCacheAndTableFromSpec) {
   const JsonValue spec = build_smoke_spec();
 
   auto built_or = build_pivot_from_spec(spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   const BuiltPivot& built = built_or.value();
 
   // Cache: 2 fields, 4 records.
@@ -185,11 +185,11 @@ TEST(WorkbookBuilder, BuildsCacheAndTableFromSpec) {
 TEST(WorkbookBuilder, EvaluateAndLayoutProduceAggregatedGrid) {
   const JsonValue spec = build_smoke_spec();
   auto built_or = build_pivot_from_spec(spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   const BuiltPivot& built = built_or.value();
 
   auto result_or = pivot::evaluate(built.table, built.cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const pivot::PivotResult& result = result_or.value();
 
   // Two row leaves: North (100 + 50 = 150), South (200 + 25 = 225).
@@ -209,7 +209,7 @@ TEST(WorkbookBuilder, EvaluateAndLayoutProduceAggregatedGrid) {
   // (row 0, col 0). Flatten the data cells into a {(r,c) -> value} grid
   // relative to the anchor and confirm the aggregated numbers appear.
   auto cells_or = pivot::layout(built.table, result);
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   const pivot::PivotCells& cells = cells_or.value();
 
   std::vector<double> data_values;
@@ -256,11 +256,11 @@ TEST(WorkbookBuilder, FormulaProbePinsDirectRefBranch) {
   const JsonValue probe_spec = jobj(std::move(root));
 
   auto built_or = build_pivot_from_spec(probe_spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   BuiltPivot built = std::move(built_or.value());
 
   auto results_or = evaluate_pivot_formula_probes(&built, probe_spec);
-  ASSERT_TRUE(static_cast<bool>(results_or)) << results_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(results_or)) << results_or.error().message();
   ASSERT_EQ(results_or.value().size(), 1U);
   EXPECT_EQ(results_or.value()[0].id, "unknown_field_ref");
   ASSERT_TRUE(results_or.value()[0].value.is_error());
@@ -279,10 +279,10 @@ TEST(WorkbookBuilder, FormulaProbePinsValueAxisRefBranch) {
   root["pivot"] = jobj(std::move(pivot));
   const JsonValue probe_spec = jobj(std::move(root));
   auto built_or = build_pivot_from_spec(probe_spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   BuiltPivot built = std::move(built_or.value());
   auto results_or = evaluate_pivot_formula_probes(&built, probe_spec);
-  ASSERT_TRUE(static_cast<bool>(results_or)) << results_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(results_or)) << results_or.error().message();
   ASSERT_EQ(results_or.value().size(), 1U);
   ASSERT_TRUE(results_or.value()[0].value.is_error());
   EXPECT_EQ(results_or.value()[0].value.as_error(), ErrorCode::Ref);
@@ -302,10 +302,10 @@ TEST(WorkbookBuilder, FormulaProbePinsPageAxisRefBranch) {
   root["pivot"] = jobj(std::move(pivot));
   const JsonValue probe_spec = jobj(std::move(root));
   auto built_or = build_pivot_from_spec(probe_spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   BuiltPivot built = std::move(built_or.value());
   auto results_or = evaluate_pivot_formula_probes(&built, probe_spec);
-  ASSERT_TRUE(static_cast<bool>(results_or)) << results_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(results_or)) << results_or.error().message();
   ASSERT_EQ(results_or.value().size(), 1U);
   ASSERT_TRUE(results_or.value()[0].value.is_error());
   EXPECT_EQ(results_or.value()[0].value.as_error(), ErrorCode::Ref);
@@ -349,11 +349,11 @@ TEST(WorkbookBuilder, CountAggregationCountsNonBlankRegardlessOfType) {
   });
 
   auto built_or = build_pivot_from_spec(spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   const BuiltPivot& built = built_or.value();
 
   auto result_or = pivot::evaluate(built.table, built.cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const pivot::PivotResult& result = result_or.value();
 
   ASSERT_EQ(result.rows.size(), 2U);
@@ -428,7 +428,7 @@ JsonValue build_locale_sensitive_print_spec() {
 TEST(WorkbookBuilder, ExplicitProfileControlsFormulaBeforePivotLabels) {
   for (const auto& [id, profile] : all_excel_profiles()) {
     auto built_or = build_pivot_from_spec(build_locale_sensitive_pivot_spec(), profile);
-    ASSERT_TRUE(static_cast<bool>(built_or)) << id << ": " << built_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(built_or)) << id << ": " << built_or.error().message();
     const BuiltPivot& built = built_or.value();
 
     EXPECT_TRUE(same_profile(built.workbook->excel_profile(), profile)) << id;
@@ -447,7 +447,7 @@ TEST(WorkbookBuilder, ExplicitProfileControlsFormulaBeforePivotLabels) {
 TEST(WorkbookBuilderPrint, ExplicitProfileControlsFormulaBeforePagination) {
   for (const auto& [id, profile] : all_excel_profiles()) {
     auto built_or = build_print_from_spec(build_locale_sensitive_print_spec(), profile);
-    ASSERT_TRUE(static_cast<bool>(built_or)) << id << ": " << built_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(built_or)) << id << ": " << built_or.error().message();
     const BuiltPrint& built = built_or.value();
 
     EXPECT_TRUE(same_profile(built.workbook->excel_profile(), profile)) << id;
@@ -496,11 +496,11 @@ TEST(WorkbookBuilder, FormulaSourceCellCountsAsNonBlankLikeAnyError) {
   // cells at all -- North=3, South=2, total=5.
   const JsonValue spec = build_error_in_value_column_spec("Count");
   auto built_or = build_pivot_from_spec(spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   const BuiltPivot& built = built_or.value();
 
   auto result_or = pivot::evaluate(built.table, built.cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const pivot::PivotResult& result = result_or.value();
 
   ASSERT_EQ(result.rows.size(), 2U);
@@ -521,11 +521,11 @@ TEST(WorkbookBuilder, SumAggregationPropagatesFormulaSourceError) {
   // normally.
   const JsonValue spec = build_error_in_value_column_spec("Sum");
   auto built_or = build_pivot_from_spec(spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   const BuiltPivot& built = built_or.value();
 
   auto result_or = pivot::evaluate(built.table, built.cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const pivot::PivotResult& result = result_or.value();
 
   ASSERT_EQ(result.rows.size(), 2U);
@@ -553,11 +553,11 @@ TEST(WorkbookBuilder, CountNumbersAggregationExcludesFormulaSourceError) {
   // would -- North=2, South=2, total=4.
   const JsonValue spec = build_error_in_value_column_spec("CountNumbers");
   auto built_or = build_pivot_from_spec(spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   const BuiltPivot& built = built_or.value();
 
   auto result_or = pivot::evaluate(built.table, built.cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const pivot::PivotResult& result = result_or.value();
 
   ASSERT_EQ(result.rows.size(), 2U);
@@ -606,11 +606,11 @@ TEST(WorkbookBuilder, FormulaSourceErrorCrossedWithColumnFieldStaysInItsOwnCell)
   });
 
   auto built_or = build_pivot_from_spec(spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   const BuiltPivot& built = built_or.value();
 
   auto result_or = pivot::evaluate(built.table, built.cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const pivot::PivotResult& result = result_or.value();
 
   ASSERT_EQ(result.rows.size(), 2U);
@@ -716,11 +716,11 @@ TEST(WorkbookBuilderPrint, WideTableWrapsOntoFurtherPageColumns) {
   });
 
   auto built_or = build_print_from_spec(spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   const BuiltPrint& built = built_or.value();
 
   auto pag_or = print::paginate(*built.workbook, built.sheet_index);
-  ASSERT_TRUE(static_cast<bool>(pag_or)) << pag_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(pag_or)) << pag_or.error().message();
   const print::PaginationResult& pag = pag_or.value();
 
   // A single row of content never breaks horizontally.
@@ -753,11 +753,11 @@ TEST(WorkbookBuilderPrint, TallTableForcesHorizontalBreak) {
   });
 
   auto built_or = build_print_from_spec(spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   const BuiltPrint& built = built_or.value();
 
   auto pag_or = print::paginate(*built.workbook, built.sheet_index);
-  ASSERT_TRUE(static_cast<bool>(pag_or)) << pag_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(pag_or)) << pag_or.error().message();
   const print::PaginationResult& pag = pag_or.value();
 
   // Single-column print area: no vertical break.
@@ -792,11 +792,11 @@ TEST(WorkbookBuilderPrint, ManualRowBreakIsHonored) {
   });
 
   auto built_or = build_print_from_spec(spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   const BuiltPrint& built = built_or.value();
 
   auto pag_or = print::paginate(*built.workbook, built.sheet_index);
-  ASSERT_TRUE(static_cast<bool>(pag_or)) << pag_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(pag_or)) << pag_or.error().message();
   const print::PaginationResult& pag = pag_or.value();
 
   // The 1-based row 5 manual break converts to a 0-based break before
@@ -828,11 +828,11 @@ TEST(WorkbookBuilderPrint, FitToWidthCollapsesVerticalBreaks) {
   });
 
   auto built_or = build_print_from_spec(spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   const BuiltPrint& built = built_or.value();
 
   auto pag_or = print::paginate(*built.workbook, built.sheet_index);
-  ASSERT_TRUE(static_cast<bool>(pag_or)) << pag_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(pag_or)) << pag_or.error().message();
   const print::PaginationResult& pag = pag_or.value();
 
   // Fit-to-1-page-wide shrinks the columns until they all fit: no
@@ -857,7 +857,7 @@ TEST(WorkbookBuilderPrint, HiddenColumnCarriesNoWidthOfItsOwn) {
   });
 
   auto built_or = build_print_from_spec(spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   const SheetLayout& layout = built_or.value().workbook->sheet(built_or.value().sheet_index).layout();
 
   ASSERT_EQ(layout.columns.size(), 2U);
@@ -883,7 +883,7 @@ TEST(WorkbookBuilderPrint, HiddenRowCarriesNoHeightOfItsOwn) {
   });
 
   auto built_or = build_print_from_spec(spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   const SheetLayout& layout = built_or.value().workbook->sheet(built_or.value().sheet_index).layout();
 
   ASSERT_EQ(layout.row_overrides.size(), 1U);
@@ -908,7 +908,7 @@ TEST(WorkbookBuilderPrint, HidingAndSizingTheSameColumnStayIndependent) {
   });
 
   auto built_or = build_print_from_spec(spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   const SheetLayout& layout = built_or.value().workbook->sheet(built_or.value().sheet_index).layout();
 
   // The hidden span must come first: both pagination and ColumnWidthChars
@@ -938,11 +938,11 @@ TEST(WorkbookBuilderPrint, HiddenColumnIsNotMaskedByAWidthSpanCoveringIt) {
   });
 
   auto built_or = build_print_from_spec(spec, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   const BuiltPrint& built = built_or.value();
 
   auto with_hidden = print::paginate(*built.workbook, built.sheet_index);
-  ASSERT_TRUE(static_cast<bool>(with_hidden)) << with_hidden.error().message;
+  ASSERT_TRUE(static_cast<bool>(with_hidden)) << with_hidden.error().message();
 
   // Same sheet without the hidden columns: three fewer wide columns have to
   // fit, so the two pagination results cannot coincide.
@@ -956,9 +956,9 @@ TEST(WorkbookBuilderPrint, HiddenColumnIsNotMaskedByAWidthSpanCoveringIt) {
                 })},
   });
   auto visible_built = build_print_from_spec(visible, win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(visible_built)) << visible_built.error().message;
+  ASSERT_TRUE(static_cast<bool>(visible_built)) << visible_built.error().message();
   auto without_hidden = print::paginate(*visible_built.value().workbook, visible_built.value().sheet_index);
-  ASSERT_TRUE(static_cast<bool>(without_hidden)) << without_hidden.error().message;
+  ASSERT_TRUE(static_cast<bool>(without_hidden)) << without_hidden.error().message();
 
   EXPECT_LT(with_hidden.value().page_count, without_hidden.value().page_count);
 }
@@ -1012,7 +1012,7 @@ TEST(WorkbookBuilder, SheetIndicesFollowDeclarationOrderNotSheetName) {
   ASSERT_TRUE(spec_or.has_value()) << spec_or.error().message;
 
   auto built_or = build_print_from_spec(spec_or.value(), win_365_ja_jp_profile());
-  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(built_or)) << built_or.error().message();
   const BuiltPrint& built = built_or.value();
 
   ASSERT_EQ(built.workbook->sheet_count(), 2U);
@@ -1031,7 +1031,7 @@ TEST(WorkbookBuilder, TheGivenClockDatesTheFormulas) {
 
   auto built =
       build_print_from_spec(spec.value(), win_365_ja_jp_profile(), date_time::CivilTime{{2020, 1U, 1U}, {12U, 0U, 0U}});
-  ASSERT_TRUE(static_cast<bool>(built)) << built.error().message;
+  ASSERT_TRUE(static_cast<bool>(built)) << built.error().message();
   const Cell* cell = built.value().workbook->sheet(0).cell_at(0U, 0U);
   ASSERT_NE(cell, nullptr);
   ASSERT_TRUE(cell->cached_value.is_number());
@@ -1042,7 +1042,7 @@ TEST(CaptureClock, ReadsTheTimeAGoldenStates) {
   auto record = parse_json(R"json({"generated_at": "2026-10-09T13:23:35Z"})json");
   ASSERT_TRUE(record.has_value()) << record.error().message;
   auto clock = capture_clock(record.value());
-  ASSERT_TRUE(static_cast<bool>(clock)) << clock.error().message;
+  ASSERT_TRUE(static_cast<bool>(clock)) << clock.error().message();
   EXPECT_TRUE(date_time::same_civil_time(clock.value(), date_time::CivilTime{{2026, 10U, 9U}, {13U, 23U, 35U}}));
 }
 

@@ -99,11 +99,11 @@ void ExpectSavedPartsParse(const char* fixture) {
   ASSERT_FALSE(original.empty()) << "fixture not readable: " << fixture;
 
   auto read = io::read_ooxml(test::span_of(original));
-  ASSERT_TRUE(static_cast<bool>(read)) << fixture << ": read failed: " << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << fixture << ": read failed: " << read.error().message();
   Workbook wb = std::move(read.value().workbook);
 
   const auto saved = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved)) << fixture << ": save failed: " << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << fixture << ": save failed: " << saved.error().message();
 
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(test::span_of(saved.value()))))

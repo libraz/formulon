@@ -82,7 +82,7 @@ std::set<std::string> ListEntries(const std::vector<std::uint8_t>& archive_bytes
 TEST(OoxmlMinimalWriter, RoundTripContainsAllRequiredParts) {
   Workbook wb = Workbook::create();
   auto result = wb.save();
-  ASSERT_TRUE(static_cast<bool>(result)) << "save() failed: " << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << "save() failed: " << result.error().message();
   const std::vector<std::uint8_t>& bytes = result.value();
 
   const std::set<std::string> entries = ListEntries(bytes);
@@ -102,7 +102,7 @@ TEST(OoxmlMinimalWriter, LiteralTextUsesDeduplicatedSharedStrings) {
   sheet.set_cell_value(2U, 0U, Value::text("unique"));
 
   auto saved = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::set<std::string> entries = ListEntries(saved.value());
   EXPECT_TRUE(entries.count("xl/sharedStrings.xml") == 1);
 
@@ -115,7 +115,7 @@ TEST(OoxmlMinimalWriter, LiteralTextUsesDeduplicatedSharedStrings) {
   EXPECT_EQ(sheet_xml.find("inlineStr"), std::string::npos) << sheet_xml;
 
   auto loaded = io::read_ooxml(SpanOf(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   EXPECT_EQ(loaded.value().workbook.sheet(0).cell_at(0U, 0U)->cached_value.as_text(), "repeat");
   EXPECT_EQ(loaded.value().workbook.sheet(0).cell_at(1U, 0U)->cached_value.as_text(), "repeat");
   EXPECT_EQ(loaded.value().workbook.sheet(0).cell_at(2U, 0U)->cached_value.as_text(), "unique");
@@ -205,7 +205,7 @@ TEST(CellRoundTrip, NumberSavesAndExtracts) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0U, 0U, Value::number(42.5));
   auto result = wb.save();
-  ASSERT_TRUE(static_cast<bool>(result)) << "save() failed: " << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << "save() failed: " << result.error().message();
 
   const std::string body = ExtractEntry(result.value(), "xl/worksheets/sheet1.xml");
   ASSERT_FALSE(body.empty());
@@ -309,7 +309,7 @@ TEST(SpillRoundTrip, ScalarReplacementRemovesArrayMarkupAndUnmasksCells) {
   EXPECT_EQ(body.find("t=\"array\""), std::string::npos) << body;
 
   auto loaded_or = io::read_ooxml(SpanOf(saved_or.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message();
   const Cell* a2 = loaded_or.value().workbook.sheet(0).cell_at(1U, 0U);
   ASSERT_NE(a2, nullptr);
   EXPECT_EQ(a2->cached_value, Value::number(7.0));

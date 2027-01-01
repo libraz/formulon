@@ -90,7 +90,7 @@ Workbook LoadFixture() {
     return Workbook::create_empty();
   }
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << (result_or ? "" : result_or.error().message());
   if (!result_or) {
     return Workbook::create_empty();
   }
@@ -100,7 +100,7 @@ Workbook LoadFixture() {
 Workbook LoadAndRecalcFixture() {
   Workbook wb = LoadFixture();
   auto recalc_or = wb.recalc(eval::default_registry());
-  EXPECT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << (recalc_or ? "" : recalc_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << (recalc_or ? "" : recalc_or.error().message());
   return wb;
 }
 
@@ -298,7 +298,7 @@ TEST(RealExcelFixtureSmoke, DefinedNameRateIsPresentAndUsedByH6) {
   EXPECT_TRUE(found) << "defined name 'Rate' not found";
 
   auto recalc_or = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << recalc_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << recalc_or.error().message();
   const Value h6 = wb.sheet(0).resolve_cell_value(5U, 7U);  // H1*Rate == B1*Rate == 10*0.1
   ASSERT_TRUE(h6.is_number());
   EXPECT_EQ(h6.as_number(), 1.0);
@@ -373,13 +373,13 @@ TEST(RealExcelFixtureSmoke, SaveReloadPreservesFormulaTextAndValues) {
   ASSERT_EQ(wb.sheet_count(), 2U);
 
   auto saved_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved_or)) << "save failed: " << saved_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved_or)) << "save failed: " << saved_or.error().message();
 
   auto reloaded_or = io::read_ooxml(SpanOf(saved_or.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded_or)) << "reload after save failed: " << reloaded_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded_or)) << "reload after save failed: " << reloaded_or.error().message();
   Workbook reloaded = std::move(reloaded_or.value().workbook);
   auto recalc_or = reloaded.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc after reload failed: " << recalc_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc after reload failed: " << recalc_or.error().message();
 
   ASSERT_EQ(reloaded.sheet_count(), 2U);
   const Sheet& data = reloaded.sheet(0);
@@ -414,13 +414,13 @@ TEST(RealExcelFixtureSmoke, SaveReAppliesStoragePrefixesForExcel) {
   ASSERT_EQ(wb.sheet_count(), 2U);
 
   auto saved_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved_or)) << "save failed: " << saved_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved_or)) << "save failed: " << saved_or.error().message();
 
   io::ZipReader zip;
   auto open_or = zip.open(SpanOf(saved_or.value()));
-  ASSERT_TRUE(static_cast<bool>(open_or)) << "zip open failed: " << open_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(open_or)) << "zip open failed: " << open_or.error().message();
   auto sheet_or = zip.read_entry("xl/worksheets/sheet1.xml");
-  ASSERT_TRUE(static_cast<bool>(sheet_or)) << "sheet1.xml read failed: " << sheet_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(sheet_or)) << "sheet1.xml read failed: " << sheet_or.error().message();
   const std::string xml(reinterpret_cast<const char*>(sheet_or.value().data()), sheet_or.value().size());
 
   // Future functions are re-tagged with `_xlfn.`; LET parameters with
@@ -445,7 +445,7 @@ TEST(RealExcelFixtureSmoke, SaveOutputIsExcelOpenable) {
   Workbook wb = LoadAndRecalcFixture();
   ASSERT_EQ(wb.sheet_count(), 2U);
   auto saved_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved_or)) << "save failed: " << saved_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved_or)) << "save failed: " << saved_or.error().message();
 
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(saved_or.value()))));
@@ -523,7 +523,7 @@ TEST(RealExcelFixtureSmoke, SavedPartsHaveAllNamespacePrefixesDeclared) {
   Workbook wb = LoadAndRecalcFixture();
   ASSERT_EQ(wb.sheet_count(), 2U);
   auto saved_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved_or)) << "save failed: " << saved_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved_or)) << "save failed: " << saved_or.error().message();
 
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(saved_or.value()))));

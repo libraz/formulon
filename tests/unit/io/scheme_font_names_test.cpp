@@ -54,7 +54,7 @@ Workbook Load(const std::string& fixture, ExcelProfile profile) {
   ReadOptions options;
   options.profile = profile;
   auto result = read_ooxml(ByteSpan{bytes.data(), bytes.size()}, options);
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   return result ? std::move(result.value().workbook) : Workbook::create_empty();
 }
 

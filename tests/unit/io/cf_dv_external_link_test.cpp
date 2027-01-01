@@ -55,7 +55,7 @@ std::vector<std::uint8_t> FixtureBytes(const std::string& name, const std::strin
 
 Workbook ReadXlsx(const std::vector<std::uint8_t>& bytes) {
   auto read = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create_empty();
 }
 
@@ -65,7 +65,7 @@ Workbook LoadFixture(const std::string& name, const std::string& suffix = "") {
 
 std::vector<std::uint8_t> SaveXlsx(const Workbook& wb) {
   auto saved = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : std::vector<std::uint8_t>();
 }
 
@@ -264,7 +264,7 @@ TEST(CfDvExternalLink, ExpressionRuleOnUnknownSheetBecomesTheLinksRefError) {
 TEST(CfDvExternalLink, ExpressionRuleXlsbCarriesTheRuleFormulaOfExcelsSave) {
   const Workbook wb = LoadFixture("expression_cf_unknown_sheet");
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::vector<std::uint8_t> excel = FixtureBytes("expression_cf_unknown_sheet_excel_saved", ".xlsb");
   const std::vector<std::string> ours = CfRule14Records(ZipPart(saved.value(), kXlsbSheetPart));
   const std::vector<std::string> theirs = CfRule14Records(ZipPart(excel, kXlsbSheetPart));
@@ -299,7 +299,7 @@ TEST(CfDvExternalLink, ColourScaleThresholdOnUnknownSheetIsWrittenToX14) {
 
   // The threshold is a `PtgRefErr3d` through the XTI of the Gone link. Excel's own self XTI entry is unmeasured.
   auto xlsb = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   std::string rgce;
   for (const std::string& record : RecordsOfType(ZipPart(xlsb.value(), "xl/worksheets/sheet1.bin"), 1050U)) {
     if (const std::string formula = CfRule14Formula(record); !formula.empty()) {
@@ -312,7 +312,7 @@ TEST(CfDvExternalLink, ColourScaleThresholdOnUnknownSheetIsWrittenToX14) {
   EXPECT_NE(static_cast<std::uint8_t>(rgce[0]) & 0x60U, 0U) << "a bare PtgErr carries no class";
   // Reading it back resolves that XTI to the Gone link's site.
   auto reloaded = io::xlsb::read_xlsb(io::ByteSpan{xlsb.value().data(), xlsb.value().size()});
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   const cf::CFRule& rule = FirstRule(reloaded.value().workbook);
   ASSERT_TRUE(rule.color_scale.has_value());
   ASSERT_FALSE(rule.color_scale->thresholds.empty());

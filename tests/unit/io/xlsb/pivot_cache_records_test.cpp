@@ -96,13 +96,13 @@ Decoded DecodeFirst(const std::string& stem) {
   }
   auto kinds = cell_kinds_of_cache_definition(SpanOf(parts.front().definition));
   if (!kinds) {
-    ADD_FAILURE() << stem << ": " << kinds.error().message;
+    ADD_FAILURE() << stem << ": " << kinds.error().message();
     return out;
   }
   out.kinds = kinds.value();
   auto doc = decode_pivot_cache_records(SpanOf(parts.front().records), out.kinds);
   if (!doc) {
-    ADD_FAILURE() << stem << ": " << doc.error().message;
+    ADD_FAILURE() << stem << ": " << doc.error().message();
     return out;
   }
   out.doc = std::move(doc.value());
@@ -122,11 +122,11 @@ TEST(XlsbPivotCacheRecords, EveryCorpusRecordsPartRoundTripsByteForByte) {
     for (const RecordsPart& part : RecordsParts(path)) {
       ++parts_seen;
       auto kinds = cell_kinds_of_cache_definition(SpanOf(part.definition));
-      ASSERT_TRUE(kinds) << path << " " << part.name << ": " << kinds.error().message;
+      ASSERT_TRUE(kinds) << path << " " << part.name << ": " << kinds.error().message();
       auto doc = decode_pivot_cache_records(SpanOf(part.records), kinds.value());
-      ASSERT_TRUE(doc) << path << " " << part.name << ": " << doc.error().message;
+      ASSERT_TRUE(doc) << path << " " << part.name << ": " << doc.error().message();
       auto bytes = encode_pivot_cache_records(doc.value(), kinds.value());
-      ASSERT_TRUE(bytes) << path << " " << part.name << ": " << bytes.error().message;
+      ASSERT_TRUE(bytes) << path << " " << part.name << ": " << bytes.error().message();
       EXPECT_EQ(bytes.value(), part.records) << path << " " << part.name;
     }
   }
@@ -325,10 +325,10 @@ TEST(XlsbPivotCacheRecords, InlineErrorRowTakesTheDynamicForm) {
     const std::vector<RecordsPart> parts = RecordsParts(path);
     ASSERT_EQ(parts.size(), 1U) << path;
     auto kinds = cell_kinds_of_cache_definition(SpanOf(parts.front().definition));
-    ASSERT_TRUE(kinds) << path << ": " << kinds.error().message;
+    ASSERT_TRUE(kinds) << path << ": " << kinds.error().message();
     EXPECT_EQ(kinds.value(), (std::vector<CellKind>{kX, kX, kNF})) << path;
     auto doc = decode_pivot_cache_records(SpanOf(parts.front().records), kinds.value());
-    ASSERT_TRUE(doc) << path << ": " << doc.error().message;
+    ASSERT_TRUE(doc) << path << ": " << doc.error().message();
     const std::vector<std::vector<RecordCell>>& rows = doc.value().rows;
     ASSERT_EQ(rows.size(), 13U) << path;
     // Row 11 is x 3, x 2, #N/A; every other Amt cell is a number.
@@ -341,7 +341,7 @@ TEST(XlsbPivotCacheRecords, InlineErrorRowTakesTheDynamicForm) {
     EXPECT_EQ(rows[0][2].number, 1e16);
     EXPECT_EQ(rows[12][2].number, 7.0);
     auto bytes = encode_pivot_cache_records(doc.value(), kinds.value());
-    ASSERT_TRUE(bytes) << path << ": " << bytes.error().message;
+    ASSERT_TRUE(bytes) << path << ": " << bytes.error().message();
     EXPECT_EQ(bytes.value(), parts.front().records) << path;
   }
 }
@@ -352,13 +352,13 @@ TEST(XlsbPivotCacheRecords, DynamicRowRoundTripsByteForByte) {
   const std::vector<std::uint8_t> part =
       DynamicRowPart({{pivot_records::kPCDIIndex, index}, {pivot_records::kPCDIError, {kErrNA}}});
   auto doc = decode_pivot_cache_records(SpanOf(part), {kX, kNF});
-  ASSERT_TRUE(doc) << doc.error().message;
+  ASSERT_TRUE(doc) << doc.error().message();
   ASSERT_EQ(doc.value().rows.size(), 1U);
   EXPECT_EQ(doc.value().rows[0][0].index, 5U);
   EXPECT_EQ(doc.value().rows[0][1].kind, kE);
   EXPECT_EQ(doc.value().rows[0][1].error, kErrNA);
   auto bytes = encode_pivot_cache_records(doc.value(), {kX, kNF});
-  ASSERT_TRUE(bytes) << bytes.error().message;
+  ASSERT_TRUE(bytes) << bytes.error().message();
   EXPECT_EQ(bytes.value(), part);
 }
 
@@ -408,7 +408,7 @@ TEST(XlsbPivotCacheRecords, DynamicRowSpellsEveryCellKind) {
                                                          {pivot_records::kPCDIMissing, {}}});
   const std::vector<CellKind> kinds = {kD, kS, kN, kNF, kNB};
   auto doc = decode_pivot_cache_records(SpanOf(part), kinds);
-  ASSERT_TRUE(doc) << doc.error().message;
+  ASSERT_TRUE(doc) << doc.error().message();
   const std::vector<RecordCell>& row = doc.value().rows.at(0);
   ExpectDate(row[0], 2024, 2, 15);
   EXPECT_EQ(row[1].text, "Fig");
@@ -416,7 +416,7 @@ TEST(XlsbPivotCacheRecords, DynamicRowSpellsEveryCellKind) {
   EXPECT_EQ(row[3].kind, kE);
   EXPECT_EQ(row[4].kind, CellKind::kMissing);
   auto bytes = encode_pivot_cache_records(doc.value(), kinds);
-  ASSERT_TRUE(bytes) << bytes.error().message;
+  ASSERT_TRUE(bytes) << bytes.error().message();
   EXPECT_EQ(bytes.value(), part);
 }
 
@@ -426,12 +426,12 @@ TEST(XlsbPivotCacheRecords, BooleanCellsSitWhereErrorsDo) {
     for (const std::uint8_t flag : {std::uint8_t{0U}, std::uint8_t{1U}}) {
       const std::vector<std::uint8_t> part = DynamicRowPart({{pivot_records::kPCDIBoolean, {flag}}});
       auto doc = decode_pivot_cache_records(SpanOf(part), {field});
-      ASSERT_TRUE(doc) << static_cast<int>(field) << ": " << doc.error().message;
+      ASSERT_TRUE(doc) << static_cast<int>(field) << ": " << doc.error().message();
       const RecordCell& cell = doc.value().rows.at(0).at(0);
       EXPECT_EQ(cell.kind, CellKind::kBoolean);
       EXPECT_EQ(cell.boolean, flag != 0U);
       auto bytes = encode_pivot_cache_records(doc.value(), {field});
-      ASSERT_TRUE(bytes) << bytes.error().message;
+      ASSERT_TRUE(bytes) << bytes.error().message();
       EXPECT_EQ(bytes.value(), part);
     }
   }
@@ -464,23 +464,23 @@ TEST(XlsbPivotCacheRecords, TextAndDateFieldRoundTrips) {
   emit_record(bytes, pivot_records::kPCDIDatetime, date);
   emit_record(bytes, pivot_records::kEndPivotCacheRecords, none);
   auto doc = decode_pivot_cache_records(SpanOf(bytes), {kTM});
-  ASSERT_TRUE(doc) << doc.error().message;
+  ASSERT_TRUE(doc) << doc.error().message();
   ASSERT_EQ(doc.value().rows.size(), 2U);
   EXPECT_EQ(doc.value().rows[0][0].kind, kS);
   EXPECT_EQ(doc.value().rows[0][0].text, "n/a");
   ExpectDate(doc.value().rows[1][0], 2024, 2, 15);
   auto again = encode_pivot_cache_records(doc.value(), {kTM});
-  ASSERT_TRUE(again) << again.error().message;
+  ASSERT_TRUE(again) << again.error().message();
   EXPECT_EQ(again.value(), bytes);
 }
 
 TEST(XlsbPivotCacheRecords, TextAndDateFieldTakesAnErrorAndRefusesAMissingCell) {
   const std::vector<std::uint8_t> part = DynamicRowPart({{pivot_records::kPCDIError, {kErrNA}}});
   auto doc = decode_pivot_cache_records(SpanOf(part), {kTM});
-  ASSERT_TRUE(doc) << doc.error().message;
+  ASSERT_TRUE(doc) << doc.error().message();
   EXPECT_EQ(doc.value().rows[0][0].kind, kE);
   auto bytes = encode_pivot_cache_records(doc.value(), {kTM});
-  ASSERT_TRUE(bytes) << bytes.error().message;
+  ASSERT_TRUE(bytes) << bytes.error().message();
   EXPECT_EQ(bytes.value(), part);
   const std::vector<std::uint8_t> missing = DynamicRowPart({{pivot_records::kPCDIMissing, {}}});
   EXPECT_FALSE(decode_pivot_cache_records(SpanOf(missing), {kTM}));
@@ -489,10 +489,10 @@ TEST(XlsbPivotCacheRecords, TextAndDateFieldTakesAnErrorAndRefusesAMissingCell) 
 TEST(XlsbPivotCacheRecords, TextAndDateBlankFieldTakesAMissingCell) {
   const std::vector<std::uint8_t> part = DynamicRowPart({{pivot_records::kPCDIMissing, {}}});
   auto doc = decode_pivot_cache_records(SpanOf(part), {kTMB});
-  ASSERT_TRUE(doc) << doc.error().message;
+  ASSERT_TRUE(doc) << doc.error().message();
   EXPECT_EQ(doc.value().rows[0][0].kind, CellKind::kMissing);
   auto bytes = encode_pivot_cache_records(doc.value(), {kTMB});
-  ASSERT_TRUE(bytes) << bytes.error().message;
+  ASSERT_TRUE(bytes) << bytes.error().message();
   EXPECT_EQ(bytes.value(), part);
 }
 
@@ -520,9 +520,9 @@ TEST(XlsbPivotCacheRecords, DateAndNumberFieldRowsAreDynamic) {
   std::vector<CellKind> kinds = d.kinds;
   kinds.pop_back();
   auto bytes = encode_pivot_cache_records(dates, kinds);
-  ASSERT_TRUE(bytes) << bytes.error().message;
+  ASSERT_TRUE(bytes) << bytes.error().message();
   auto back = decode_pivot_cache_records(SpanOf(bytes.value()), kinds);
-  ASSERT_TRUE(back) << back.error().message;
+  ASSERT_TRUE(back) << back.error().message();
   EXPECT_EQ(split_records(bytes.value())[1].type, pivot_records::kPCRRecord);
 }
 
@@ -555,7 +555,7 @@ TEST(XlsbPivotCacheRecords, ANumberBesideDatesAndBlanksOrTextExpandsItsRow) {
       doc.rows.push_back({cell});
     }
     auto bytes = encode_pivot_cache_records(doc, {c.field});
-    ASSERT_TRUE(bytes) << bytes.error().message;
+    ASSERT_TRUE(bytes) << bytes.error().message();
     std::vector<std::uint16_t> rows;
     for (const auto& rec : split_records(bytes.value())) {
       if (rec.type == pivot_records::kPCRRecord || rec.type == pivot_records::kPCRRecordDt) {
@@ -566,7 +566,7 @@ TEST(XlsbPivotCacheRecords, ANumberBesideDatesAndBlanksOrTextExpandsItsRow) {
     want.front() = pivot_records::kPCRRecord;
     EXPECT_EQ(rows, want);
     auto back = decode_pivot_cache_records(SpanOf(bytes.value()), {c.field});
-    ASSERT_TRUE(back) << back.error().message;
+    ASSERT_TRUE(back) << back.error().message();
     ASSERT_EQ(back.value().rows.size(), c.cells.size());
     for (std::size_t i = 0; i < c.cells.size(); ++i) {
       EXPECT_EQ(back.value().rows[i][0].kind, c.cells[i].kind) << i;
@@ -610,10 +610,10 @@ TEST(XlsbPivotCacheRecords, BlankSourceCellsDecodeAndRoundTrip) {
     const std::vector<RecordsPart> parts = RecordsParts(root + c.stem + ".xlsb");
     ASSERT_EQ(parts.size(), 1U);
     auto kinds = cell_kinds_of_cache_definition(SpanOf(parts.front().definition));
-    ASSERT_TRUE(kinds) << kinds.error().message;
+    ASSERT_TRUE(kinds) << kinds.error().message();
     EXPECT_EQ(kinds.value(), c.kinds);
     auto doc = decode_pivot_cache_records(SpanOf(parts.front().records), kinds.value());
-    ASSERT_TRUE(doc) << doc.error().message;
+    ASSERT_TRUE(doc) << doc.error().message();
     ASSERT_EQ(doc.value().rows.size(), 13U);
     std::vector<std::vector<CellKind>> blank_rows;
     for (const std::vector<RecordCell>& row : doc.value().rows) {
@@ -630,7 +630,7 @@ TEST(XlsbPivotCacheRecords, BlankSourceCellsDecodeAndRoundTrip) {
     EXPECT_EQ(blank_rows, c.blank_row.empty() ? std::vector<std::vector<CellKind>>{}
                                               : std::vector<std::vector<CellKind>>{c.blank_row});
     auto bytes = encode_pivot_cache_records(doc.value(), kinds.value());
-    ASSERT_TRUE(bytes) << bytes.error().message;
+    ASSERT_TRUE(bytes) << bytes.error().message();
     EXPECT_EQ(bytes.value(), parts.front().records);
   }
 }

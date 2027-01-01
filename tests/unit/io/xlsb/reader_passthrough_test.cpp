@@ -51,7 +51,7 @@ TEST(XlsbReader, DefaultTypedPartsAreCapturedAsPassthrough) {
 
   const std::vector<std::uint8_t> archive = BuildZip(parts);
   auto result = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
 
   EXPECT_EQ(result.value().dropped_part_count, 0U);
   bool saw_png = false;
@@ -79,7 +79,7 @@ TEST(XlsbReader, FullyModelledPackageReportsNoDroppedParts) {
 
   const std::vector<std::uint8_t> archive = BuildZip(parts);
   auto result = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
   EXPECT_EQ(result.value().dropped_part_count, 0U);
 }
 

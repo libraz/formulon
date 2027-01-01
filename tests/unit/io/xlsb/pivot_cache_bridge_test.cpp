@@ -157,7 +157,7 @@ std::string Fixture(const std::string& stem) {
 
 pivot::PivotCache FromXlsb(const CacheCase& c) {
   auto cache = pivot_cache_from_xlsb(SpanOf(c.definition), SpanOf(c.records), c.date1904);
-  EXPECT_TRUE(cache.has_value()) << c.label << ": " << (cache ? "" : cache.error().message);
+  EXPECT_TRUE(cache.has_value()) << c.label << ": " << (cache ? "" : cache.error().message());
   return cache ? std::move(cache.value()) : pivot::PivotCache{};
 }
 
@@ -321,15 +321,15 @@ void ExpectExcelsDefinition(const std::vector<std::uint8_t>& written, const std:
 
 void ExpectReadsWritesBackAndMatchesTheTwin(const CacheCase& c) {
   auto cache = pivot_cache_from_xlsb(SpanOf(c.definition), SpanOf(c.records), c.date1904);
-  ASSERT_TRUE(cache.has_value()) << c.label << ": " << cache.error().message;
+  ASSERT_TRUE(cache.has_value()) << c.label << ": " << cache.error().message();
 
   auto parts = ToXlsb(cache.value(), c.date1904, RecordsRelId(c.definition));
-  ASSERT_TRUE(parts.has_value()) << c.label << ": " << parts.error().message;
+  ASSERT_TRUE(parts.has_value()) << c.label << ": " << parts.error().message();
   ExpectExcelsDefinition(parts.value().definition, c.definition, c.label);
   EXPECT_EQ(parts.value().records, c.records) << c.label;
 
   auto twin = read_pivot_cache_definition(c.xlsx_definition, c.date1904);
-  ASSERT_TRUE(twin.has_value()) << c.label << ": " << twin.error().message;
+  ASSERT_TRUE(twin.has_value()) << c.label << ": " << twin.error().message();
   ASSERT_TRUE(read_pivot_cache_records(c.xlsx_records, twin.value(), kMaxPivotCacheRecordCells, c.date1904).has_value())
       << c.label;
   ExpectSameCache(cache.value(), twin.value(), c.label);
@@ -370,11 +370,11 @@ TEST(XlsbPivotCacheBridge, RichCacheReadsWritesBackAndMatchesTheXlsxTwin) {
     ExpectReadsWritesBackAndMatchesTheTwin(c);
 
     auto twin = read_pivot_cache_definition(c.xlsx_definition, false);
-    ASSERT_TRUE(twin.has_value()) << path << ": " << twin.error().message;
+    ASSERT_TRUE(twin.has_value()) << path << ": " << twin.error().message();
     ASSERT_TRUE(read_pivot_cache_records(c.xlsx_records, twin.value(), kMaxPivotCacheRecordCells, false).has_value())
         << path;
     auto parts = ToXlsb(twin.value(), false, kPivotCacheRecordsRelId);
-    ASSERT_TRUE(parts.has_value()) << path << ": " << parts.error().message;
+    ASSERT_TRUE(parts.has_value()) << path << ": " << parts.error().message();
     ExpectExcelsDefinition(parts.value().definition, c.definition, path);
     EXPECT_EQ(parts.value().records, c.records) << path;
   }
@@ -411,11 +411,11 @@ TEST(XlsbPivotCacheBridge, CalculatedFieldFormulaShapes) {
     ASSERT_NE(c, nullptr);
     SCOPED_TRACE(c->label);
     auto cache = pivot_cache_from_xlsb(SpanOf(c->definition), SpanOf(c->records), c->date1904);
-    ASSERT_TRUE(cache.has_value()) << cache.error().message;
+    ASSERT_TRUE(cache.has_value()) << cache.error().message();
     ASSERT_TRUE(cache.value().fields().back().formula.has_value());
     EXPECT_EQ(*cache.value().fields().back().formula, w.formula);
     auto parts = ToXlsb(cache.value(), c->date1904, RecordsRelId(c->definition));
-    ASSERT_TRUE(parts.has_value()) << parts.error().message;
+    ASSERT_TRUE(parts.has_value()) << parts.error().message();
     ExpectExcelsDefinition(parts.value().definition, c->definition, c->label);
     EXPECT_EQ(parts.value().records, c->records);
   }
@@ -433,7 +433,7 @@ TEST(XlsbPivotCacheBridge, CalculatedFieldWithoutFieldNamesHasNoNamesTable) {
   ASSERT_TRUE(qq.formula.has_value());
   EXPECT_EQ(*qq.formula, "#NAME?+1");
   auto parts = ToXlsb(cache, c.date1904, RecordsRelId(c.definition));
-  ASSERT_TRUE(parts.has_value()) << parts.error().message;
+  ASSERT_TRUE(parts.has_value()) << parts.error().message();
   ExpectExcelsDefinition(parts.value().definition, c.definition, c.label);
 }
 
@@ -442,7 +442,7 @@ TEST(XlsbPivotCacheBridge, MaterialisedGroupFieldsWriteBackExcelsRecords) {
   for (const std::string& path : pivot_twins::CorpusPaths()) {
     for (const CacheCase& c : Cases(path)) {
       auto cache = pivot_cache_from_xlsb(SpanOf(c.definition), SpanOf(c.records), c.date1904);
-      ASSERT_TRUE(cache.has_value()) << c.label << ": " << cache.error().message;
+      ASSERT_TRUE(cache.has_value()) << c.label << ": " << cache.error().message();
       const auto& fields = cache.value().fields();
       if (std::all_of(fields.begin(), fields.end(),
                       [](const pivot::PivotCacheField& f) { return f.is_database_field; })) {
@@ -451,7 +451,7 @@ TEST(XlsbPivotCacheBridge, MaterialisedGroupFieldsWriteBackExcelsRecords) {
       ++grouped;
       pivot::materialize_group_fields(cache.value(), c.date1904);
       auto parts = ToXlsb(cache.value(), c.date1904, RecordsRelId(c.definition));
-      ASSERT_TRUE(parts.has_value()) << c.label << ": " << parts.error().message;
+      ASSERT_TRUE(parts.has_value()) << c.label << ": " << parts.error().message();
       EXPECT_EQ(parts.value().records, c.records) << c.label;
     }
   }
@@ -463,13 +463,13 @@ TEST(XlsbPivotCacheBridge, SeventeenDigitRangeHintWritesItsValue) {
   const std::vector<std::uint8_t> xlsx =
       ReadFixtureFile(std::string(FORMULON_FIXTURES_DIR) + "/excel/pivot_show_as/S8_runR__sum.xlsx");
   auto cache = read_pivot_cache_definition(ZipEntry(xlsx, "xl/pivotCache/pivotCacheDefinition1.xml"));
-  ASSERT_TRUE(cache.has_value()) << cache.error().message;
+  ASSERT_TRUE(cache.has_value()) << cache.error().message();
   ASSERT_TRUE(read_pivot_cache_records(ZipEntry(xlsx, "xl/pivotCache/pivotCacheRecords1.xml"), cache.value()));
   ASSERT_EQ(cache.value().fields()[2].shared_items_hints.max_value, "8.8000000000000007");
   auto parts = ToXlsb(cache.value(), false, "rId1");
-  ASSERT_TRUE(parts.has_value()) << parts.error().message;
+  ASSERT_TRUE(parts.has_value()) << parts.error().message();
   auto back = pivot_cache_from_xlsb(SpanOf(parts.value().definition), SpanOf(parts.value().records), false);
-  ASSERT_TRUE(back.has_value()) << back.error().message;
+  ASSERT_TRUE(back.has_value()) << back.error().message();
   double max = 0.0;
   ASSERT_TRUE(parse_xsd_double(back.value().fields()[2].shared_items_hints.max_value, &max));
   EXPECT_EQ(max, 8.8);
@@ -482,7 +482,7 @@ TEST(XlsbPivotCacheBridge, InlineErrorRecordCellReadsWritesBackAndMatchesTheXlsx
     ASSERT_EQ(cases.size(), 1U) << stem;
     const CacheCase& c = cases.front();
     auto cache = pivot_cache_from_xlsb(SpanOf(c.definition), SpanOf(c.records), c.date1904);
-    ASSERT_TRUE(cache.has_value()) << c.label << ": " << cache.error().message;
+    ASSERT_TRUE(cache.has_value()) << c.label << ": " << cache.error().message();
     ASSERT_EQ(cache.value().records().size(), 13U) << c.label;
     EXPECT_EQ(cache.value().records()[11].cells[2], Value::error(ErrorCode::NA)) << c.label;
     // Amt's range is its data's own extremes, not a sentinel.
@@ -491,12 +491,12 @@ TEST(XlsbPivotCacheBridge, InlineErrorRecordCellReadsWritesBackAndMatchesTheXlsx
     EXPECT_EQ(amt.max_value, "1E+16") << c.label;
 
     auto parts = ToXlsb(cache.value(), c.date1904, RecordsRelId(c.definition));
-    ASSERT_TRUE(parts.has_value()) << c.label << ": " << parts.error().message;
+    ASSERT_TRUE(parts.has_value()) << c.label << ": " << parts.error().message();
     EXPECT_EQ(test::WithoutAutorefreshExcelPredates(parts.value().definition, c.definition), c.definition) << c.label;
     EXPECT_EQ(parts.value().records, c.records) << c.label;
 
     auto twin = read_pivot_cache_definition(c.xlsx_definition, c.date1904);
-    ASSERT_TRUE(twin.has_value()) << c.label << ": " << twin.error().message;
+    ASSERT_TRUE(twin.has_value()) << c.label << ": " << twin.error().message();
     ASSERT_TRUE(
         read_pivot_cache_records(c.xlsx_records, twin.value(), kMaxPivotCacheRecordCells, c.date1904).has_value())
         << c.label;
@@ -510,7 +510,7 @@ TEST(XlsbPivotCacheBridge, InlineErrorRecordCellReadsWritesBackAndMatchesTheXlsx
     EXPECT_EQ(twin.value().fields()[2].shared_items_hints.max_value, amt.max_value) << c.label;
 
     auto from_twin = ToXlsb(twin.value(), c.date1904, RecordsRelId(c.definition));
-    ASSERT_TRUE(from_twin.has_value()) << c.label << ": " << from_twin.error().message;
+    ASSERT_TRUE(from_twin.has_value()) << c.label << ": " << from_twin.error().message();
     EXPECT_EQ(from_twin.value().records, c.records) << c.label;
   }
 }
@@ -596,9 +596,9 @@ TEST(XlsbPivotCacheBridge, DaysIntervalLoadsAsReadAndSaturatesPastInt32Max) {
     pivot::PivotCache cache = FirstCache("pivot_days_end");
     cache.mutable_fields()[2].field_group->range.interval = stored;
     auto parts = ToXlsb(cache, false, "rId1");
-    ASSERT_TRUE(parts.has_value()) << stored << ": " << parts.error().message;
+    ASSERT_TRUE(parts.has_value()) << stored << ": " << parts.error().message();
     auto read = pivot_cache_from_xlsb(SpanOf(parts.value().definition), SpanOf(parts.value().records), false);
-    ASSERT_TRUE(read.has_value()) << stored << ": " << read.error().message;
+    ASSERT_TRUE(read.has_value()) << stored << ": " << read.error().message();
     EXPECT_EQ(read.value().fields()[2].field_group->range.interval, loaded) << stored;
   }
 }
@@ -643,7 +643,7 @@ TEST(XlsbPivotCacheBridge, RefusesUnmeasuredDiscreteGroupShapes) {
     auto parts = ToXlsb(cache, false, "rId1");
     ASSERT_FALSE(parts.has_value());
     EXPECT_EQ(parts.error().code, FormulonErrorCode::kIoFeatureNotWritable);
-    EXPECT_NE(parts.error().message.find(reason), std::string::npos) << parts.error().message;
+    EXPECT_NE(parts.error().message().find(reason), std::string::npos) << parts.error().message();
   };
   expect_refused([](pivot::PivotCache& c) { c.mutable_fields()[0].field_group->kind = pivot::GroupKind::Range; },
                  "a discrete group over a field that is itself a group");
@@ -667,9 +667,9 @@ TEST(XlsbPivotCacheBridge, AGroupOfGroupsAndALongGroupListAreWrittenAndRead) {
   cache.mutable_fields().push_back(outer);
 
   auto parts = ToXlsb(cache, false, "rId1");
-  ASSERT_TRUE(parts.has_value()) << parts.error().message;
+  ASSERT_TRUE(parts.has_value()) << parts.error().message();
   auto read = pivot_cache_from_xlsb(SpanOf(parts.value().definition), SpanOf(parts.value().records), false);
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   ASSERT_EQ(read.value().fields().size(), 6U);
   const pivot::FieldGroup& inner = *read.value().fields()[4].field_group;
   EXPECT_EQ(inner.par, std::optional<std::uint32_t>(5U));
@@ -842,9 +842,9 @@ TEST(XlsbPivotCacheBridge, CalculatedItemNumbersWriteAsPtgNum) {
     cache.mutable_calculated_items()[0].formula = formula;
     SCOPED_TRACE(formula);
     auto parts = ToXlsb(cache, false, "rId1");
-    ASSERT_TRUE(parts.has_value()) << parts.error().message;
+    ASSERT_TRUE(parts.has_value()) << parts.error().message();
     auto back = pivot_cache_from_xlsb(SpanOf(parts.value().definition), SpanOf(parts.value().records), false);
-    ASSERT_TRUE(back.has_value()) << back.error().message;
+    ASSERT_TRUE(back.has_value()) << back.error().message();
     ASSERT_EQ(back.value().calculated_items().size(), 1U);
     EXPECT_EQ(back.value().calculated_items()[0].formula, formula);
   }
@@ -909,9 +909,9 @@ TEST(XlsbPivotCacheBridge, WhitespaceInAFormulaIsKept) {
     SCOPED_TRACE(formula);
     cache.mutable_calculated_items()[0].formula = formula;
     auto parts = ToXlsb(cache, false, "rId1");
-    ASSERT_TRUE(parts.has_value()) << parts.error().message;
+    ASSERT_TRUE(parts.has_value()) << parts.error().message();
     auto back = pivot_cache_from_xlsb(SpanOf(parts.value().definition), SpanOf(parts.value().records), false);
-    ASSERT_TRUE(back.has_value()) << back.error().message;
+    ASSERT_TRUE(back.has_value()) << back.error().message();
     ASSERT_EQ(back.value().calculated_items().size(), 1U);
     EXPECT_EQ(back.value().calculated_items()[0].formula, formula);
   }
@@ -936,7 +936,7 @@ TEST(XlsbPivotCacheBridge, ALaterFunctionIsNamedThroughTheWorkbook) {
   Workbook::parse_pivot_cache_formulas(cache, &formulas);
   auto parts = pivot_cache_to_xlsb(cache, std::move(formulas), false, default_excel_profile().host, "rId1", nullptr,
                                    NameTable{{"_xlfn.IFS", 2U}});
-  ASSERT_TRUE(parts.has_value()) << parts.error().message;
+  ASSERT_TRUE(parts.has_value()) << parts.error().message();
   const auto read = [&](std::string_view second) {
     std::vector<XlsbName> names(2U);
     names[0].name = "Amt";
@@ -945,7 +945,7 @@ TEST(XlsbPivotCacheBridge, ALaterFunctionIsNamedThroughTheWorkbook) {
                                  later_function_names(std::move(names)));
   };
   auto back = read("_xlfn.IFS");
-  ASSERT_TRUE(back.has_value()) << back.error().message;
+  ASSERT_TRUE(back.has_value()) << back.error().message();
   ASSERT_EQ(back.value().calculated_items().size(), 1U);
   EXPECT_EQ(back.value().calculated_items()[0].formula, formula);
   EXPECT_FALSE(read("Rate").has_value());
@@ -961,9 +961,9 @@ TEST(XlsbPivotCacheBridge, AnItemNameThatNeedsQuotesIsReadQuoted) {
     cache.mutable_fields()[0].shared_items[0] = Value::text(item);
     cache.mutable_calculated_items()[0].formula = formula;
     auto parts = ToXlsb(cache, false, "rId1");
-    ASSERT_TRUE(parts.has_value()) << parts.error().message;
+    ASSERT_TRUE(parts.has_value()) << parts.error().message();
     auto back = pivot_cache_from_xlsb(SpanOf(parts.value().definition), SpanOf(parts.value().records), false);
-    ASSERT_TRUE(back.has_value()) << back.error().message;
+    ASSERT_TRUE(back.has_value()) << back.error().message();
     ASSERT_EQ(back.value().calculated_items().size(), 1U);
     EXPECT_EQ(back.value().calculated_items()[0].formula, formula);
   }
@@ -1086,9 +1086,9 @@ TEST(XlsbPivotCacheBridge, WritesACacheBuiltInMemoryWithExcelsDefaults) {
   cache.mutable_trailing_children_after_calculated_xml().clear();
   cache.mark_records_from_source();
   auto parts = ToXlsb(cache, false, "rId1");
-  ASSERT_TRUE(parts.has_value()) << parts.error().message;
+  ASSERT_TRUE(parts.has_value()) << parts.error().message();
   auto doc = decode_pivot_cache_definition(SpanOf(parts.value().definition));
-  ASSERT_TRUE(doc.has_value()) << doc.error().message;
+  ASSERT_TRUE(doc.has_value()) << doc.error().message();
   EXPECT_EQ(doc.value().created_version, 8U);
   EXPECT_EQ(doc.value().refreshed_version, 8U);
   EXPECT_EQ(doc.value().min_refreshable_version, 3U);
@@ -1104,7 +1104,7 @@ TEST(XlsbPivotCacheBridge, WritesACacheBuiltInMemoryWithExcelsDefaults) {
   by_hand.mutable_trailing_children_after_calculated_xml().clear();
   by_hand.mutable_records();
   auto hand_parts = ToXlsb(by_hand, false, "rId1");
-  ASSERT_TRUE(hand_parts.has_value()) << hand_parts.error().message;
+  ASSERT_TRUE(hand_parts.has_value()) << hand_parts.error().message();
   auto hand_doc = decode_pivot_cache_definition(SpanOf(hand_parts.value().definition));
   ASSERT_TRUE(hand_doc.has_value());
   EXPECT_EQ(hand_doc.value().flags,
@@ -1118,12 +1118,12 @@ TEST(XlsbPivotCacheBridge, KeepsACacheWithoutRefreshedBy) {
   attrs.erase(std::remove_if(attrs.begin(), attrs.end(), [](const auto& a) { return a.first == "refreshedBy"; }),
               attrs.end());
   auto parts = ToXlsb(cache, false, "rId1");
-  ASSERT_TRUE(parts.has_value()) << parts.error().message;
+  ASSERT_TRUE(parts.has_value()) << parts.error().message();
   auto doc = decode_pivot_cache_definition(SpanOf(parts.value().definition));
-  ASSERT_TRUE(doc.has_value()) << doc.error().message;
+  ASSERT_TRUE(doc.has_value()) << doc.error().message();
   EXPECT_FALSE(doc.value().refreshed_by.has_value());
   auto back = pivot_cache_from_xlsb(SpanOf(parts.value().definition), SpanOf(parts.value().records), false);
-  ASSERT_TRUE(back.has_value()) << back.error().message;
+  ASSERT_TRUE(back.has_value()) << back.error().message();
   EXPECT_EQ(back.value().passthrough_attrs(), cache.passthrough_attrs());
 }
 
@@ -1136,9 +1136,9 @@ TEST(XlsbPivotCacheBridge, WritesACacheReadWithoutARefreshedDateAsZero) {
                              [](const auto& a) { return a.first == "refreshedDate" || a.first == "refreshedBy"; }),
               attrs.end());
   auto parts = ToXlsb(cache, false, "rId1");
-  ASSERT_TRUE(parts.has_value()) << parts.error().message;
+  ASSERT_TRUE(parts.has_value()) << parts.error().message();
   auto doc = decode_pivot_cache_definition(SpanOf(parts.value().definition));
-  ASSERT_TRUE(doc.has_value()) << doc.error().message;
+  ASSERT_TRUE(doc.has_value()) << doc.error().message();
   EXPECT_EQ(doc.value().refreshed_date, 0.0);
   EXPECT_FALSE(doc.value().refreshed_by.has_value());
 }
@@ -1167,7 +1167,7 @@ TEST(XlsbPivotCacheBridge, NonFiniteCacheNumbersAreOutsideTheModel) {
                                  const std::vector<std::uint8_t>& records) {
     auto read = pivot_cache_from_xlsb(SpanOf(definition), SpanOf(records), c.date1904);
     ASSERT_FALSE(read.has_value());
-    EXPECT_EQ(read.error().code, FormulonErrorCode::kIoXlsbUnknownRecord) << read.error().message;
+    EXPECT_EQ(read.error().code, FormulonErrorCode::kIoXlsbUnknownRecord) << read.error().message();
   };
   const CacheCase sum = Cases(Fixture("A5_C9__sum")).front();
   FromXlsb(sum);
@@ -1186,7 +1186,7 @@ TEST(XlsbPivotCacheBridge, NonFiniteCacheNumbersAreOutsideTheModel) {
     EXPECT_GE(patched, 1U);
     expect_refused(sum, sum.definition, records);
     auto kept = pivot_cache_keeping_unread_records(SpanOf(sum.definition), SpanOf(records), sum.date1904);
-    ASSERT_TRUE(kept.has_value()) << kept.error().message;
+    ASSERT_TRUE(kept.has_value()) << kept.error().message();
     EXPECT_TRUE(kept.value().records_invalid());
   }
   const CacheCase days = Cases(Fixture("pivot_days_end")).front();
@@ -1204,7 +1204,7 @@ TEST(XlsbPivotCacheBridge, ACacheWithANaNNumberLoadsUnmodelledAndResaves) {
   const std::string path = Fixture("A5_C9__sum");
   const std::vector<std::uint8_t> package = ReadFixtureFile(path);
   auto baseline = read_xlsb(SpanOf(package));
-  ASSERT_TRUE(baseline.has_value()) << baseline.error().message;
+  ASSERT_TRUE(baseline.has_value()) << baseline.error().message();
   ASSERT_FALSE(baseline.value().workbook.pivot_caches().empty());
   const std::string name = "xl/pivotCache/pivotCacheDefinition1.bin";
   std::size_t patched = 0;
@@ -1212,13 +1212,13 @@ TEST(XlsbPivotCacheBridge, ACacheWithANaNNumberLoadsUnmodelledAndResaves) {
                                                           std::numeric_limits<double>::quiet_NaN(), 0U, &patched);
   ASSERT_GE(patched, 1U);
   auto loaded = read_xlsb(SpanOf(RepackWithEntries(package, {{name, definition}})));
-  ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
+  ASSERT_TRUE(loaded.has_value()) << loaded.error().message();
   EXPECT_EQ(loaded.value().workbook.pivot_caches().size(), baseline.value().workbook.pivot_caches().size() - 1U);
   EXPECT_GT(loaded.value().skipped_feature_count, baseline.value().skipped_feature_count);
   auto saved = write_xlsb(loaded.value().workbook);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   auto reloaded = read_xlsb(SpanOf(saved.value()));
-  ASSERT_TRUE(reloaded.has_value()) << reloaded.error().message;
+  ASSERT_TRUE(reloaded.has_value()) << reloaded.error().message();
 }
 
 }  // namespace

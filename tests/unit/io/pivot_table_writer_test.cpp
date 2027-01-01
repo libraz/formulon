@@ -53,7 +53,7 @@ TEST(PivotTableWriter, EmptyTableRoundTrips) {
   pivot::PivotTable empty;
   const std::string xml = write_pivot_table_definition(empty);
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const pivot::PivotTable& parsed = parsed_or.value();
   EXPECT_TRUE(parsed.fields().empty());
   EXPECT_TRUE(parsed.row_field_order().empty());
@@ -188,7 +188,7 @@ TEST(PivotTableWriter, AnAuthoredSpanIsReEmittedAndNeverReprojected) {
   source.append("</pivotTableDefinition>");
 
   auto parsed_or = read_pivot_table_definition(Bytes(source));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const pivot::PivotTable& parsed = parsed_or.value();
   ASSERT_TRUE(parsed.has_authored_span());
 
@@ -250,7 +250,7 @@ TEST(PivotTableWriter, DefinitionRoundTripsThroughReader) {
 
   const std::string xml = write_pivot_table_definition(table);
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const pivot::PivotTable& parsed = parsed_or.value();
 
   EXPECT_EQ(parsed.name(), "PivotTable1");
@@ -323,7 +323,7 @@ TEST(PivotTableWriter, DescendingAndManualSortRoundTrip) {
   EXPECT_NE(xml.find("sortType=\"descending\""), std::string::npos) << xml;
 
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const pivot::PivotTable& parsed = parsed_or.value();
   ASSERT_EQ(parsed.fields().size(), 2U);
   EXPECT_FALSE(parsed.fields()[0].sort.ascending);
@@ -352,7 +352,7 @@ TEST(PivotTableWriter, ValuesFieldMarkerRoundTripsAtItsDocumentPosition) {
   EXPECT_NE(xml.find("<field x=\"0\"/><field x=\"-2\"/>"), std::string::npos) << xml;
 
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const pivot::PivotTable& parsed = parsed_or.value();
   ASSERT_EQ(parsed.col_field_order().size(), 1U);
   EXPECT_EQ(parsed.col_field_order()[0], 0U);
@@ -395,7 +395,7 @@ TEST(PivotTableWriter, AllAxesRoundTrip) {
 
   const std::string xml = write_pivot_table_definition(table);
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const pivot::PivotTable& parsed = parsed_or.value();
   ASSERT_EQ(parsed.fields().size(), 4U);
   EXPECT_EQ(parsed.fields()[0].axis, pivot::PivotAxis::Row);
@@ -424,7 +424,7 @@ TEST(PivotTableWriter, HiddenItemRoundTrips) {
   EXPECT_NE(xml.find("<item x=\"1\" h=\"1\"/>"), std::string::npos) << "xml=" << xml;
 
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const pivot::PivotTable& parsed = parsed_or.value();
   ASSERT_EQ(parsed.fields().size(), 1U);
   ASSERT_EQ(parsed.fields()[0].items.size(), 2U);
@@ -463,7 +463,7 @@ TEST(PivotTableWriter, AllAggregationsRoundTrip) {
 
   const std::string xml = write_pivot_table_definition(table);
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const pivot::PivotTable& parsed = parsed_or.value();
   ASSERT_EQ(parsed.data_fields().size(), aggs.size());
   for (std::size_t i = 0; i < aggs.size(); ++i) {
@@ -496,7 +496,7 @@ TEST(PivotTableWriter, XmlEscapingApplies) {
   EXPECT_NE(xml.find("Sum &amp; Average of &quot;X&quot;"), std::string::npos);
 
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const pivot::PivotTable& parsed = parsed_or.value();
   ASSERT_EQ(parsed.fields().size(), 1U);
   EXPECT_EQ(parsed.fields()[0].custom_name, "<R&D>");
@@ -536,7 +536,7 @@ TEST(PivotTableWriter, PassthroughRoundTrips) {
       "<pivotTableStyleInfo name=\"PivotStyleLight16\" showRowHeaders=\"1\"/>"
       "</pivotTableDefinition>");
   auto first_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(first_or)) << first_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(first_or)) << first_or.error().message();
   const std::string written = write_pivot_table_definition(first_or.value());
 
   // The unmodelled extensions must reappear verbatim in the writer output.
@@ -547,7 +547,7 @@ TEST(PivotTableWriter, PassthroughRoundTrips) {
 
   // A second round trip must remain stable (idempotency).
   auto second_or = read_pivot_table_definition(Bytes(written));
-  ASSERT_TRUE(static_cast<bool>(second_or)) << second_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(second_or)) << second_or.error().message();
   EXPECT_EQ(write_pivot_table_definition(second_or.value()), written);
 }
 
@@ -580,7 +580,7 @@ TEST(PivotTableWriter, ActiveFiltersSerializeIntoFiltersBlock) {
       << written;
 
   auto reparsed_or = read_pivot_table_definition(Bytes(written));
-  ASSERT_TRUE(static_cast<bool>(reparsed_or)) << reparsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(reparsed_or)) << reparsed_or.error().message();
   ASSERT_EQ(reparsed_or.value().active_filters().size(), 1U);
   const pivot::PivotFilter& back = reparsed_or.value().active_filters()[0];
   EXPECT_EQ(back.type, pivot::FilterType::LabelBeginsWith);
@@ -624,7 +624,7 @@ TEST(PivotTableWriter, ShowDataAsRoundTrips) {
   EXPECT_NE(xml.find("baseItem=\"1048828\""), std::string::npos);
 
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const pivot::PivotTable& parsed = parsed_or.value();
   ASSERT_EQ(parsed.data_fields().size(), 1U);
   const pivot::PivotDataField& got = parsed.data_fields()[0];
@@ -677,7 +677,7 @@ TEST(PivotTableWriter, X14ShowAsModesRoundTripThroughTheDataFieldExtension) {
         << c.name << " xml=" << xml;
 
     auto parsed_or = read_pivot_table_definition(Bytes(xml));
-    ASSERT_TRUE(static_cast<bool>(parsed_or)) << c.name << ": " << parsed_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(parsed_or)) << c.name << ": " << parsed_or.error().message();
     ASSERT_EQ(parsed_or.value().data_fields().size(), 1U);
     const pivot::PivotDataField& got = parsed_or.value().data_fields()[0];
     EXPECT_EQ(got.show_as, c.mode) << c.name;
@@ -706,7 +706,7 @@ TEST(PivotTableWriter, GrandTotalsAndLocationAttrsSurviveRoundTrip) {
 
   // First load through the production reader.
   auto first_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(first_or)) << "read failed: " << first_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(first_or)) << "read failed: " << first_or.error().message();
   const pivot::PivotTable& first = first_or.value();
   // (a) Grand totals stay OFF (default is true; must not flip back).
   EXPECT_FALSE(first.grand_totals_rows());
@@ -736,7 +736,7 @@ TEST(PivotTableWriter, GrandTotalsAndLocationAttrsSurviveRoundTrip) {
 
   // Second load: same observable state survives the full round trip.
   auto second_or = read_pivot_table_definition(Bytes(written));
-  ASSERT_TRUE(static_cast<bool>(second_or)) << "read failed: " << second_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(second_or)) << "read failed: " << second_or.error().message();
   const pivot::PivotTable& second = second_or.value();
   EXPECT_FALSE(second.grand_totals_rows());
   EXPECT_FALSE(second.grand_totals_cols());
@@ -762,7 +762,7 @@ TEST(PivotTableWriter, GrandTotalsDefaultTrueOmitsAttributes) {
   xml.append("</pivotTableDefinition>");
 
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   EXPECT_TRUE(parsed_or.value().grand_totals_rows());
   EXPECT_TRUE(parsed_or.value().grand_totals_cols());
 
@@ -784,7 +784,7 @@ TEST(PivotTableWriter, SubtotalHiddenItemsSurvivesRoundTripOnce) {
   xml.append("</pivotTableDefinition>");
 
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   EXPECT_TRUE(parsed_or.value().subtotal_hidden_items());
 
   const std::string written = write_pivot_table_definition(parsed_or.value());
@@ -810,7 +810,7 @@ TEST(PivotTableWriter, ItemCacheIndexRoundTripsVerbatim) {
   xml.append("</pivotTableDefinition>");
 
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const pivot::PivotTable& table = parsed_or.value();
   ASSERT_EQ(table.fields().size(), 1U);
   ASSERT_EQ(table.fields()[0].items.size(), 3U);
@@ -849,7 +849,7 @@ TEST(PivotTableWriter, PassthroughElementsKeepSchemaOrder) {
   xml.append("</pivotTableDefinition>");
 
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const std::string written = write_pivot_table_definition(parsed_or.value());
 
   const std::size_t p_rowfields = written.find("<rowFields");
@@ -870,7 +870,7 @@ TEST(PivotTableWriter, PassthroughElementsKeepSchemaOrder) {
 
   // A second round trip must be stable (idempotent passthrough binning).
   auto reparsed_or = read_pivot_table_definition(Bytes(written));
-  ASSERT_TRUE(static_cast<bool>(reparsed_or)) << "reparse failed: " << reparsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(reparsed_or)) << "reparse failed: " << reparsed_or.error().message();
   EXPECT_EQ(write_pivot_table_definition(reparsed_or.value()), written);
 }
 
@@ -892,7 +892,7 @@ TEST(PivotTableWriter, UnusedFieldRoundTripsAsNoneAndDataCaptionEmitted) {
   xml.append("</pivotTableDefinition>");
 
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const pivot::PivotTable& table = parsed_or.value();
   ASSERT_EQ(table.fields().size(), 3U);
   EXPECT_EQ(table.fields()[0].axis, pivot::PivotAxis::Row);
@@ -907,7 +907,7 @@ TEST(PivotTableWriter, UnusedFieldRoundTripsAsNoneAndDataCaptionEmitted) {
 
   // A second round trip keeps the None field None (no dataField="1" creep).
   auto reparsed_or = read_pivot_table_definition(Bytes(written));
-  ASSERT_TRUE(static_cast<bool>(reparsed_or)) << reparsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(reparsed_or)) << reparsed_or.error().message();
   EXPECT_EQ(reparsed_or.value().fields()[1].axis, pivot::PivotAxis::None);
 }
 
@@ -938,12 +938,12 @@ TEST(PivotTableWriter, ReadsAndRoundTripsLayoutMode) {
     xml.append(c.attrs);
     xml.append("><location ref=\"A1:B2\"/></pivotTableDefinition>");
     auto parsed_or = read_pivot_table_definition(Bytes(xml));
-    ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
     EXPECT_EQ(parsed_or.value().layout(), c.expected);
     // Write -> read keeps the same layout.
     const std::string written = write_pivot_table_definition(parsed_or.value());
     auto reparsed_or = read_pivot_table_definition(Bytes(written));
-    ASSERT_TRUE(static_cast<bool>(reparsed_or)) << reparsed_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(reparsed_or)) << reparsed_or.error().message();
     EXPECT_EQ(reparsed_or.value().layout(), c.expected) << "written=" << written;
   }
 }
@@ -972,7 +972,7 @@ TEST(PivotTableWriter, RowFieldFormDecidesLayout) {
     xml.append("/></pivotFields>");
     xml.append("<rowFields count=\"1\"><field x=\"0\"/></rowFields></pivotTableDefinition>");
     auto parsed_or = read_pivot_table_definition(Bytes(xml));
-    ASSERT_TRUE(static_cast<bool>(parsed_or)) << parsed_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(parsed_or)) << parsed_or.error().message();
     EXPECT_EQ(parsed_or.value().layout(), c.expected) << c.field_attrs;
     const std::string written = write_pivot_table_definition(parsed_or.value());
     EXPECT_NE(written.find(c.written_field_attrs), std::string::npos) << written;
@@ -992,7 +992,7 @@ TEST(PivotTableWriter, UnknownRootAndFieldAttributesRoundTrip) {
   xml.append("<rowFields count=\"1\"><field x=\"0\"/></rowFields></pivotTableDefinition>");
 
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   const pivot::PivotTable& table = parsed_or.value();
   auto has_attr = [](const std::vector<std::pair<std::string, std::string>>& v, const std::string& n,
                      const std::string& val) {
@@ -1055,7 +1055,7 @@ TEST(PivotTableWriter, FieldNameWithControlCharsRoundTrips) {
   EXPECT_NE(xml.find("&#9;"), std::string::npos) << xml;
 
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   EXPECT_EQ(parsed_or.value().name(), "a\nb\tc\"d");
   ASSERT_EQ(parsed_or.value().fields().size(), 1U);
   EXPECT_EQ(parsed_or.value().fields()[0].custom_name, "x\ty\nz");
@@ -1204,7 +1204,7 @@ TEST(PivotTableWriter, TwoDataFieldsPlaceValuesMarkerOnColumns) {
   EXPECT_NE(xml.find("firstHeaderRow=\"0\" firstDataRow=\"1\" firstDataCol=\"1\""), std::string::npos) << xml;
 
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << parsed_or.error().message();
   EXPECT_TRUE(parsed_or.value().col_field_order().empty());
   ASSERT_TRUE(parsed_or.value().col_values_position().has_value());
   EXPECT_EQ(parsed_or.value().col_values_position().value(), 0U);
@@ -1344,7 +1344,7 @@ TEST(PivotTableWriter, CapturedExtLstIsKeptAndNotDuplicated) {
   xml.append("<location ref=\"A1:B2\"/><pivotFields count=\"0\"/>");
   xml.append("<extLst><ext uri=\"{AAAA}\"/></extLst></pivotTableDefinition>");
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << parsed_or.error().message();
   const std::string written = write_pivot_table_definition(parsed_or.value());
   EXPECT_NE(written.find("{AAAA}"), std::string::npos) << written;
   EXPECT_EQ(written.find("hideValuesRow"), std::string::npos) << written;
@@ -1366,7 +1366,7 @@ TEST(PivotTableWriter, CapturedUpdatedVersionIsNotDuplicatedAndShowAllTrueIsUnwr
   xml.append("<location ref=\"A1:B2\"/><pivotFields count=\"1\"><pivotField axis=\"axisRow\" showAll=\"1\"/>");
   xml.append("</pivotFields><rowFields count=\"1\"><field x=\"0\"/></rowFields></pivotTableDefinition>");
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << parsed_or.error().message();
   const std::string written = write_pivot_table_definition(parsed_or.value());
   EXPECT_NE(written.find("updatedVersion=\"6\""), std::string::npos) << written;
   EXPECT_EQ(written.find("updatedVersion=\"8\""), std::string::npos) << written;
@@ -1406,7 +1406,7 @@ TEST(PivotTableWriter, PageAxisFieldGainsAPageFieldsBlock) {
   EXPECT_LT(xml.find("<pageFields"), xml.find("</pivotTableDefinition>")) << xml;
 
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << "read failed: " << parsed_or.error().message();
   ASSERT_EQ(parsed_or.value().page_fields().size(), 1U);
   EXPECT_EQ(parsed_or.value().page_fields()[0].field_index, 0U);
   EXPECT_FALSE(parsed_or.value().page_fields()[0].item_index.has_value());
@@ -1455,12 +1455,12 @@ TEST(PivotTableWriter, PageOrderSetOnALoadedTableRoundTrips) {
   authored.append("<pageField fld=\"1\" hier=\"-1\"/></pageFields>");
   authored.append("</pivotTableDefinition>");
   auto loaded_or = read_pivot_table_definition(Bytes(authored));
-  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message();
   pivot::PivotTable table = std::move(loaded_or.value());
 
   std::reverse(table.mutable_page_fields().begin(), table.mutable_page_fields().end());
   auto reread_or = read_pivot_table_definition(Bytes(write_pivot_table_definition(table)));
-  ASSERT_TRUE(static_cast<bool>(reread_or)) << reread_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread_or)) << reread_or.error().message();
   EXPECT_EQ(reread_or.value().page_field_order(), (std::vector<std::uint32_t>{1U, 0U}));
   ASSERT_NE(reread_or.value().find_page_field(0U), nullptr);
   EXPECT_EQ(reread_or.value().find_page_field(0U)->item_index, std::optional<std::uint32_t>(1U));
@@ -1473,7 +1473,7 @@ TEST(PivotTableWriter, PageOrderSetOnALoadedTableRoundTrips) {
             std::string::npos)
       << xml;
   auto moved_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(moved_or)) << moved_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(moved_or)) << moved_or.error().message();
   EXPECT_EQ(moved_or.value().page_field_order(), (std::vector<std::uint32_t>{1U, 0U, 2U}));
 
   // Leaving the axis drops the entry; joining again appends it.
@@ -1642,7 +1642,7 @@ std::string LoadedDefinition(std::string_view default_marker) {
 
 pivot::PivotTable ReadLoaded(std::string_view default_marker = "<item t=\"default\"/>") {
   auto table_or = read_pivot_table_definition(Bytes(LoadedDefinition(default_marker)));
-  EXPECT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   return std::move(table_or.value());
 }
 
@@ -1663,7 +1663,7 @@ TEST(PivotTableWriter, ReportOptionsAreWrittenOnlyWhenSet) {
   EXPECT_NE(xml.find(" enableDrill=\"0\""), std::string::npos) << xml;
 
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << parsed_or.error().message();
   EXPECT_EQ(parsed_or.value().grand_total_caption(), std::optional<std::string>("TOTAL & more"));
   EXPECT_FALSE(parsed_or.value().auto_formatting());
   EXPECT_FALSE(parsed_or.value().enable_drill());
@@ -1681,7 +1681,7 @@ TEST(PivotTableWriter, BlankRowAndFillDownLabelsAreWrittenAsExcelWritesThem) {
   EXPECT_NE(xml.find(ext), std::string::npos) << xml;
 
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << parsed_or.error().message();
   EXPECT_TRUE(parsed_or.value().fields()[0].insert_blank_row);
   EXPECT_TRUE(parsed_or.value().fields()[0].fill_down_labels);
 }
@@ -1706,7 +1706,7 @@ TEST(PivotTableWriter, X14FieldExtensionKeepsItsOtherContentAndTheOtherExtension
   xml.append("<ext uri=\"{AAAAAAAA-0000-0000-0000-000000000000}\"><other a=\"1\"/></ext>");
   xml.append("</extLst></pivotField></pivotFields></pivotTableDefinition>");
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   pivot::PivotTable table = std::move(table_or.value());
   ASSERT_TRUE(table.fields()[0].fill_down_labels);
 
@@ -1736,7 +1736,7 @@ TEST(PivotTableWriter, FillDownLabelsIsPatchedIntoAVerbatimX14FieldExtension) {
   xml.append("\"><y:pivotField ignore=\"1\"/><y:other/></ext>");
   xml.append("</extLst></pivotField></pivotFields></pivotTableDefinition>");
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   pivot::PivotTable table = std::move(table_or.value());
   ASSERT_FALSE(table.fields()[0].fill_down_labels);
 
@@ -1745,7 +1745,7 @@ TEST(PivotTableWriter, FillDownLabelsIsPatchedIntoAVerbatimX14FieldExtension) {
   EXPECT_NE(written.find("<x14:pivotField ignore=\"1\" fillDownLabels=\"1\"/><x14:other/></ext>"), std::string::npos)
       << written;
   auto again_or = read_pivot_table_definition(Bytes(written));
-  ASSERT_TRUE(static_cast<bool>(again_or)) << again_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(again_or)) << again_or.error().message();
   EXPECT_TRUE(again_or.value().fields()[0].fill_down_labels);
 
   table.mutable_fields()[0].fill_down_labels = false;
@@ -1761,7 +1761,7 @@ TEST(PivotTableWriter, ItemCaptionAndCollapseAreWrittenAsNAndSd) {
   EXPECT_NE(xml.find("<item x=\"0\" n=\"zz\"/><item x=\"1\" sd=\"0\"/>"), std::string::npos) << xml;
 
   auto parsed_or = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed_or)) << parsed_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed_or)) << parsed_or.error().message();
   EXPECT_EQ(parsed_or.value().fields()[0].items[0].caption, "zz");
   EXPECT_FALSE(parsed_or.value().fields()[0].items[1].show_detail);
   EXPECT_TRUE(parsed_or.value().fields()[0].items[0].passthrough_attrs.empty());
@@ -1886,7 +1886,7 @@ pivot::PivotTable ReadFieldExtLst(std::string_view ext_xml) {
   xml.append("<pivotFields count=\"1\"><pivotField axis=\"axisRow\" showAll=\"0\"><extLst>").append(ext_xml);
   xml.append("</extLst></pivotField></pivotFields></pivotTableDefinition>");
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  EXPECT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   return std::move(table_or.value());
 }
 
@@ -1959,7 +1959,7 @@ TEST(PivotTableReader, DataPositionIsNotKeptAsPassthrough) {
                           " name=\"P\" cacheId=\"1\" dataPosition=\"1\">"
                           "<location ref=\"A1:B2\"/></pivotTableDefinition>";
   auto parsed = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(parsed)) << parsed.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed)) << parsed.error().message();
   for (const auto& attr : parsed.value().passthrough_attrs()) {
     EXPECT_NE(attr.first, "dataPosition");
   }
@@ -1985,7 +1985,7 @@ TEST(PivotTableReader, DataOnRowsIsKeptOnlyWithoutAValuesLevel) {
       "<pivotFields count=\"2\"><pivotField axis=\"axisRow\"/><pivotField dataField=\"1\"/></pivotFields>"
       "<rowFields count=\"1\"><field x=\"0\"/></rowFields>"
       "<dataFields count=\"1\"><dataField fld=\"1\"/></dataFields>");
-  ASSERT_TRUE(static_cast<bool>(single)) << single.error().message;
+  ASSERT_TRUE(static_cast<bool>(single)) << single.error().message();
   EXPECT_EQ(data_on_rows(single.value()), 1U);
   EXPECT_NE(write_pivot_table_definition(single.value()).find(" dataOnRows=\"1\""), std::string::npos);
 
@@ -1994,7 +1994,7 @@ TEST(PivotTableReader, DataOnRowsIsKeptOnlyWithoutAValuesLevel) {
       "<pivotField dataField=\"1\"/></pivotFields>"
       "<rowFields count=\"2\"><field x=\"0\"/><field x=\"-2\"/></rowFields>"
       "<dataFields count=\"2\"><dataField fld=\"1\"/><dataField fld=\"2\"/></dataFields>");
-  ASSERT_TRUE(static_cast<bool>(stated)) << stated.error().message;
+  ASSERT_TRUE(static_cast<bool>(stated)) << stated.error().message();
   EXPECT_EQ(data_on_rows(stated.value()), 0U);
 }
 
@@ -2050,7 +2050,7 @@ TEST(PivotTableOptionsRoundTrip, EveryOptionReadsWritesAndReadsBack) {
   for (const OptionCase& c : cases) {
     SCOPED_TRACE(c.label);
     auto first = read_pivot_table_definition(Bytes(OptionsXml(c.attrs)));
-    ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+    ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
     EXPECT_TRUE(c.check(first.value()));
     for (const auto& attr : first.value().passthrough_attrs()) {
       EXPECT_EQ(std::string(c.attrs).find(" " + attr.first + "="), std::string::npos) << attr.first;
@@ -2065,7 +2065,7 @@ TEST(PivotTableOptionsRoundTrip, EveryOptionReadsWritesAndReadsBack) {
       rest = end == std::string_view::npos ? std::string_view() : rest.substr(end + 1);
     }
     auto second = read_pivot_table_definition(Bytes(written));
-    ASSERT_TRUE(static_cast<bool>(second)) << second.error().message;
+    ASSERT_TRUE(static_cast<bool>(second)) << second.error().message();
     EXPECT_TRUE(c.check(second.value()));
     EXPECT_EQ(write_pivot_table_definition(second.value()), written);
   }
@@ -2073,7 +2073,7 @@ TEST(PivotTableOptionsRoundTrip, EveryOptionReadsWritesAndReadsBack) {
 
 TEST(PivotTableOptionsRoundTrip, SchemaDefaultsAreReadAndLeftUnwritten) {
   auto table = read_pivot_table_definition(Bytes(OptionsXml("")));
-  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message;
+  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message();
   const pivot::PivotTable& t = table.value();
   EXPECT_FALSE(t.show_error());
   EXPECT_FALSE(t.error_caption().has_value());
@@ -2128,7 +2128,7 @@ TEST(PivotTableOptionsRoundTrip, AltTextLivesOnTheX14Extension) {
       "altText=\"Alt title\" altTextSummary=\"Alt summary text\" hideValuesRow=\"1\" "
       "xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\"/></ext></extLst>";
   auto table = read_pivot_table_definition(Bytes(OptionsXml("", "<pivotField axis=\"axisRow\"/>", ext)));
-  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message;
+  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message();
   EXPECT_EQ(table.value().alt_text(), "Alt title");
   EXPECT_EQ(table.value().alt_text_summary(), "Alt summary text");
   EXPECT_EQ(table.value().raw_passthrough_xml().find("altText"), std::string::npos);
@@ -2142,7 +2142,7 @@ TEST(PivotTableOptionsRoundTrip, AltTextLivesOnTheX14Extension) {
   EXPECT_EQ(root_tag.find("altText"), std::string::npos) << root_tag;
 
   auto again = read_pivot_table_definition(Bytes(written));
-  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
   EXPECT_EQ(again.value().alt_text(), "Alt title");
   EXPECT_EQ(again.value().alt_text_summary(), "Alt summary text");
 }
@@ -2156,7 +2156,7 @@ TEST(PivotTableOptionsRoundTrip, AltTextOnATableWithoutAnExtensionGeneratesIt) {
             std::string::npos)
       << written;
   auto parsed = read_pivot_table_definition(Bytes(written));
-  ASSERT_TRUE(static_cast<bool>(parsed)) << parsed.error().message;
+  ASSERT_TRUE(static_cast<bool>(parsed)) << parsed.error().message();
   EXPECT_EQ(parsed.value().alt_text(), "Title");
   EXPECT_EQ(parsed.value().alt_text_summary(), "Summary");
 }
@@ -2167,7 +2167,7 @@ TEST(PivotTableOptionsRoundTrip, AltTextIsAddedToAnExtLstWithoutTheTableExtensio
       "xmlns:x15=\"http://schemas.microsoft.com/office/spreadsheetml/2010/11/main\"><x15:foo/></ext></extLst>";
   auto table =
       read_pivot_table_definition(Bytes(OptionsXml(" updatedVersion=\"8\"", "<pivotField axis=\"axisRow\"/>", other)));
-  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message;
+  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message();
   table.value().set_alt_text("T");
   const std::string written = write_pivot_table_definition(table.value());
   EXPECT_NE(written.find("<x15:foo/>"), std::string::npos) << written;
@@ -2225,7 +2225,7 @@ std::string DataFieldXml(std::string_view ext) {
 // A table with one data field whose kept extensions are `raw_ext` and whose show-as mode is `show_as`.
 pivot::PivotTable DataFieldTable(std::string raw_ext, pivot::ShowValuesAs show_as) {
   auto table = read_pivot_table_definition(Bytes(DataFieldXml("")));
-  EXPECT_TRUE(static_cast<bool>(table)) << table.error().message;
+  EXPECT_TRUE(static_cast<bool>(table)) << table.error().message();
   pivot::PivotTable out = std::move(table.value());
   out.mutable_data_fields()[0].raw_ext_xml = std::move(raw_ext);
   out.mutable_data_fields()[0].show_as = show_as;
@@ -2244,7 +2244,7 @@ TEST(PivotTableWriter, ALowercaseDataFieldExtensionUriKeepsItsShowAsMode) {
       "<ext uri=\"{e15a36e0-9728-4e99-a89b-3f7291b0fe68}\" xmlns:x14=\"http://schemas.microsoft.com/office/"
       "spreadsheetml/2009/9/main\"><x14:dataField pivotShowAs=\"rankAscending\"/></ext>";
   auto table = read_pivot_table_definition(Bytes(DataFieldXml(ext)));
-  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message;
+  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message();
   ASSERT_EQ(table.value().data_fields().size(), 1U);
   EXPECT_EQ(table.value().data_fields()[0].show_as, pivot::ShowValuesAs::RankAscending);
   const std::string written = write_pivot_table_definition(table.value());
@@ -2331,7 +2331,7 @@ TEST(PivotFieldShowAll, AttributeStatesReadAndWrite) {
     SCOPED_TRACE(c.attr);
     const std::string field = std::string("<pivotField axis=\"axisRow\"") + c.attr + "/>";
     auto table = read_pivot_table_definition(Bytes(OptionsXml("", field)));
-    ASSERT_TRUE(static_cast<bool>(table)) << table.error().message;
+    ASSERT_TRUE(static_cast<bool>(table)) << table.error().message();
     ASSERT_EQ(table.value().fields().size(), 1U);
     EXPECT_EQ(table.value().fields()[0].show_all, c.show_all);
     for (const auto& attr : table.value().fields()[0].passthrough_attrs) {
@@ -2341,7 +2341,7 @@ TEST(PivotFieldShowAll, AttributeStatesReadAndWrite) {
     EXPECT_EQ(out.find("showAll=\"0\"") != std::string::npos, c.written) << out;
     EXPECT_EQ(out.find("showAll=\"1\""), std::string::npos) << out;
     auto again = read_pivot_table_definition(Bytes(out));
-    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
     EXPECT_EQ(again.value().fields()[0].show_all, c.show_all);
   }
 }
@@ -2366,7 +2366,7 @@ TEST(PivotFieldShowAll, CapturedAttributesKeepSchemaPosition) {
   const std::string xml =
       OptionsXml("", field, "<dataFields count=\"1\"><dataField name=\"X\" fld=\"0\"/></dataFields>");
   auto table = read_pivot_table_definition(Bytes(xml));
-  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message;
+  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message();
   const std::string written = write_pivot_table_definition(table.value());
   EXPECT_NE(written.find(field), std::string::npos) << written;
 }
@@ -2380,7 +2380,7 @@ TEST(PivotItemCalculatedFlag, ReadsWritesAndRoundTrips) {
       "<pivotField axis=\"axisRow\"><items count=\"3\"><item x=\"0\"/><item f=\"1\" x=\"1\"/><item t=\"default\"/>"
       "</items></pivotField>";
   auto table = read_pivot_table_definition(Bytes(OptionsXml("", field)));
-  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message;
+  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message();
   const auto& items = table.value().fields()[0].items;
   ASSERT_EQ(items.size(), 2U);
   EXPECT_FALSE(items[0].calculated);
@@ -2392,7 +2392,7 @@ TEST(PivotItemCalculatedFlag, ReadsWritesAndRoundTrips) {
   EXPECT_NE(out.find("<item x=\"0\"/>"), std::string::npos) << out;
   EXPECT_NE(out.find("<item f=\"1\" x=\"1\"/>"), std::string::npos) << out;
   auto again = read_pivot_table_definition(Bytes(out));
-  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
   EXPECT_TRUE(again.value().fields()[0].items[1].calculated);
   EXPECT_FALSE(again.value().fields()[0].items[0].calculated);
 }
@@ -2522,7 +2522,7 @@ TEST_P(PivotTableWriterLocation, DerivedOffsetsMatchTheOnesExcelSaved) {
   const std::vector<std::uint8_t> bytes = ReadFixtureBytes(path);
   ASSERT_FALSE(bytes.empty()) << "could not read " << path;
   auto read_or = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   Workbook& wb = read_or.value().workbook;
   std::size_t tables = 0;
   for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
@@ -2653,7 +2653,7 @@ Workbook SalesBook() {
 
 std::string SavedPart(const Workbook& wb, std::string_view part) {
   auto bytes_or = write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(bytes_or)) << (bytes_or ? "" : bytes_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(bytes_or)) << (bytes_or ? "" : bytes_or.error().message());
   if (!bytes_or) {
     return {};
   }
@@ -2803,7 +2803,7 @@ TEST(PivotTableWriter, PartsAreNumberedNewestFirstWithinASheet) {
   auto bytes_or = write_ooxml(wb);
   ASSERT_TRUE(static_cast<bool>(bytes_or));
   auto read_or = read_ooxml(ByteSpan{bytes_or.value().data(), bytes_or.value().size()});
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   const auto& read_tables = read_or.value().workbook.sheet(1U).pivot_tables();
   ASSERT_EQ(read_tables.size(), 3U);
   EXPECT_EQ(read_tables[0]->name(), "PtC");
@@ -2939,7 +2939,7 @@ TEST(PivotTableTypedFormats, ExcelSavedFormatsReadTypedAndWriteExcelsText) {
     SCOPED_TRACE(variant);
     const std::string excel = ParityTableXml(variant);
     auto table = read_pivot_table_definition(Bytes(excel));
-    ASSERT_TRUE(static_cast<bool>(table)) << table.error().message;
+    ASSERT_TRUE(static_cast<bool>(table)) << table.error().message();
     EXPECT_TRUE(table.value().raw_passthrough_before_style_info().empty())
         << table.value().raw_passthrough_before_style_info();
     const std::vector<std::string> typed = DescribeFormats(table.value());
@@ -2950,7 +2950,7 @@ TEST(PivotTableTypedFormats, ExcelSavedFormatsReadTypedAndWriteExcelsText) {
       EXPECT_EQ(ElementText(written, tag), ElementText(excel, tag)) << tag;
     }
     auto again = read_pivot_table_definition(Bytes(written));
-    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
     EXPECT_EQ(DescribeFormats(again.value()), typed);
     EXPECT_TRUE(again.value().raw_passthrough_before_style_info().empty());
   }
@@ -2958,7 +2958,7 @@ TEST(PivotTableTypedFormats, ExcelSavedFormatsReadTypedAndWriteExcelsText) {
 
 TEST(PivotTableTypedFormats, ExcelSavedFormatsCarryTheirAttributes) {
   auto areas = read_pivot_table_definition(Bytes(ParityTableXml("formats_areas")));
-  ASSERT_TRUE(static_cast<bool>(areas)) << areas.error().message;
+  ASSERT_TRUE(static_cast<bool>(areas)) << areas.error().message();
   const std::vector<pivot::PivotFormat>& formats = areas.value().formats();
   ASSERT_EQ(formats.size(), 5U);
   EXPECT_EQ(formats[0].dxf_id, std::optional<std::uint32_t>(4U));
@@ -2977,7 +2977,7 @@ TEST(PivotTableTypedFormats, ExcelSavedFormatsCarryTheirAttributes) {
   EXPECT_TRUE(formats[4].area.grand_col);
 
   auto charts = read_pivot_table_definition(Bytes(ParityTableXml("chart_formats")));
-  ASSERT_TRUE(static_cast<bool>(charts)) << charts.error().message;
+  ASSERT_TRUE(static_cast<bool>(charts)) << charts.error().message();
   const std::vector<pivot::PivotChartFormat>& chart = charts.value().chart_formats();
   ASSERT_EQ(chart.size(), 2U);
   EXPECT_EQ(chart[1].format, 1U);
@@ -2991,7 +2991,7 @@ TEST(PivotTableTypedFormats, VariantsWithoutFormatsHoldNone) {
   for (const char* variant : kOtherFormatVariants) {
     SCOPED_TRACE(variant);
     auto table = read_pivot_table_definition(Bytes(ParityTableXml(variant)));
-    ASSERT_TRUE(static_cast<bool>(table)) << table.error().message;
+    ASSERT_TRUE(static_cast<bool>(table)) << table.error().message();
     EXPECT_TRUE(table.value().formats().empty());
     EXPECT_TRUE(table.value().chart_formats().empty());
     EXPECT_TRUE(table.value().raw_passthrough_before_style_info().empty());
@@ -3011,7 +3011,7 @@ TEST(PivotTableTypedFormats, UnrepresentableFormatsStayRaw) {
   for (const std::string& children : {offset, spelled_default, chart_before_hierarchies}) {
     SCOPED_TRACE(children);
     auto table = read_pivot_table_definition(Bytes(DefinitionWith(children)));
-    ASSERT_TRUE(static_cast<bool>(table)) << table.error().message;
+    ASSERT_TRUE(static_cast<bool>(table)) << table.error().message();
     EXPECT_TRUE(table.value().formats().empty());
     EXPECT_TRUE(table.value().chart_formats().empty());
     EXPECT_EQ(table.value().raw_passthrough_before_style_info(), children);
@@ -3022,16 +3022,16 @@ TEST(PivotTableTypedFormats, UnrepresentableFormatsStayRaw) {
 TEST(PivotTableTypedFormats, ReadTableWithoutValuesRowExtensionSavesWithoutIt) {
   // No extLst and no updatedVersion: Excel's form of hideValuesRow="0".
   auto table = read_pivot_table_definition(Bytes(DefinitionWith("")));
-  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message;
+  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message();
   EXPECT_EQ(table.value().hide_values_row(), std::optional<bool>(false));
   const std::string written = write_pivot_table_definition(table.value());
   EXPECT_EQ(written.find("hideValuesRow"), std::string::npos) << written;
 
   auto excel = read_pivot_table_definition(Bytes(ParityTableXml("hide_values_row")));
-  ASSERT_TRUE(static_cast<bool>(excel)) << excel.error().message;
+  ASSERT_TRUE(static_cast<bool>(excel)) << excel.error().message();
   EXPECT_EQ(excel.value().hide_values_row(), std::optional<bool>(false));
   auto shown = read_pivot_table_definition(Bytes(ParityTableXml("unknown_ext")));
-  ASSERT_TRUE(static_cast<bool>(shown)) << shown.error().message;
+  ASSERT_TRUE(static_cast<bool>(shown)) << shown.error().message();
   EXPECT_EQ(shown.value().hide_values_row(), std::optional<bool>(true));
 }
 

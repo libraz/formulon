@@ -155,7 +155,7 @@ void Refresh(PivotTable& table, const PivotCache& cache, const RefreshSource& so
   context.blank_header_word = pivot::blank_header_field_word(profile);
   context.profile = profile;
   auto plan = pivot::build_refreshed_cache(cache, source, context);
-  ASSERT_TRUE(static_cast<bool>(plan)) << plan.error().message;
+  ASSERT_TRUE(static_cast<bool>(plan)) << plan.error().message();
   pivot::remap_table(table, plan.value().cache, plan.value().remap);
 }
 

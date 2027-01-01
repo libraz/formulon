@@ -59,7 +59,7 @@ Workbook BuildUnicodeCollidingWorkbook() {
 TEST(SheetNameValidation, OoxmlReaderRejectsCaseFoldedDuplicate) {
   const Workbook wb = BuildCollidingWorkbook();
   auto bytes_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
 
   auto read_or = read_ooxml(SpanOf(bytes_or.value()));
   ASSERT_FALSE(static_cast<bool>(read_or)) << "a duplicate sheet name must not load silently";
@@ -69,7 +69,7 @@ TEST(SheetNameValidation, OoxmlReaderRejectsCaseFoldedDuplicate) {
 TEST(SheetNameValidation, XlsbReaderRejectsCaseFoldedDuplicate) {
   const Workbook wb = BuildCollidingWorkbook();
   auto bytes_or = wb.save_as(WorkbookFormat::Xlsb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
 
   auto read_or = xlsb::read_xlsb(SpanOf(bytes_or.value()));
   ASSERT_FALSE(static_cast<bool>(read_or)) << "a duplicate sheet name must not load silently";
@@ -79,7 +79,7 @@ TEST(SheetNameValidation, XlsbReaderRejectsCaseFoldedDuplicate) {
 TEST(SheetNameValidation, OoxmlReaderRejectsUnicodeSimpleFoldedDuplicate) {
   const Workbook wb = BuildUnicodeCollidingWorkbook();
   auto bytes_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
 
   auto read_or = read_ooxml(SpanOf(bytes_or.value()));
   ASSERT_FALSE(static_cast<bool>(read_or)) << "Ä and ä must not load as duplicate sheets";
@@ -89,7 +89,7 @@ TEST(SheetNameValidation, OoxmlReaderRejectsUnicodeSimpleFoldedDuplicate) {
 TEST(SheetNameValidation, XlsbReaderRejectsUnicodeSimpleFoldedDuplicate) {
   const Workbook wb = BuildUnicodeCollidingWorkbook();
   auto bytes_or = wb.save_as(WorkbookFormat::Xlsb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message();
 
   auto read_or = xlsb::read_xlsb(SpanOf(bytes_or.value()));
   ASSERT_FALSE(static_cast<bool>(read_or)) << "Ä and ä must not load as duplicate sheets";
@@ -104,15 +104,15 @@ TEST(SheetNameValidation, DistinctUnicodeNamesLoadOnBothReaders) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(1U, 0U, 0U, Value::number(2.0))));
 
   auto xlsx_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message();
   auto read_xlsx_or = read_ooxml(SpanOf(xlsx_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_xlsx_or)) << read_xlsx_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_xlsx_or)) << read_xlsx_or.error().message();
   EXPECT_EQ(read_xlsx_or.value().workbook.sheet_count(), 2U);
 
   auto xlsb_or = wb.save_as(WorkbookFormat::Xlsb);
-  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message();
   auto read_xlsb_or = xlsb::read_xlsb(SpanOf(xlsb_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_xlsb_or)) << read_xlsb_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_xlsb_or)) << read_xlsb_or.error().message();
   EXPECT_EQ(read_xlsb_or.value().workbook.sheet_count(), 2U);
 }
 
@@ -135,16 +135,16 @@ TEST(SheetNameValidation, WidthAndKanaVariantsLoadOnBothReaders) {
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(1U, 0U, 0U, Value::number(2.0))));
 
     auto xlsx_or = wb.save();
-    ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message();
     auto read_xlsx_or = read_ooxml(SpanOf(xlsx_or.value()));
-    ASSERT_TRUE(static_cast<bool>(read_xlsx_or)) << read_xlsx_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(read_xlsx_or)) << read_xlsx_or.error().message();
     EXPECT_EQ(read_xlsx_or.value().workbook.sheet_count(), 2U);
     EXPECT_EQ(read_xlsx_or.value().workbook.sheet(1).name(), names[1]);
 
     auto xlsb_or = wb.save_as(WorkbookFormat::Xlsb);
-    ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message();
     auto read_xlsb_or = xlsb::read_xlsb(SpanOf(xlsb_or.value()));
-    ASSERT_TRUE(static_cast<bool>(read_xlsb_or)) << read_xlsb_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(read_xlsb_or)) << read_xlsb_or.error().message();
     EXPECT_EQ(read_xlsb_or.value().workbook.sheet_count(), 2U);
     EXPECT_EQ(read_xlsb_or.value().workbook.sheet(1).name(), names[1]);
   }
@@ -158,15 +158,15 @@ TEST(SheetNameValidation, DistinctNamesStillLoadOnBothReaders) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(1U, 0U, 0U, Value::number(2.0))));
 
   auto xlsx_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message();
   auto read_xlsx_or = read_ooxml(SpanOf(xlsx_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_xlsx_or)) << read_xlsx_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_xlsx_or)) << read_xlsx_or.error().message();
   EXPECT_EQ(read_xlsx_or.value().workbook.sheet_count(), 2U);
 
   auto xlsb_or = wb.save_as(WorkbookFormat::Xlsb);
-  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message();
   auto read_xlsb_or = xlsb::read_xlsb(SpanOf(xlsb_or.value()));
-  ASSERT_TRUE(static_cast<bool>(read_xlsb_or)) << read_xlsb_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_xlsb_or)) << read_xlsb_or.error().message();
   EXPECT_EQ(read_xlsb_or.value().workbook.sheet_count(), 2U);
 }
 
@@ -176,14 +176,14 @@ TEST(SheetNameValidation, ControlCharacterIsKeptOnLoadAndRefusedOnEntry) {
   Workbook wb = Workbook::create_empty();
   wb.add_sheet("a\tb");
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   auto from_xlsx = read_ooxml(SpanOf(xlsx.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   EXPECT_EQ(from_xlsx.value().workbook.sheet(0U).name(), "a\tb");
   auto xlsb_bytes = xlsb::write_xlsb(wb);
   ASSERT_TRUE(static_cast<bool>(xlsb_bytes));
   auto from_xlsb = xlsb::read_xlsb(SpanOf(xlsb_bytes.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   EXPECT_EQ(from_xlsb.value().workbook.sheet(0U).name(), "a\tb");
 
   Workbook& loaded = from_xlsx.value().workbook;

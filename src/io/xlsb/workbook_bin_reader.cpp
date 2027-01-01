@@ -609,7 +609,7 @@ Expected<void, Error> RegisterDefinedNames(const std::vector<std::uint8_t>& body
     if (!ast_or) {
       StructuredLog("xlsb.defined_name.not_decoded")
           .field("name", entry.name)
-          .field("reason", ast_or.error().message)
+          .field("reason", ast_or.error().message())
           .warn();
       if (undecoded_defined_name_count != nullptr) {
         ++*undecoded_defined_name_count;

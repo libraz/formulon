@@ -151,7 +151,7 @@ TEST(XlsbWorkbookBinSupBooks, ACutExternSheetGivesTheU32ReadError) {
     }
     ASSERT_FALSE(ranges.has_value());
     EXPECT_EQ(ranges.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
-    EXPECT_EQ(ranges.error().message, "xlsb u32 read out of range");
+    EXPECT_EQ(ranges.error().message(), "xlsb u32 read out of range");
   }
 }
 

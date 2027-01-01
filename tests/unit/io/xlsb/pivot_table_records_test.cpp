@@ -42,7 +42,7 @@ std::vector<std::uint8_t> TablePart(const std::string& stem) {
 PivotTableDoc Decode(const std::string& stem) {
   const std::vector<std::uint8_t> bytes = TablePart(stem);
   auto doc = decode_pivot_table(SpanOf(bytes));
-  EXPECT_TRUE(doc.has_value()) << stem << ": " << (doc ? "" : doc.error().message);
+  EXPECT_TRUE(doc.has_value()) << stem << ": " << (doc ? "" : doc.error().message());
   return doc ? std::move(doc.value()) : PivotTableDoc{};
 }
 
@@ -68,7 +68,7 @@ std::vector<std::uint8_t> ParityTablePart(const std::string& file) {
 PivotTableDoc DecodeParity(const std::string& variant) {
   const std::vector<std::uint8_t> bytes = ParityTablePart(variant + ".xlsb");
   auto doc = decode_pivot_table(SpanOf(bytes));
-  EXPECT_TRUE(doc.has_value()) << variant << ": " << (doc ? "" : doc.error().message);
+  EXPECT_TRUE(doc.has_value()) << variant << ": " << (doc ? "" : doc.error().message());
   return doc ? std::move(doc.value()) : PivotTableDoc{};
 }
 
@@ -91,9 +91,9 @@ TEST(XlsbPivotTableRecords, EveryCorpusPartRoundTripsByteForByte) {
     for (const auto& part : Parts(path, kTablePrefix)) {
       SCOPED_TRACE(path + " " + part.first);
       auto doc = decode_pivot_table(SpanOf(part.second));
-      ASSERT_TRUE(doc.has_value()) << doc.error().message;
+      ASSERT_TRUE(doc.has_value()) << doc.error().message();
       auto bytes = encode_pivot_table(doc.value());
-      ASSERT_TRUE(bytes.has_value()) << bytes.error().message;
+      ASSERT_TRUE(bytes.has_value()) << bytes.error().message();
       EXPECT_EQ(bytes.value(), part.second);
       ++checked;
     }
@@ -136,28 +136,28 @@ TEST(XlsbPivotTableRecords, ViewHeaderBytes) {
 TEST(XlsbPivotTableRecords, TagFollowsTheDataCaption) {
   const std::vector<std::uint8_t> part = TablePart("chart_pivot");
   auto doc = decode_pivot_table(SpanOf(part));
-  ASSERT_TRUE(doc.has_value()) << doc.error().message;
+  ASSERT_TRUE(doc.has_value()) << doc.error().message();
   EXPECT_EQ(doc.value().view.tag, std::optional<std::string>("xlwings:defaults:pending-values"));
   EXPECT_EQ(doc.value().view.flags7 & kSxViewHasTag, 0);
   EXPECT_EQ(doc.value().view.reserved24, 1U);  // chartFormat
   auto bytes = encode_pivot_table(doc.value());
-  ASSERT_TRUE(bytes.has_value()) << bytes.error().message;
+  ASSERT_TRUE(bytes.has_value()) << bytes.error().message();
   EXPECT_EQ(bytes.value(), part);
 
   PivotTableDoc untagged = doc.value();
   untagged.view.tag.reset();
   auto plain = encode_pivot_table(untagged);
-  ASSERT_TRUE(plain.has_value()) << plain.error().message;
+  ASSERT_TRUE(plain.has_value()) << plain.error().message();
   auto again = decode_pivot_table(SpanOf(plain.value()));
-  ASSERT_TRUE(again.has_value()) << again.error().message;
+  ASSERT_TRUE(again.has_value()) << again.error().message();
   EXPECT_FALSE(again.value().view.tag.has_value());
 
   PivotTableDoc both = doc.value();
   both.view.missing_caption = "n/a";
   auto beside = encode_pivot_table(both);
-  ASSERT_TRUE(beside.has_value()) << beside.error().message;
+  ASSERT_TRUE(beside.has_value()) << beside.error().message();
   again = decode_pivot_table(SpanOf(beside.value()));
-  ASSERT_TRUE(again.has_value()) << again.error().message;
+  ASSERT_TRUE(again.has_value()) << again.error().message();
   EXPECT_EQ(again.value().view.tag, both.view.tag);
   EXPECT_EQ(again.value().view.missing_caption, both.view.missing_caption);
 }
@@ -378,10 +378,10 @@ TEST(XlsbPivotTableRecords, SeveralViewCaptionsFollowTheDataCaptionInOrder) {
     add(4U, "NA", doc.view.missing_caption);
     add(8U, "TAG", doc.view.tag);
     auto bytes = encode_pivot_table(doc);
-    ASSERT_TRUE(bytes.has_value()) << bytes.error().message;
+    ASSERT_TRUE(bytes.has_value()) << bytes.error().message();
     EXPECT_NE(std::search(bytes.value().begin(), bytes.value().end(), want.begin(), want.end()), bytes.value().end());
     auto back = decode_pivot_table(SpanOf(bytes.value()));
-    ASSERT_TRUE(back.has_value()) << back.error().message;
+    ASSERT_TRUE(back.has_value()) << back.error().message();
     EXPECT_EQ(back.value().view.grand_total_caption, doc.view.grand_total_caption);
     EXPECT_EQ(back.value().view.error_caption, doc.view.error_caption);
     EXPECT_EQ(back.value().view.missing_caption, doc.view.missing_caption);
@@ -405,9 +405,9 @@ TEST(XlsbPivotTableRecords, ParityVariantsRoundTripByteForByte) {
       const std::vector<std::uint8_t> bytes = ParityTablePart(file);
       ASSERT_FALSE(bytes.empty());
       auto doc = decode_pivot_table(SpanOf(bytes));
-      ASSERT_TRUE(doc.has_value()) << doc.error().message;
+      ASSERT_TRUE(doc.has_value()) << doc.error().message();
       auto encoded = encode_pivot_table(doc.value());
-      ASSERT_TRUE(encoded.has_value()) << encoded.error().message;
+      ASSERT_TRUE(encoded.has_value()) << encoded.error().message();
       EXPECT_EQ(encoded.value(), bytes);
     }
   }

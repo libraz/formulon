@@ -54,7 +54,7 @@ Bytes Png(std::uint32_t w, std::uint32_t h) {
 
 XlsbWriteResult Save(const Workbook& wb) {
   auto result = write_xlsb_with_result(wb);
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   return result ? std::move(result.value()) : XlsbWriteResult{};
 }
 

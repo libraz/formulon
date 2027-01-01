@@ -146,7 +146,7 @@ TEST(OoxmlMetadata, DefinedNamesLandOnWorkbook) {
   });
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const Workbook& wb = result_or.value().workbook;
 
   ASSERT_EQ(wb.defined_names().size(), 2U);
@@ -242,7 +242,7 @@ TEST(OoxmlMetadata, TablesLandOnWorkbookAndPartIsConsumed) {
   });
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const io::OoxmlReadResult& result = result_or.value();
   const Workbook& wb = result.workbook;
 
@@ -294,7 +294,7 @@ TEST(OoxmlMetadata, EmptyWorkbookHasNoMetadata) {
 /// third round-trip when they want to verify byte-stability.
 std::vector<std::uint8_t> SaveOrDie(const Workbook& wb) {
   auto save_or = wb.save();
-  EXPECT_TRUE(static_cast<bool>(save_or)) << "save() failed: " << save_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(save_or)) << "save() failed: " << save_or.error().message();
   return save_or.value();
 }
 
@@ -322,7 +322,7 @@ TEST(OoxmlMetadata, DefinedNamesRoundTripThroughWriter) {
   const std::vector<std::uint8_t> bytes = SaveOrDie(src);
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const Workbook& dst = result_or.value().workbook;
   ASSERT_EQ(dst.defined_names().size(), 2U);
 
@@ -370,7 +370,7 @@ TEST(OoxmlMetadata, TableRoundTripThroughWriter) {
   const std::vector<std::uint8_t> bytes = SaveOrDie(src);
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const Workbook& dst = result_or.value().workbook;
   ASSERT_EQ(dst.tables().size(), 1U);
   const TableMetadata& got = dst.tables()[0];
@@ -490,7 +490,7 @@ TEST(OoxmlMetadata, PassthroughPartRoundTripsBytesAndContentType) {
   const std::vector<std::uint8_t> input = BuildXlsxWithThemePart();
 
   auto first_or = io::read_ooxml(SpanOf(input));
-  ASSERT_TRUE(static_cast<bool>(first_or)) << "read_ooxml: " << first_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(first_or)) << "read_ooxml: " << first_or.error().message();
   const io::OoxmlReadResult& first = first_or.value();
 
   // The theme part must surface as a passthrough entry on the workbook,
@@ -513,7 +513,7 @@ TEST(OoxmlMetadata, PassthroughPartRoundTripsBytesAndContentType) {
   EXPECT_NE(workbook_rels.find("Target=\"theme/theme1.xml\""), std::string::npos) << workbook_rels;
 
   auto second_or = io::read_ooxml(SpanOf(rewritten));
-  ASSERT_TRUE(static_cast<bool>(second_or)) << "second read_ooxml: " << second_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(second_or)) << "second read_ooxml: " << second_or.error().message();
   const io::OoxmlReadResult& second = second_or.value();
 
   auto theme_it = find_theme(second.workbook.passthrough_parts());
@@ -533,7 +533,7 @@ TEST(OoxmlMetadata, PassthroughPayloadIsOwnedOnlyByTheWorkbook) {
   const std::vector<std::uint8_t> input = BuildXlsxWithThemePart();
 
   auto result_or = io::read_ooxml(SpanOf(input));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
 
   const std::vector<PassthroughPart>& parts = result_or.value().workbook.passthrough_parts();
   const auto theme_count = std::count_if(parts.begin(), parts.end(),
@@ -606,7 +606,7 @@ TEST(OoxmlMetadata, PackageLevelPassthroughRelationshipsSurviveReadWrite) {
 
   const std::vector<std::uint8_t> first = SaveOrDie(wb);
   auto read_or = io::read_ooxml(SpanOf(first));
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   const Workbook& read = read_or.value().workbook;
   ASSERT_EQ(read.unknown_package_rels().size(), 1U);
   EXPECT_EQ(read.unknown_package_rels()[0].target, "docProps/thumbnail.jpeg");
@@ -680,7 +680,7 @@ TEST(OoxmlMetadata, WorksheetPrintSettingsRoundTrip) {
   });
 
   auto first_or = io::read_ooxml(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(first_or)) << "read_ooxml: " << first_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(first_or)) << "read_ooxml: " << first_or.error().message();
   const SheetPrintSettings& print = first_or.value().workbook.sheet(0).print_settings();
   EXPECT_NE(print.sheet_pr_xml.find("pageSetUpPr"), std::string::npos) << print.sheet_pr_xml;
   EXPECT_NE(print.page_margins_xml.find("left=\"0.7\""), std::string::npos) << print.page_margins_xml;
@@ -700,7 +700,7 @@ TEST(OoxmlMetadata, WorksheetPrintSettingsRoundTrip) {
   EXPECT_EQ(ExtractEntry(rewritten, "xl/printerSettings/printerSettings1.bin"), printer_payload);
 
   auto second_or = io::read_ooxml(SpanOf(rewritten));
-  ASSERT_TRUE(static_cast<bool>(second_or)) << "second read_ooxml: " << second_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(second_or)) << "second read_ooxml: " << second_or.error().message();
   EXPECT_EQ(second_or.value().workbook.sheet(0).print_settings().printer_settings_path,
             "xl/printerSettings/printerSettings1.bin");
 }
@@ -736,7 +736,7 @@ TEST(OoxmlMetadata, CombinedDefinedNamesTablesAndPassthrough) {
   const std::vector<std::uint8_t> bytes = SaveOrDie(wb);
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const io::OoxmlReadResult& result = result_or.value();
   const Workbook& dst = result.workbook;
 
@@ -809,7 +809,7 @@ TEST(OoxmlMetadata, TableCalculatedColumnFormulaRoundTrip) {
 
   // In-memory round-trip equality.
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const Workbook& dst = result_or.value().workbook;
   ASSERT_EQ(dst.tables().size(), 1U);
   const TableMetadata& got = dst.tables()[0];
@@ -839,7 +839,7 @@ TEST(OoxmlMetadata, PassthroughCollisionWithGeneratedPathDropsPassthrough) {
   wb.set_passthrough_parts(std::move(parts));
 
   auto save_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save() failed: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save() failed: " << save_or.error().message();
 
   // Extract xl/styles.xml directly from the archive and confirm it is
   // the writer-generated content (contains <styleSheet>), not the stub.

@@ -47,7 +47,7 @@ TEST(SheetFormatPrRoundTrip, AllAttributesSurviveSaveAndLoad) {
   src.sheet(0).mutable_layout().columns.push_back(col);
 
   auto save_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message();
   const std::vector<std::uint8_t>& bytes = save_or.value();
 
   io::ZipReader zip;
@@ -58,7 +58,7 @@ TEST(SheetFormatPrRoundTrip, AllAttributesSurviveSaveAndLoad) {
   EXPECT_NE(xml.find("customHeight=\"1\""), std::string::npos) << xml;
 
   auto read_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   const SheetFormatDefaults& out = read_or.value().workbook.sheet(0).format_defaults();
   EXPECT_TRUE(out.has_default_row_height);
   EXPECT_EQ(out.default_row_height, 15.75);
@@ -100,7 +100,7 @@ TEST(SheetFormatPrRoundTrip, OutlineOnlySheetWritesDefaultRowHeight) {
   ASSERT_FALSE(src.sheet(0).format_defaults().has_default_row_height);
 
   auto save_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(io::ByteSpan{save_or.value().data(), save_or.value().size()})));
   auto entry_or = zip.read_entry("xl/worksheets/sheet1.xml");
@@ -177,14 +177,14 @@ void ExpectRow4KeepsItsCells(const std::string& row) {
 
 TEST(SheetFormatPrRoundTrip, ZeroHeightRowOfDefaultCellsKeepsItsCells) {
   auto loaded = io::read_ooxml(test::span_of(ZeroHeightDefaultCellsBook()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& wb = loaded.value().workbook;
   ExpectRow4KeepsItsCells(SavedRow4(wb));
 
   auto xlsb = io::xlsb::write_xlsb(wb);
   ASSERT_TRUE(static_cast<bool>(xlsb));
   auto back = io::xlsb::read_xlsb(test::span_of(xlsb.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   for (const RowLayout& entry : back.value().workbook.sheet(0).layout().row_overrides) {
     EXPECT_FALSE(entry.row == 3U && entry.has_style);
   }
@@ -210,13 +210,13 @@ TEST(SheetFormatPrRoundTrip, MacLoadSnapsStatedColumnWidthsToWholePixels) {
   io::ReadOptions options;
   options.profile = mac;
   auto xlsx = io::write_ooxml(src);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   auto bin = io::xlsb::write_xlsb(src);
-  ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+  ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message();
   auto from_xlsx = io::read_ooxml(test::span_of(xlsx.value()), options);
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   auto from_xlsb = io::xlsb::read_xlsb(test::span_of(bin.value()), options);
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   for (const Workbook* back : {&from_xlsx.value().workbook, &from_xlsb.value().workbook}) {
     const std::vector<ColumnLayout>& cols = back->sheet(0).layout().columns;
     for (std::size_t i = 0; i < widths.size(); ++i) {
@@ -240,9 +240,9 @@ TEST(SheetFormatPrRoundTrip, MacLoadSnapsOnTheOpeningProfilesFont) {
   io::ReadOptions options;
   options.profile = ExcelProfile{ExcelHost::kMac365, ExcelLocale::kJaJP};
   auto xlsx = io::write_ooxml(src);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   auto back = io::read_ooxml(test::span_of(xlsx.value()), options);
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   const std::vector<ColumnLayout>& cols = back.value().workbook.sheet(0).layout().columns;
   const auto at = std::find_if(cols.begin(), cols.end(), [](const ColumnLayout& c) { return c.first == 1U; });
   ASSERT_NE(at, cols.end());
@@ -262,7 +262,7 @@ TEST(SheetFormatPrRoundTrip, MacLoadStatesTheDefaultRowHeightItLaysOutAt) {
     options.profile = profile;
     auto bytes = binary ? io::xlsb::write_xlsb(src) : io::write_ooxml(src);
     if (!bytes) {
-      ADD_FAILURE() << bytes.error().message;
+      ADD_FAILURE() << bytes.error().message();
       return -1.0;
     }
     if (binary) {
@@ -297,9 +297,9 @@ TEST(SheetFormatPrRoundTrip, MacLoadClearsANonCustomWidthEqualToAnOffGridDefault
   io::ReadOptions options;
   options.profile = mac;
   auto xlsx = io::write_ooxml(src);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   auto back = io::read_ooxml(test::span_of(xlsx.value()), options);
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   for (const ColumnLayout& c : back.value().workbook.sheet(0).layout().columns) {
     EXPECT_FALSE(c.first <= 2U && 2U <= c.last && c.has_width) << c.width;
   }

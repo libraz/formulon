@@ -27,11 +27,11 @@ namespace {
 ::testing::AssertionResult ThroughXlsx(const Workbook& wb, Workbook* out) {
   auto saved = io::write_ooxml(wb);
   if (!saved) {
-    return ::testing::AssertionFailure() << "write_ooxml failed: " << saved.error().message;
+    return ::testing::AssertionFailure() << "write_ooxml failed: " << saved.error().message();
   }
   auto reloaded = io::read_ooxml(test::span_of(saved.value()));
   if (!reloaded) {
-    return ::testing::AssertionFailure() << "read_ooxml failed: " << reloaded.error().message;
+    return ::testing::AssertionFailure() << "read_ooxml failed: " << reloaded.error().message();
   }
   *out = std::move(reloaded.value().workbook);
   return ::testing::AssertionSuccess();
@@ -41,11 +41,11 @@ namespace {
 ::testing::AssertionResult ThroughXlsb(const Workbook& wb, Workbook* out) {
   auto saved = io::xlsb::write_xlsb(wb);
   if (!saved) {
-    return ::testing::AssertionFailure() << "write_xlsb failed: " << saved.error().message;
+    return ::testing::AssertionFailure() << "write_xlsb failed: " << saved.error().message();
   }
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
   if (!reloaded) {
-    return ::testing::AssertionFailure() << "read_xlsb failed: " << reloaded.error().message;
+    return ::testing::AssertionFailure() << "read_xlsb failed: " << reloaded.error().message();
   }
   *out = std::move(reloaded.value().workbook);
   return ::testing::AssertionSuccess();
@@ -263,7 +263,7 @@ std::vector<std::uint8_t> RowBook(std::string_view format_pr, std::string_view r
 
 Workbook Load(const std::vector<std::uint8_t>& pkg) {
   auto loaded = io::read_ooxml(test::span_of(pkg));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
@@ -303,7 +303,7 @@ XlsbSheetRows SavedXlsbRows(const Workbook& wb) {
   while (cursor.size > 0U) {
     auto rec = io::xlsb::read_record(cursor);
     if (!rec) {
-      ADD_FAILURE() << rec.error().message;
+      ADD_FAILURE() << rec.error().message();
       break;
     }
     const io::ByteSpan p = rec.value().payload;

@@ -47,7 +47,7 @@ constexpr std::string_view kCtExternalLink =
 
 std::vector<std::uint8_t> Save(const Workbook& wb) {
   auto saved = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : std::vector<std::uint8_t>{};
 }
 
@@ -64,7 +64,7 @@ bool HasPart(const std::vector<std::uint8_t>& pkg, std::string_view name) {
 
 Workbook Load(const std::vector<std::uint8_t>& pkg) {
   auto loaded = io::read_ooxml(test::span_of(pkg));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
@@ -191,7 +191,7 @@ std::string FormulaAt(const Workbook& wb, std::size_t sheet, std::uint32_t row, 
 
 Value ValueAt(Workbook& wb, std::size_t sheet, std::uint32_t row, std::uint32_t col) {
   auto recalc = wb.recalc(eval::default_registry());
-  EXPECT_TRUE(static_cast<bool>(recalc)) << (recalc ? "" : recalc.error().message);
+  EXPECT_TRUE(static_cast<bool>(recalc)) << (recalc ? "" : recalc.error().message());
   const Cell* cell = wb.sheet(sheet).cell_at(row, col);
   return cell == nullptr ? Value::blank() : cell->cached_value;
 }
@@ -603,7 +603,7 @@ TEST(OoxmlExternalLinkWriter, AStaleBodyIsRegeneratedAndAFreshOneKept) {
     ReferenceLinks(wb);
     wb.set_passthrough_parts({BodyPart("xl/externalLinks/externalLink1.xml", loaded_body)});
     auto saved = io::write_ooxml_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     const std::string body = Part(saved.value().bytes, "xl/externalLinks/externalLink1.xml");
     if (stale) {
       EXPECT_NE(body, loaded_body);

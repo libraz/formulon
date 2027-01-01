@@ -776,7 +776,7 @@ TEST(SaxXmlReader, AttributeNumericCharRefHexDecodes) {
       "</sheetData></worksheet>";
   Capture cap;
   auto rs = scan_sheet_data(SpanOf(xml), MakeCallbacks(&cap));
-  ASSERT_TRUE(static_cast<bool>(rs)) << "scan failed: " << rs.error().message;
+  ASSERT_TRUE(static_cast<bool>(rs)) << "scan failed: " << rs.error().message();
   ASSERT_EQ(cap.cells.size(), 1U);
   EXPECT_EQ(cap.cells[0].row, 0U);
   EXPECT_EQ(cap.cells[0].col, 0U);

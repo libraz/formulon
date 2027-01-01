@@ -134,9 +134,9 @@ TEST(XlsbParityPrint, PrintOptionsAndMarginsMatchExcel) {
                            "outline_symbols0"}) {
     SCOPED_TRACE(name);
     auto loaded = read_ooxml(SpanOf(ReadFile(Fixture(std::string(name) + "_src.xlsx"))));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     auto saved = write_xlsb_with_result(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(PrintRecords(saved.value().bytes), PrintRecords(ReadFile(Fixture(std::string(name) + ".xlsb"))));
   }
 }
@@ -162,9 +162,9 @@ TEST(XlsbParityPrint, SheetPropertiesMatchExcelAndDeferNoPrintSettings) {
   for (const char* name : {"defaults_only", "wsprop_bits", "outline_apply_styles", "outline_symbols0"}) {
     SCOPED_TRACE(name);
     auto loaded = read_ooxml(SpanOf(ReadFile(Fixture(std::string(name) + "_src.xlsx"))));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     auto saved = write_xlsb_with_result(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(WsProp(saved.value().bytes), WsProp(ReadFile(Fixture(std::string(name) + ".xlsb"))));
     EXPECT_FALSE(has_deferred_print_settings(loaded.value().workbook.sheet(0).print_settings()));
   }
@@ -173,11 +173,11 @@ TEST(XlsbParityPrint, SheetPropertiesMatchExcelAndDeferNoPrintSettings) {
 TEST(XlsbParityPrint, EverySheetsOutlineAndPageBreakFlagsMatchExcel) {
   // Sheets two to four set autoPageBreaks, summaryBelow and summaryRight off.
   auto loaded = read_ooxml(SpanOf(ReadFile(Fixture("wsprop_bits_src.xlsx"))));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& wb = loaded.value().workbook;
   ASSERT_EQ(wb.sheet_count(), 4U);
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const Bytes excel = ReadFile(Fixture("wsprop_bits.xlsb"));
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
     SCOPED_TRACE(i);
@@ -214,9 +214,9 @@ TEST(XlsbParityPrint, ExcelXlsbLoadsTheTwinsPageSetupAndMarginsAndResavesExcelsR
     SCOPED_TRACE(name);
     const Bytes excel = ReadFile(Fixture(std::string(name) + ".xlsb"));
     auto twin = read_ooxml(SpanOf(ReadFile(Fixture(std::string(name) + ".xlsx"))));
-    ASSERT_TRUE(static_cast<bool>(twin)) << twin.error().message;
+    ASSERT_TRUE(static_cast<bool>(twin)) << twin.error().message();
     auto loaded = read_xlsb(SpanOf(excel));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     const SheetPrintSettings& want = twin.value().workbook.sheet(0).print_settings();
     const SheetPrintSettings& got = loaded.value().workbook.sheet(0).print_settings();
     EXPECT_EQ(got.page_setup_xml, want.page_setup_xml);
@@ -235,7 +235,7 @@ TEST(XlsbParityPrint, ExcelXlsbLoadsTheTwinsPageSetupAndMarginsAndResavesExcelsR
     EXPECT_EQ(got.page_margins.footer, want.page_margins.footer);
 
     auto saved = write_xlsb_with_result(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(PrintRecords(saved.value().bytes), PrintRecords(excel));
   }
 }
@@ -275,9 +275,9 @@ TEST(XlsbParityPrint, ExcelXlsbLoadsTheTwinsHeaderFooterAndBreaksAndKeepsThemOnB
     const Bytes excel = ReadFile(Fixture(std::string(name) + ".xlsb"));
     const Bytes twin_package = ReadFile(Fixture(std::string(name) + ".xlsx"));
     auto twin = read_ooxml(SpanOf(twin_package));
-    ASSERT_TRUE(static_cast<bool>(twin)) << twin.error().message;
+    ASSERT_TRUE(static_cast<bool>(twin)) << twin.error().message();
     auto loaded = read_xlsb(SpanOf(excel));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     const SheetPrintSettings& want = twin.value().workbook.sheet(0).print_settings();
     const SheetPrintSettings& got = loaded.value().workbook.sheet(0).print_settings();
     EXPECT_EQ(got.header_footer_xml, want.header_footer_xml);
@@ -285,7 +285,7 @@ TEST(XlsbParityPrint, ExcelXlsbLoadsTheTwinsHeaderFooterAndBreaksAndKeepsThemOnB
     ExpectSameBreaks(got.manual_col_breaks, want.manual_col_breaks);
 
     auto xlsx = write_ooxml(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
     const std::string wrote = SheetXml(xlsx.value());
     const std::string twin_xml = SheetXml(twin_package);
     for (const char* element : {"headerFooter", "rowBreaks", "colBreaks"}) {
@@ -293,7 +293,7 @@ TEST(XlsbParityPrint, ExcelXlsbLoadsTheTwinsHeaderFooterAndBreaksAndKeepsThemOnB
     }
 
     auto saved = write_xlsb_with_result(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(PrintRecords(saved.value().bytes), PrintRecords(excel));
   }
 }
@@ -559,14 +559,14 @@ TEST(XlsbPrintFamilies, GridLinesSetFalseSurvivesAnXlsbRoundTripAndResavesTheSam
   Workbook wb = Workbook::create();
   wb.sheet(0).mutable_print_settings().print_options_xml = "<printOptions headings=\"1\" gridLinesSet=\"0\"/>";
   auto first = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
   EXPECT_EQ(first.value().diagnostics.deferred_feature_count, 0U);
   auto back = read_xlsb(SpanOf(first.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   EXPECT_EQ(back.value().workbook.sheet(0).print_settings().print_options_xml,
             "<printOptions headings=\"1\" gridLinesSet=\"0\"/>");
   auto second = write_xlsb_with_result(back.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message;
+  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message();
   EXPECT_EQ(PrintRecords(second.value().bytes), PrintRecords(first.value().bytes));
 }
 
@@ -577,9 +577,9 @@ TEST(XlsbPrintFamilies, ManualBreaksOutOfOrderReadBackSortedWithTheFirstOfARepea
   wb.sheet(0).mutable_print_settings().manual_row_breaks = {
       ManualBreak{20U, 0U, 16383U, true}, ManualBreak{10U, 0U, 100U, true}, ManualBreak{10U, 0U, 16383U, true}};
   auto first = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
   auto back = read_xlsb(SpanOf(first.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   const std::vector<ManualBreak>& breaks = back.value().workbook.sheet(0).print_settings().manual_row_breaks;
   ASSERT_EQ(breaks.size(), 2U);
   EXPECT_EQ(breaks[0].id, 10U);
@@ -601,20 +601,20 @@ TEST(XlsbPrintFamilies, PivotBreakKeepsItsFlagAcrossBothFormats) {
   };
   const std::vector<bool> expected{true, false};
   auto xlsb = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   auto from_xlsb = read_xlsb(SpanOf(xlsb.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   EXPECT_EQ(pivot_flags(from_xlsb.value().workbook), expected);
   EXPECT_EQ(xlsb.value().diagnostics.deferred_feature_count, 0U);
 
   auto xlsx = write_ooxml_with_result(from_xlsb.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   auto from_xlsx = read_ooxml(SpanOf(xlsx.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   EXPECT_EQ(pivot_flags(from_xlsx.value().workbook), expected);
 
   auto again = write_xlsb_with_result(from_xlsx.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
   EXPECT_EQ(PrintRecords(again.value().bytes), PrintRecords(xlsb.value().bytes));
 }
 
@@ -625,9 +625,9 @@ TEST(XlsbPrintFamilies, LoadedBreaksAndHeaderFooterClearedFromTheModelStayCleare
   print.manual_row_breaks.push_back(ManualBreak{10U, 0U, 16383U, true});
   print.header_footer_xml = "<headerFooter><oddHeader>&amp;CPage</oddHeader></headerFooter>";
   auto first = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
   auto back = read_xlsb(SpanOf(first.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   Workbook& loaded = back.value().workbook;
   ASSERT_EQ(loaded.sheet(0).print_settings().manual_row_breaks.size(), 1U);
   ASSERT_FALSE(loaded.sheet(0).print_settings().header_footer_xml.empty());
@@ -635,9 +635,9 @@ TEST(XlsbPrintFamilies, LoadedBreaksAndHeaderFooterClearedFromTheModelStayCleare
   cleared.manual_row_breaks.clear();
   cleared.header_footer_xml.clear();
   auto second = write_xlsb_with_result(loaded);
-  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message;
+  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message();
   auto again = read_xlsb(SpanOf(second.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
   EXPECT_TRUE(again.value().workbook.sheet(0).print_settings().manual_row_breaks.empty());
   EXPECT_TRUE(again.value().workbook.sheet(0).print_settings().header_footer_xml.empty());
 }
@@ -647,9 +647,9 @@ TEST(XlsbPrintFamilies, AllSpaceAndCdataHeaderFooterTextSurvivesAnXlsbRoundTrip)
   wb.sheet(0).mutable_print_settings().header_footer_xml =
       "<headerFooter><oddHeader> </oddHeader><oddFooter>a<![CDATA[<b>]]>c</oddFooter></headerFooter>";
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto back = read_xlsb(SpanOf(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   EXPECT_EQ(back.value().workbook.sheet(0).print_settings().header_footer_xml,
             "<headerFooter><oddHeader> </oddHeader><oddFooter>a&lt;b&gt;c</oddFooter></headerFooter>");
 }
@@ -686,7 +686,7 @@ TEST(XlsbPrintFamilies, XlsxSaveOfExcelsXlsbCountsNoPrintFamily) {
   for (const char* name : {"hf_codes", "breaks_many", "base", "brk_minmax"}) {
     SCOPED_TRACE(name);
     auto loaded = read_xlsb(SpanOf(ReadFile(Fixture(std::string(name) + ".xlsb"))));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     const Sheet& sheet = loaded.value().workbook.sheet(0);
     EXPECT_EQ(unwritten_print_families(sheet.xlsb_tail().after_hyperlinks, sheet.print_settings()), 0U);
   }
@@ -715,7 +715,7 @@ TEST(XlsbParityPrint, APageSetupIsKeptOrAbsentAcrossASave) {
   auto bare_xlsb = write_xlsb_with_result(bare);
   ASSERT_TRUE(static_cast<bool>(bare_xlsb));
   auto bare_back = read_xlsb(SpanOf(bare_xlsb.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(bare_back)) << bare_back.error().message;
+  ASSERT_TRUE(static_cast<bool>(bare_back)) << bare_back.error().message();
   EXPECT_TRUE(bare_back.value().workbook.sheet(0).print_settings().page_setup_xml.empty());
 
   Workbook stated = Workbook::create();
@@ -725,7 +725,7 @@ TEST(XlsbParityPrint, APageSetupIsKeptOrAbsentAcrossASave) {
   auto stated_xlsb = write_xlsb_with_result(stated);
   ASSERT_TRUE(static_cast<bool>(stated_xlsb));
   auto stated_back = read_xlsb(SpanOf(stated_xlsb.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(stated_back)) << stated_back.error().message;
+  ASSERT_TRUE(static_cast<bool>(stated_back)) << stated_back.error().message();
   const SheetPrintSettings& print = stated_back.value().workbook.sheet(0).print_settings();
   EXPECT_FALSE(print.page_setup_xml.empty());
   EXPECT_EQ(print.page_setup.paper_size, 1U);

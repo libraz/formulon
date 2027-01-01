@@ -61,7 +61,7 @@ TEST(PivotSymmetry, CacheDefinitionAttributesAndHintsSurvive) {
                                  "</fieldGroup></cacheField>"
                                  "</cacheFields></pivotCacheDefinition>";
   auto cache = io::read_pivot_cache_definition(Bytes(before_str));
-  ASSERT_TRUE(static_cast<bool>(cache)) << "read failed: " << cache.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache)) << "read failed: " << cache.error().message();
   const std::string after_str = io::write_pivot_cache_definition(cache.value());
 
   pugi::xml_document before;
@@ -106,7 +106,7 @@ TEST(PivotSymmetry, CacheRecordsIndexAndInlineDistinctionSurvive) {
                               "<cacheField name=\"Amount\"><sharedItems containsNumber=\"1\"/></cacheField>"
                               "</cacheFields></pivotCacheDefinition>";
   auto cache = io::read_pivot_cache_definition(Bytes(def_str));
-  ASSERT_TRUE(static_cast<bool>(cache)) << "def read failed: " << cache.error().message;
+  ASSERT_TRUE(static_cast<bool>(cache)) << "def read failed: " << cache.error().message();
 
   const std::string before_str = std::string("<?xml version=\"1.0\"?><pivotCacheRecords") + kNs +
                                  " count=\"2\">"
@@ -114,7 +114,7 @@ TEST(PivotSymmetry, CacheRecordsIndexAndInlineDistinctionSurvive) {
                                  "<r><x v=\"1\"/><n v=\"3\"/></r></pivotCacheRecords>";
   pivot::PivotCache filled = std::move(cache.value());
   const auto rc = io::read_pivot_cache_records(Bytes(before_str), filled);
-  ASSERT_TRUE(static_cast<bool>(rc)) << "records read failed: " << rc.error().message;
+  ASSERT_TRUE(static_cast<bool>(rc)) << "records read failed: " << rc.error().message();
   const std::string after_str = io::write_pivot_cache_records(filled);
 
   pugi::xml_document before;
@@ -152,7 +152,7 @@ TEST(PivotSymmetry, TableDefinitionAttributesItemsAndTriStateSurvive) {
       "baseItem=\"0\"/></dataFields>"
       "</pivotTableDefinition>";
   auto table = io::read_pivot_table_definition(Bytes(before_str));
-  ASSERT_TRUE(static_cast<bool>(table)) << "read failed: " << table.error().message;
+  ASSERT_TRUE(static_cast<bool>(table)) << "read failed: " << table.error().message();
   const std::string after_str = io::write_pivot_table_definition(table.value());
 
   pugi::xml_document before;
@@ -188,7 +188,7 @@ TEST(PivotSymmetry, PivotFieldNumFmtIdIsModelledAndEmittedOnce) {
                                  "<dataFields count=\"1\"><dataField name=\"Sum of Amount\" fld=\"1\"/></dataFields>"
                                  "</pivotTableDefinition>";
   auto table = io::read_pivot_table_definition(Bytes(before_str));
-  ASSERT_TRUE(static_cast<bool>(table)) << "read failed: " << table.error().message;
+  ASSERT_TRUE(static_cast<bool>(table)) << "read failed: " << table.error().message();
   const pivot::PivotField& amount = table.value().fields()[1];
   EXPECT_EQ(amount.number_format, "4");
   for (const auto& [name, value] : amount.passthrough_attrs) {

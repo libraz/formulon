@@ -24,12 +24,12 @@ TEST_P(RoundTripParity, TwoCyclePipeline) {
 
   // (1) build source bytes.
   auto src_or = book.build();
-  ASSERT_TRUE(static_cast<bool>(src_or)) << "build failed for '" << book.id << "': " << src_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(src_or)) << "build failed for '" << book.id << "': " << src_or.error().message();
 
   // (2) read into workbook A.
   auto first_or = io::read_ooxml(SpanOf(src_or.value()));
   ASSERT_TRUE(static_cast<bool>(first_or))
-      << "first read_ooxml failed for '" << book.id << "': " << first_or.error().message;
+      << "first read_ooxml failed for '" << book.id << "': " << first_or.error().message();
   io::OoxmlReadResult& first = first_or.value();
 
   // (3) recalc workbook A so cached values are populated. Iterative
@@ -37,26 +37,27 @@ TEST_P(RoundTripParity, TwoCyclePipeline) {
   // cyclic SCC books no longer need their options re-applied here.
   auto stats_or = first.workbook.recalc(eval::default_registry());
   ASSERT_TRUE(static_cast<bool>(stats_or))
-      << "first recalc failed for '" << book.id << "': " << stats_or.error().message;
+      << "first recalc failed for '" << book.id << "': " << stats_or.error().message();
 
   // Per-book invariants on A.
   book.assert_invariants(first.workbook);
 
   // (4) write A back to bytes.
   auto bytes_or = first.workbook.save();
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "first save failed for '" << book.id << "': " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or))
+      << "first save failed for '" << book.id << "': " << bytes_or.error().message();
 
   // (5) read again into workbook C.
   auto second_or = io::read_ooxml(SpanOf(bytes_or.value()));
   ASSERT_TRUE(static_cast<bool>(second_or))
-      << "second read_ooxml failed for '" << book.id << "': " << second_or.error().message;
+      << "second read_ooxml failed for '" << book.id << "': " << second_or.error().message();
   io::OoxmlReadResult& second = second_or.value();
 
   // (6) recalc workbook C. Iterative options round-trip via `<calcPr>`
   // and so are already in place from the second read.
   auto stats2_or = second.workbook.recalc(eval::default_registry());
   ASSERT_TRUE(static_cast<bool>(stats2_or))
-      << "second recalc failed for '" << book.id << "': " << stats2_or.error().message;
+      << "second recalc failed for '" << book.id << "': " << stats2_or.error().message();
 
   // Re-assert per-book invariants on C — the second read must produce
   // the same shape.

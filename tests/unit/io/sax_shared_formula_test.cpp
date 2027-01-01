@@ -33,7 +33,7 @@ Workbook LoadSax(std::string_view sheet_xml) {
   std::deque<std::string>& text_storage = wb.mutable_text_storage();
   SheetReadContext ctx;
   auto rs = read_sheet_data_sax(SpanOf(sheet_xml), 0U, wb, ctx, text_storage);
-  EXPECT_TRUE(static_cast<bool>(rs)) << (rs ? "" : rs.error().message);
+  EXPECT_TRUE(static_cast<bool>(rs)) << (rs ? "" : rs.error().message());
   return wb;
 }
 
@@ -166,7 +166,7 @@ TEST(SaxSharedFormula, DataTableFormulaKeepsCachedValueAndModelsTheTable) {
   SheetReadContext ctx;
   ReadDiagnostics diagnostics;
   auto rs = read_sheet_data_sax(SpanOf(kXml), 0U, wb, ctx, text_storage, &diagnostics);
-  ASSERT_TRUE(static_cast<bool>(rs)) << (rs ? "" : rs.error().message);
+  ASSERT_TRUE(static_cast<bool>(rs)) << (rs ? "" : rs.error().message());
 
   const Cell* a1 = wb.sheet(0).cell_at(0U, 0U);
   ASSERT_NE(a1, nullptr);
@@ -194,7 +194,7 @@ TEST(SaxSharedFormula, DataTableFormulaWithUnparseableRefIsCounted) {
   SheetReadContext ctx;
   ReadDiagnostics diagnostics;
   auto rs = read_sheet_data_sax(SpanOf(kXml), 0U, wb, ctx, text_storage, &diagnostics);
-  ASSERT_TRUE(static_cast<bool>(rs)) << (rs ? "" : rs.error().message);
+  ASSERT_TRUE(static_cast<bool>(rs)) << (rs ? "" : rs.error().message());
   EXPECT_EQ(diagnostics.skipped_feature_count, 1U);
   EXPECT_TRUE(wb.sheet(0).data_tables().empty());
 }
@@ -212,7 +212,7 @@ TEST(SaxSharedFormula, WideSparseStyledRowStoresOnlyWrittenCells) {
   SheetReadContext ctx;
   ReadDiagnostics diagnostics;
   auto rs = read_sheet_data_sax(SpanOf(kXml), 0U, wb, ctx, text_storage, &diagnostics, /*max_cell_bytes=*/1000U);
-  ASSERT_TRUE(static_cast<bool>(rs)) << (rs ? "" : rs.error().message);
+  ASSERT_TRUE(static_cast<bool>(rs)) << (rs ? "" : rs.error().message());
   EXPECT_EQ(wb.sheet(0).cell_count(), 2U);
 }
 
@@ -249,7 +249,7 @@ TEST(SaxSharedFormula, BareCellsFitTheBudgetAndLeaveNothingWithoutAnAxisFormat) 
   SheetReadContext ctx;
   auto rs =
       read_sheet_data_sax(SpanOf(kXml), 0U, wb, ctx, text_storage, /*diagnostics=*/nullptr, /*max_cell_bytes=*/1000U);
-  ASSERT_TRUE(static_cast<bool>(rs)) << (rs ? "" : rs.error().message);
+  ASSERT_TRUE(static_cast<bool>(rs)) << (rs ? "" : rs.error().message());
   wb.sheet(0).apply_blank_slot_rule();
   EXPECT_EQ(wb.sheet(0).cell_count(), 0U);
   EXPECT_TRUE(wb.sheet(0).rows().empty());
@@ -268,7 +268,7 @@ TEST(SaxSharedFormula, FollowerWithoutAMasterKeepsItsValueAndIsCounted) {
   SheetReadContext ctx;
   ReadDiagnostics diagnostics;
   auto rs = read_sheet_data_sax(SpanOf(kXml), 0U, wb, ctx, text_storage, &diagnostics);
-  ASSERT_TRUE(static_cast<bool>(rs)) << (rs ? "" : rs.error().message);
+  ASSERT_TRUE(static_cast<bool>(rs)) << (rs ? "" : rs.error().message());
   EXPECT_EQ(diagnostics.skipped_feature_count, 2U);
   for (std::uint32_t col = 0; col < 2U; ++col) {
     const Cell* cell = wb.sheet(0).cell_at(0, col);
@@ -309,9 +309,9 @@ TEST(SaxArrayAnchor, RejectsCumulativeAnchorsOverSheetBudget) {
   auto rs = RegisterArraySpills(wb.sheet(0), ctx.array_anchors);
   ASSERT_FALSE(static_cast<bool>(rs));
   EXPECT_EQ(rs.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_NE(rs.error().context.find("format=ooxml"), std::string::npos);
-  EXPECT_NE(rs.error().context.find("anchor_row=0 anchor_col=1"), std::string::npos);
-  EXPECT_NE(rs.error().context.find("part=dynamic_array_cells requested=600000 limit=1048576 used=600000 context="),
+  EXPECT_NE(rs.error().context().find("format=ooxml"), std::string::npos);
+  EXPECT_NE(rs.error().context().find("anchor_row=0 anchor_col=1"), std::string::npos);
+  EXPECT_NE(rs.error().context().find("part=dynamic_array_cells requested=600000 limit=1048576 used=600000 context="),
             std::string::npos);
   EXPECT_EQ(wb.sheet(0).spill_region_at_anchor(0U, 0U), nullptr);
   EXPECT_EQ(wb.sheet(0).spill_region_at_anchor(0U, 1U), nullptr);

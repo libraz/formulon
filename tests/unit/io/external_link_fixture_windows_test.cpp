@@ -128,7 +128,7 @@ void ExpectLinksSpelledAsExcel(const std::vector<std::uint8_t>& ours, const Wind
 
 std::vector<std::uint8_t> SaveAs(const Workbook& wb, const char* extension) {
   auto saved = std::string_view(extension) == ".xlsb" ? io::xlsb::write_xlsb(wb) : io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? saved.value() : std::vector<std::uint8_t>{};
 }
 

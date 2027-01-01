@@ -43,12 +43,12 @@ std::string FixturePath(const char* name) {
 Bytes EngineSave() {
   const Bytes input = test::read_file_bytes(FixturePath("reversed_span_input.xlsx"));
   auto loaded = read_ooxml(test::span_of(input));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   if (!loaded) {
     return {};
   }
   auto saved = write_xlsb(loaded.value().workbook);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : Bytes{};
 }
 
@@ -134,7 +134,7 @@ std::int32_t LeadingIxti(const Bytes& package, std::uint32_t row) {
 
 std::vector<std::string> LinkSheets(const Bytes& xlsb) {
   auto loaded = read_xlsb(test::span_of(xlsb));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   if (!loaded || loaded.value().workbook.external_links().empty()) {
     ADD_FAILURE() << "no external link";
     return {};
@@ -176,13 +176,13 @@ void ExpectNoReversedXti(const Bytes& package) {
 
 Workbook LoadXlsb(const Bytes& package) {
   auto loaded = read_xlsb(test::span_of(package));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
 Bytes SaveXlsb(const Workbook& wb) {
   auto saved = write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : Bytes{};
 }
 
@@ -261,7 +261,7 @@ TEST(SheetPairOrderXlsb, ATableCalculatedColumnStoresTheSpanInTabOrder) {
 TEST(SheetPairOrderXlsb, ALinkSpanInANameIsStoredInTheLinkSheetOrder) {
   const Bytes input = test::read_file_bytes(FixturePath("reversed_span_input.xlsx"));
   auto loaded = read_ooxml(test::span_of(input));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   const Cell* span_cell = wb.sheet(0).cell_at(1U, 1U);
   ASSERT_NE(span_cell, nullptr);

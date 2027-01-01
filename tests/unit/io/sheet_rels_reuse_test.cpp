@@ -81,16 +81,16 @@ TEST(SheetRelsReuse, OneExtractionFeedsEveryCollectorAndPreservesOrderAndTargets
 
   pugi::xml_document document;
   auto document_or = load_relationship_document(zip, kSheetRelsPath, "sheet rels", "ooxml_reader", &document);
-  ASSERT_TRUE(static_cast<bool>(document_or)) << document_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(document_or)) << document_or.error().message();
 
   auto tables_or = collect_sheet_table_targets(document, kSheetDir);
-  ASSERT_TRUE(static_cast<bool>(tables_or)) << tables_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(tables_or)) << tables_or.error().message();
   ASSERT_EQ(tables_or.value().size(), 2U);
   EXPECT_EQ(tables_or.value()[0].path, "xl/tables/tableB.xml");
   EXPECT_EQ(tables_or.value()[1].path, "xl/tables/tableA.xml");
 
   auto pivots_or = collect_sheet_pivot_table_rels(document, kSheetDir);
-  ASSERT_TRUE(static_cast<bool>(pivots_or)) << pivots_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(pivots_or)) << pivots_or.error().message();
   ASSERT_EQ(pivots_or.value().size(), 2U);
   EXPECT_EQ(pivots_or.value()[0].id, "pivotB");
   EXPECT_EQ(pivots_or.value()[0].target, "xl/pivotTables/pivotB.xml");
@@ -100,7 +100,7 @@ TEST(SheetRelsReuse, OneExtractionFeedsEveryCollectorAndPreservesOrderAndTargets
   // No body r:id is supplied: comment VML selection uses the documented
   // first-candidate fallback, retaining later VML relationships as unknown.
   auto aux_or = collect_sheet_aux_rels(document, kSheetDir, "");
-  ASSERT_TRUE(static_cast<bool>(aux_or)) << aux_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(aux_or)) << aux_or.error().message();
   const SheetAuxRels& aux = aux_or.value();
   EXPECT_EQ(aux.hyperlink_rid_to_target.at("link"), "https://example.test/a?x=1&y=2");
   EXPECT_EQ(aux.comments.path, "xl/comments1.xml");
@@ -133,8 +133,8 @@ TEST(SheetRelsReuse, DocumentLoaderKeepsMalformedAndMissingEnvelopeErrors) {
   auto parse_or = load_relationship_document(malformed_zip, kSheetRelsPath, "sheet rels", "ooxml_reader", &parse_doc);
   ASSERT_FALSE(static_cast<bool>(parse_or));
   EXPECT_EQ(parse_or.error().code, FormulonErrorCode::kIoXmlParse);
-  EXPECT_EQ(parse_or.error().message, "sheet rels: pugixml parse failed");
-  EXPECT_NE(parse_or.error().context.find("context=ooxml_reader part=xl/worksheets/_rels/sheet1.xml.rels desc="),
+  EXPECT_EQ(parse_or.error().message(), "sheet rels: pugixml parse failed");
+  EXPECT_NE(parse_or.error().context().find("context=ooxml_reader part=xl/worksheets/_rels/sheet1.xml.rels desc="),
             std::string::npos);
 
   const std::vector<std::uint8_t> missing_root = MakeZip(kSheetRelsPath, "<wrongRoot/>");
@@ -145,8 +145,8 @@ TEST(SheetRelsReuse, DocumentLoaderKeepsMalformedAndMissingEnvelopeErrors) {
       load_relationship_document(missing_root_zip, kSheetRelsPath, "sheet rels", "ooxml_reader", &envelope_doc);
   ASSERT_FALSE(static_cast<bool>(envelope_or));
   EXPECT_EQ(envelope_or.error().code, FormulonErrorCode::kIoRelationshipBroken);
-  EXPECT_EQ(envelope_or.error().message, "sheet rels: missing <Relationships>");
-  EXPECT_EQ(envelope_or.error().context, "context=ooxml_reader part=xl/worksheets/_rels/sheet1.xml.rels");
+  EXPECT_EQ(envelope_or.error().message(), "sheet rels: missing <Relationships>");
+  EXPECT_EQ(envelope_or.error().context(), "context=ooxml_reader part=xl/worksheets/_rels/sheet1.xml.rels");
 }
 
 }  // namespace

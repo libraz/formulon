@@ -110,7 +110,7 @@ TEST(PivotEmptyItemLabel, EvaluatedRowLabelIsEmptyNotTheItemName) {
   resolve_pivot_names(table, cache);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 3U);
   // Rows keep the source-value order: East, South, West.
@@ -132,9 +132,9 @@ TEST(PivotEmptyItemLabel, LayoutRowLabelCellIsBlank) {
   resolve_pivot_names(table, cache);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   auto cells_or = layout(table, r_or.value());
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
 
   std::vector<const PivotCell*> labels;
   for (const PivotCell& cell : cells_or.value().cells) {
@@ -163,7 +163,7 @@ TEST(PivotEmptyItemLabel, ShowAsPercentOfBaseItemResolvesTheEmptyLabelledItem) {
   df.show_as_base_item = 0U;  // East, drawn as "".
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 3U);
   EXPECT_EQ(r.rows[0].label, "");

@@ -252,13 +252,13 @@ std::vector<std::uint8_t> SlicerPackage(const Options& opt = {}) {
 
 Workbook LoadOrDie(const std::vector<std::uint8_t>& bytes) {
   auto load_or = io::read_ooxml(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(load_or)) << (load_or ? "" : load_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(load_or)) << (load_or ? "" : load_or.error().message());
   return std::move(load_or.value().workbook);
 }
 
 std::vector<std::uint8_t> SaveOrDie(const Workbook& wb) {
   auto save_or = wb.save();
-  EXPECT_TRUE(static_cast<bool>(save_or)) << (save_or ? "" : save_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(save_or)) << (save_or ? "" : save_or.error().message());
   return save_or.value();
 }
 
@@ -620,7 +620,7 @@ TEST(SlicerEdit, AddCreatesEveryPartOnASheetWithoutADrawing) {
   spec.sort_order = SlicerSortOrder::kDescending;
   spec.cross_filter = SlicerCrossFilter::kShowItemsWithNoData;
   auto id = add_slicer(wb, 0, 0, 0, spec);
-  ASSERT_TRUE(static_cast<bool>(id)) << id.error().message;
+  ASSERT_TRUE(static_cast<bool>(id)) << id.error().message();
   EXPECT_EQ(id.value(), 2U);
 
   const auto saved = SaveOrDie(wb);

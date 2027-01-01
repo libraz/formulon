@@ -178,7 +178,7 @@ TEST(MacPrintBreaks, MatchMacExcel) {
     const std::vector<std::uint8_t> bytes = BuildPackage(font, size, UniformCols(width), true);
     ASSERT_FALSE(bytes.empty());
     auto read_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
     Workbook wb = std::move(read_or.value().workbook);
     wb.set_excel_profile(mac_365_ja_jp_profile());
 
@@ -190,7 +190,7 @@ TEST(MacPrintBreaks, MatchMacExcel) {
     }
 
     auto page_or = paginate(wb, 0U);
-    ASSERT_TRUE(static_cast<bool>(page_or)) << page_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(page_or)) << page_or.error().message();
     const std::vector<std::uint32_t>& got = page_or.value().v_breaks;
 
     std::vector<std::uint32_t> want;
@@ -208,7 +208,7 @@ TEST(MacPrintBreaks, MatchMacExcel) {
 
 Workbook ReadMacBook(const std::vector<std::uint8_t>& bytes) {
   auto read_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   Workbook wb = std::move(read_or.value().workbook);
   wb.set_excel_profile(mac_365_ja_jp_profile());
   return wb;
@@ -530,7 +530,7 @@ TEST(MacColumnWidth, PrintBreaksPerNormalFace) {
     EXPECT_TRUE(model.calibrated);
     EXPECT_EQ(column_chars_to_points(book.width, model), book.width_pt);
     auto page_or = paginate(wb, 0U);
-    ASSERT_TRUE(static_cast<bool>(page_or)) << page_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(page_or)) << page_or.error().message();
     std::vector<std::uint32_t> want;
     for (const std::uint32_t b : book.breaks) {
       if (b != 0U) {
@@ -571,7 +571,7 @@ constexpr int kLetter = 1;
 PaginationResult PaginateMacGrid(const char* face, int size, const std::string& sheet) {
   const Workbook wb = ReadMacBook(BuildBook(face, size, sheet, false));
   auto page_or = paginate(wb, 0U);
-  EXPECT_TRUE(static_cast<bool>(page_or)) << page_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(page_or)) << page_or.error().message();
   return page_or ? page_or.value() : PaginationResult{};
 }
 

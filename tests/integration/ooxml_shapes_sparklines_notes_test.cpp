@@ -142,13 +142,13 @@ std::vector<std::uint8_t> BuildPackage(std::string_view sheet_body, std::string_
 
 Workbook LoadOrDie(const std::vector<std::uint8_t>& bytes) {
   auto load_or = io::read_ooxml(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(load_or)) << (load_or ? "" : load_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(load_or)) << (load_or ? "" : load_or.error().message());
   return std::move(load_or.value().workbook);
 }
 
 std::vector<std::uint8_t> SaveOrDie(const Workbook& wb) {
   auto save_or = wb.save();
-  EXPECT_TRUE(static_cast<bool>(save_or)) << (save_or ? "" : save_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(save_or)) << (save_or ? "" : save_or.error().message());
   return save_or.value();
 }
 

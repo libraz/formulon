@@ -156,25 +156,25 @@ std::vector<std::string> ExtUris(const std::string& ext_list) {
 
 Workbook LoadXlsx(const Bytes& bytes) {
   auto read = read_ooxml(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create_empty();
 }
 
 Workbook LoadXlsb(const Bytes& bytes) {
   auto read = xlsb::read_xlsb(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create_empty();
 }
 
 Bytes SaveXlsx(const Workbook& workbook) {
   auto saved = write_ooxml(workbook);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : Bytes{};
 }
 
 Bytes SaveXlsb(const Workbook& workbook) {
   auto saved = xlsb::write_xlsb(workbook);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : Bytes{};
 }
 
@@ -681,7 +681,7 @@ TEST(CalcFeaturesIo, NonConformingXlsxExtIsKeptRawAndCountedOnXlsb) {
     const std::string saved_xml = EntryText(SaveXlsx(workbook), "xl/workbook.xml");
     EXPECT_EQ(RootExtList(saved_xml), expected_raw_ext_list);
     auto xlsb_saved = xlsb::write_xlsb_with_result(workbook);
-    ASSERT_TRUE(static_cast<bool>(xlsb_saved)) << (xlsb_saved ? "" : xlsb_saved.error().message);
+    ASSERT_TRUE(static_cast<bool>(xlsb_saved)) << (xlsb_saved ? "" : xlsb_saved.error().message());
     EXPECT_EQ(Payloads(WorkbookRecords(xlsb_saved.value().bytes), kBeginCalcFeatures).size(), 0U);
     EXPECT_EQ(xlsb_saved.value().diagnostics.deferred_feature_count,
               baseline.value().diagnostics.deferred_feature_count + 1U);
@@ -744,14 +744,14 @@ TEST(CalcFeaturesIo, XlsxFeatureCountOrNameLengthOverCapIsKeptRaw) {
 TEST(CalcFeaturesIo, NonConformingXlsbBlockIsSkippedAndCounted) {
   const Bytes source = ReadFixture(kUdfCallsXlsb);
   const auto baseline = xlsb::read_xlsb(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(baseline)) << (baseline ? "" : baseline.error().message);
+  ASSERT_TRUE(static_cast<bool>(baseline)) << (baseline ? "" : baseline.error().message());
   const std::uint32_t baseline_skipped = baseline.value().skipped_feature_count;
 
   for (const std::string kind : {"bad_header", "unterminated", "duplicate", "empty", "too_many", "nul_name"}) {
     SCOPED_TRACE(kind);
     const Bytes malformed = RepackWorkbookRecords(source, MalformedCalcFeatures(source, kind));
     auto read = xlsb::read_xlsb(SpanOf(malformed));
-    ASSERT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+    ASSERT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
     EXPECT_TRUE(read.value().workbook.calc_features().empty());
     EXPECT_EQ(read.value().skipped_feature_count, baseline_skipped + 1U);
     const std::string saved_xml = EntryText(SaveXlsx(read.value().workbook), "xl/workbook.xml");
@@ -765,7 +765,7 @@ TEST(CalcFeaturesIo, CalcFeaturesWithoutCalcPropAreNotWrittenToXlsb) {
   workbook.mutable_calc_options() = CalcOptions{};
   workbook.set_calc_features(ExpectedCalcFeatures());
   const auto saved = xlsb::write_xlsb_with_result(workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  ASSERT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   const std::vector<RecordData> records = WorkbookRecords(saved.value().bytes);
   EXPECT_EQ(Payloads(records, kBrtCalcProp).size(), 0U);
   EXPECT_EQ(Payloads(records, kBeginCalcFeatures).size(), 0U);
@@ -792,7 +792,7 @@ TEST(FileVersionIo, UnmappableFileVersionWritesTheConstantAndIsReported) {
     Workbook workbook = Workbook::create();
     workbook.set_file_version_xml(xml);
     const auto saved = xlsb::write_xlsb_with_result(workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+    ASSERT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
     EXPECT_EQ(Payloads(WorkbookRecords(saved.value().bytes), kBrtFileVersion), constant);
     EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 1U);
   }
@@ -800,7 +800,7 @@ TEST(FileVersionIo, UnmappableFileVersionWritesTheConstantAndIsReported) {
   Workbook absent = Workbook::create();
   absent.set_file_version_xml("");
   const auto saved_absent = xlsb::write_xlsb_with_result(absent);
-  ASSERT_TRUE(static_cast<bool>(saved_absent)) << (saved_absent ? "" : saved_absent.error().message);
+  ASSERT_TRUE(static_cast<bool>(saved_absent)) << (saved_absent ? "" : saved_absent.error().message());
   EXPECT_EQ(Payloads(WorkbookRecords(saved_absent.value().bytes), kBrtFileVersion), constant);
   EXPECT_EQ(saved_absent.value().diagnostics.deferred_feature_count, 0U);
 }
@@ -808,7 +808,7 @@ TEST(FileVersionIo, UnmappableFileVersionWritesTheConstantAndIsReported) {
 void ExpectPatchedFileVersionIsSkippedAndCounted(bool lone_surrogate) {
   const Bytes source = ReadFixture(kUdfCallsXlsb);
   const auto baseline = xlsb::read_xlsb(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(baseline)) << (baseline ? "" : baseline.error().message);
+  ASSERT_TRUE(static_cast<bool>(baseline)) << (baseline ? "" : baseline.error().message());
   std::vector<RecordData> records = WorkbookRecords(source);
   bool patched = false;
   for (RecordData& record : records) {
@@ -829,7 +829,7 @@ void ExpectPatchedFileVersionIsSkippedAndCounted(bool lone_surrogate) {
   }
   ASSERT_TRUE(patched);
   auto read = xlsb::read_xlsb(SpanOf(RepackWorkbookRecords(source, records)));
-  ASSERT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  ASSERT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   EXPECT_TRUE(read.value().workbook.file_version_xml().empty());
   EXPECT_EQ(read.value().skipped_feature_count, baseline.value().skipped_feature_count + 1U);
   EXPECT_EQ(Element(EntryText(SaveXlsx(read.value().workbook), "xl/workbook.xml"), "fileVersion"), "");
@@ -846,7 +846,7 @@ TEST(FileVersionIo, XlsbLoneSurrogateStringIsSkippedAndCounted) {
 // An undecodable record is dropped from the load and counted once per record kind.
 void ExpectPatchedRecordIsSkippedAndCounted(const Bytes& source, std::uint16_t type, bool append) {
   const auto baseline = xlsb::read_xlsb(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(baseline)) << (baseline ? "" : baseline.error().message);
+  ASSERT_TRUE(static_cast<bool>(baseline)) << (baseline ? "" : baseline.error().message());
   std::vector<RecordData> records = WorkbookRecords(source);
   std::size_t patched = 0;
   for (RecordData& record : records) {
@@ -869,7 +869,7 @@ void ExpectPatchedRecordIsSkippedAndCounted(const Bytes& source, std::uint16_t t
     records.insert(at, copy);
   }
   auto read = xlsb::read_xlsb(SpanOf(RepackWorkbookRecords(source, records)));
-  ASSERT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  ASSERT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   EXPECT_EQ(read.value().skipped_feature_count, baseline.value().skipped_feature_count + 1U);
 }
 
@@ -893,7 +893,7 @@ TEST(CalcPropIo, XlsbUndecodableBookProtectionIsSkippedAndCounted) {
     }
   }
   auto read = xlsb::read_xlsb(SpanOf(RepackWorkbookRecords(source, records)));
-  ASSERT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  ASSERT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   EXPECT_TRUE(read.value().workbook.workbook_protection_xml().empty());
 }
 

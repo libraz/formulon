@@ -89,7 +89,7 @@ Workbook LoadFixture() {
     return Workbook::create_empty();
   }
   auto result_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << (result_or ? "" : result_or.error().message());
   if (!result_or) {
     return Workbook::create_empty();
   }
@@ -149,7 +149,7 @@ TEST(PivotCaptionFilterFixture, EvaluationMatchesTheExcelFilteredRender) {
   ASSERT_NE(cache, nullptr);
 
   auto result_or = pivot::evaluate(*table, *cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const pivot::PivotResult& result = result_or.value();
 
   // South and East are filtered away; only North survives.
@@ -180,7 +180,7 @@ TEST(PivotCaptionFilterFixture, ExcelAuthoredLocationRefIsReEmittedUnchanged) {
   ASSERT_TRUE(table->has_authored_span());
 
   auto bytes_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << "write_ooxml: " << bytes_or.error().message();
 
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(io::ByteSpan{bytes_or.value().data(), bytes_or.value().size()})));

@@ -35,19 +35,19 @@ namespace {
 
 Workbook RoundTrip(const Workbook& wb, std::uint32_t* deferred = nullptr) {
   auto written = write_xlsb_with_result(wb);
-  EXPECT_TRUE(static_cast<bool>(written)) << written.error().message;
+  EXPECT_TRUE(static_cast<bool>(written)) << written.error().message();
   if (deferred != nullptr) {
     *deferred = written.value().diagnostics.deferred_feature_count;
   }
   auto read = read_xlsb(SpanOf(written.value().bytes));
-  EXPECT_TRUE(static_cast<bool>(read)) << read.error().message;
+  EXPECT_TRUE(static_cast<bool>(read)) << read.error().message();
   EXPECT_EQ(read.value().dropped_record_count, 0U);
   return std::move(read.value().workbook);
 }
 
 std::uint32_t DeferredCount(const Workbook& wb) {
   auto written = write_xlsb_with_result(wb);
-  EXPECT_TRUE(static_cast<bool>(written)) << written.error().message;
+  EXPECT_TRUE(static_cast<bool>(written)) << written.error().message();
   return written.value().diagnostics.deferred_feature_count;
 }
 
@@ -75,7 +75,7 @@ std::vector<std::uint8_t> EmitSheetBody(const Sheet& sheet) {
   // Calibri 11 default width and row height; no sheet here has a column entry.
   auto body = emit_sheet(sheet, {}, default_excel_profile().host, sst, {sheet.name()}, SheetRangeTable{}, NameTable{},
                          hyperlink_relationship_ids(sheet), 9.140625, 15.0);
-  EXPECT_TRUE(static_cast<bool>(body)) << body.error().message;
+  EXPECT_TRUE(static_cast<bool>(body)) << body.error().message();
   return body.value();
 }
 
@@ -84,7 +84,7 @@ SheetDecodeState DecodeBody(const std::vector<std::uint8_t>& body, Workbook& wb)
   std::deque<std::string> text_storage;
   std::uint32_t undecoded = 0;
   auto state = DecodeSheetBin(body, 0, wb, {}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded);
-  EXPECT_TRUE(static_cast<bool>(state)) << state.error().message;
+  EXPECT_TRUE(static_cast<bool>(state)) << state.error().message();
   return std::move(state.value());
 }
 
@@ -280,8 +280,8 @@ TEST(XlsbSheetFidelity, ProtectedRangeWithUnencodedSddlTextIsNotWritable) {
   auto written = write_xlsb_with_result(wb);
   ASSERT_FALSE(static_cast<bool>(written));
   EXPECT_EQ(written.error().code, FormulonErrorCode::kIoFeatureNotWritable);
-  EXPECT_NE(written.error().context.find("kind=protected_range_descriptor"), std::string::npos)
-      << written.error().context;
+  EXPECT_NE(written.error().context().find("kind=protected_range_descriptor"), std::string::npos)
+      << written.error().context();
 }
 
 std::vector<std::uint8_t> RangeProtectionWithDescriptor() {

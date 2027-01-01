@@ -64,7 +64,7 @@ Expected<void, Error> QueueSheetPivotTables(ZipReader& zip, const pugi::xml_docu
     if (pt) {
       pending.table = std::move(pt.value());
     } else if (IsPivotContentError(pt.error())) {
-      log_pivot_part_skipped(kXlsxFormat, rel.target, pt.error().message, diagnostics);
+      log_pivot_part_skipped(kXlsxFormat, rel.target, pt.error().message(), diagnostics);
       ASSIGN_OR_RETURN(pending.definition, ooxml::load_pivot_table_cache_definition_target(zip, rel.target));
     } else {
       return std::move(pt.error());
@@ -130,7 +130,7 @@ Expected<void, Error> ReadPivotCaches(ZipReader& zip, const pugi::xml_node& wb_r
       if (!IsPivotContentError(read.error())) {
         return std::move(read.error());
       }
-      skipped = read.error().message;
+      skipped = read.error().message();
     } else {
       cache = std::move(read.value());
       if (!records_path.empty()) {
@@ -140,7 +140,7 @@ Expected<void, Error> ReadPivotCaches(ZipReader& zip, const pugi::xml_node& wb_r
           if (!IsPivotContentError(rec_status.error())) {
             return std::move(rec_status.error());
           }
-          log_pivot_part_skipped(kXlsxFormat, records_path, rec_status.error().message, &diagnostics);
+          log_pivot_part_skipped(kXlsxFormat, records_path, rec_status.error().message(), &diagnostics);
           // The read parsed the part in place, so the part as stored is read again.
           ASSIGN_OR_RETURN(rec_bytes, ReadRequiredPart(zip, records, FormulonErrorCode::kIoRelationshipBroken,
                                                        "pivotCacheRecords: rel target missing from package", cache_head,

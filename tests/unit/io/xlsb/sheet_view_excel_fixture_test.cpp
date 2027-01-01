@@ -41,8 +41,8 @@ Twin LoadTwin(const std::string& stem) {
   const std::vector<std::uint8_t> xlsx_bytes = test::read_file_bytes(FixturePath(stem + ".xlsx"));
   auto xlsb_or = io::xlsb::read_xlsb(test::span_of(xlsb_bytes));
   auto xlsx_or = io::read_ooxml(test::span_of(xlsx_bytes));
-  EXPECT_TRUE(static_cast<bool>(xlsb_or)) << (xlsb_or ? "" : xlsb_or.error().message);
-  EXPECT_TRUE(static_cast<bool>(xlsx_or)) << (xlsx_or ? "" : xlsx_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(xlsb_or)) << (xlsb_or ? "" : xlsb_or.error().message());
+  EXPECT_TRUE(static_cast<bool>(xlsx_or)) << (xlsx_or ? "" : xlsx_or.error().message());
   return Twin{std::move(xlsb_or.value().workbook), std::move(xlsx_or.value().workbook)};
 }
 
@@ -109,7 +109,7 @@ void ExpectWriterMatchesExcel(const std::string& stem, const std::vector<std::si
                               const Workbook* model = nullptr) {
   const Twin twin = LoadTwin(stem);
   auto written_or = io::xlsb::write_xlsb(model != nullptr ? *model : twin.xlsx);
-  ASSERT_TRUE(static_cast<bool>(written_or)) << written_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(written_or)) << written_or.error().message();
   const std::vector<std::uint8_t> excel = test::read_file_bytes(FixturePath(stem + ".xlsb"));
   for (std::size_t sheet : sheets) {
     SCOPED_TRACE("sheet " + std::to_string(sheet));
@@ -141,7 +141,7 @@ TEST(XlsbSheetViewExcelFixture, ACutViewOrPaneRecordRefusesOrKeepsTheFieldsItCar
             if (size < 20U) {
               ASSERT_FALSE(static_cast<bool>(decoded));
               EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
-              EXPECT_EQ(decoded.error().message, "xlsb BrtBeginWsView truncated");
+              EXPECT_EQ(decoded.error().message(), "xlsb BrtBeginWsView truncated");
               continue;
             }
             ASSERT_TRUE(static_cast<bool>(decoded));
@@ -164,7 +164,7 @@ TEST(XlsbSheetViewExcelFixture, ACutViewOrPaneRecordRefusesOrKeepsTheFieldsItCar
             auto decoded = io::xlsb::decode_pane({type, io::ByteSpan{payload.data(), size}}, view);
             ASSERT_FALSE(static_cast<bool>(decoded));
             EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
-            EXPECT_EQ(decoded.error().message, "xlsb BrtPane truncated");
+            EXPECT_EQ(decoded.error().message(), "xlsb BrtPane truncated");
           }
         }
       }
@@ -224,7 +224,7 @@ std::string SheetViewsXml(const std::vector<std::uint8_t>& package, std::size_t 
 void ExpectXlsxWriterMatchesExcel(const std::string& stem, const Workbook* model = nullptr) {
   const Twin twin = LoadTwin(stem);
   auto written_or = io::write_ooxml(model != nullptr ? *model : twin.xlsx);
-  ASSERT_TRUE(static_cast<bool>(written_or)) << written_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(written_or)) << written_or.error().message();
   const std::vector<std::uint8_t> excel = test::read_file_bytes(FixturePath(stem + ".xlsx"));
   for (std::size_t sheet = 0; sheet < twin.xlsx.sheet_count(); ++sheet) {
     SCOPED_TRACE("sheet " + std::to_string(sheet));
@@ -250,7 +250,7 @@ TEST(XlsbSheetViewExcelFixture, ReadersDropThePhoneticFlagOfAFormulaCell) {
       "<c r=\"C1\" ph=\"1\"><f t=\"dataTable\" ref=\"C1\" dt2D=\"0\" dtr=\"0\" r1=\"A1\"/><v>3</v></c>"
       "</row></sheetData></worksheet>");
   auto from_xlsx = io::read_ooxml(test::span_of(xlsx));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   EXPECT_TRUE(from_xlsx.value().workbook.sheet(0).cell_at(0, 0)->show_phonetic);
   EXPECT_FALSE(from_xlsx.value().workbook.sheet(0).cell_at(0, 1)->show_phonetic);
   const Cell* data_table = from_xlsx.value().workbook.sheet(0).cell_at(0, 2);
@@ -262,7 +262,7 @@ TEST(XlsbSheetViewExcelFixture, ReadersDropThePhoneticFlagOfAFormulaCell) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=1+1")));
   wb.sheet(0).set_cell_show_phonetic(0U, 0U, true);
   auto written_or = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written_or)) << written_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(written_or)) << written_or.error().message();
   io::ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(test::span_of(written_or.value()))));
   std::vector<std::uint8_t> part = zip.read_entry("xl/worksheets/sheet1.bin").value();
@@ -282,7 +282,7 @@ TEST(XlsbSheetViewExcelFixture, ReadersDropThePhoneticFlagOfAFormulaCell) {
   ASSERT_TRUE(patched);
   auto from_xlsb = io::xlsb::read_xlsb(test::span_of(test::replace_part(
       test::span_of(written_or.value()), "xl/worksheets/sheet1.bin", std::string(part.begin(), part.end()))));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   EXPECT_TRUE(from_xlsb.value().workbook.sheet(0).cell_at(0, 0)->show_phonetic);
   EXPECT_FALSE(from_xlsb.value().workbook.sheet(0).cell_at(0, 1)->show_phonetic);
 }
@@ -331,7 +331,7 @@ TEST(XlsbSheetViewExcelFixture, WriterEmitsOneSelectionPerExistingPane) {
   view.freeze_cols = 1U;
   view.selections = {{"bottomRight", "C5", "C5"}, {"bottomRight", "D9", "D9"}, {"middle", "E1", "E1"}};
   auto written_or = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written_or)) << written_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(written_or)) << written_or.error().message();
   std::vector<std::uint32_t> panes;
   std::uint32_t bottom_right_row = 0;
   for (const auto& [type, payload] : ViewRecords(written_or.value(), 0U)) {

@@ -59,15 +59,15 @@ void EnableSinglePassIteration(Workbook& wb) {
   const EditSettle settle = closure == EditClosure::kMay ? EditSettle::kBeforeClosing : EditSettle::kWhenCounting;
   const auto begun = wb.begin_counted_edit(eval::default_registry(), settle);
   if (!begun) {
-    return ::testing::AssertionFailure() << begun.error().message;
+    return ::testing::AssertionFailure() << begun.error().message();
   }
   const auto applied = wb.set_cell_formula(0U, row, col, std::string(formula));
   const auto finished = wb.finish_counted_edit(eval::default_registry(), passes, static_cast<bool>(applied));
   if (!applied) {
-    return ::testing::AssertionFailure() << applied.error().message;
+    return ::testing::AssertionFailure() << applied.error().message();
   }
   if (!finished) {
-    return ::testing::AssertionFailure() << finished.error().message;
+    return ::testing::AssertionFailure() << finished.error().message();
   }
   return ::testing::AssertionSuccess();
 }

@@ -148,9 +148,9 @@ TEST_P(XlsbScenarioConversion, XlsbRecordsSaveAsExcelsXlsxElement) {
   const std::string stem = GetParam();
   const tc::Bytes xlsb = tc::ReadBytes(Fixture(stem, "xlsb"));
   auto read = read_xlsb(ByteSpan{xlsb.data(), xlsb.size()});
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   auto written = write_ooxml(read.value().workbook);
-  ASSERT_TRUE(written.has_value()) << written.error().message;
+  ASSERT_TRUE(written.has_value()) << written.error().message();
   const std::optional<tc::Bytes> ours = tc::ReadPart(written.value(), kSheetXml);
   const std::optional<tc::Bytes> excel = tc::ReadPart(tc::ReadBytes(Fixture(stem, "xlsx")), kSheetXml);
   ASSERT_TRUE(ours.has_value());
@@ -228,7 +228,7 @@ TEST(XlsbScenarioRecords, InputCellFlagReadsOnlyZeroOrOne) {
 TEST(XlsbScenarioLoss, EveryScenarioIsWrittenOrCountedAsDeferred) {
   const tc::Bytes xlsx = tc::ReadBytes(Fixture("excel/scenarios/three_scenarios", "xlsx"));
   auto read = read_ooxml(ByteSpan{xlsx.data(), xlsx.size()});
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   Workbook& wb = read.value().workbook;
   const std::string element = RawChild(wb, "<scenarios");
   ASSERT_FALSE(element.empty());

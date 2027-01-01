@@ -61,7 +61,7 @@ Workbook LoadXlsx(const Bytes& bytes, ExcelProfile profile) {
   ReadOptions options;
   options.profile = profile;
   auto read = read_ooxml(ByteSpan{bytes.data(), bytes.size()}, options);
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create();
 }
 
@@ -69,20 +69,20 @@ Workbook LoadXlsb(const Bytes& bytes, ExcelProfile profile) {
   ReadOptions options;
   options.profile = profile;
   auto read = read_xlsb(ByteSpan{bytes.data(), bytes.size()}, options);
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create();
 }
 
 Bytes SaveXlsb(const Workbook& wb) {
   auto written = write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message());
   return written ? std::move(written.value()) : Bytes();
 }
 
 /// The `<si>` items with runs that a save as .xlsx writes.
 std::string XlsxItems(const Workbook& wb) {
   auto written = write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message());
   if (!written) {
     return {};
   }
@@ -107,7 +107,7 @@ StringTable TableOf(const Bytes& package) {
   while (cursor.size != 0U) {
     auto rec = read_record(cursor);
     if (!rec) {
-      ADD_FAILURE() << rec.error().message;
+      ADD_FAILURE() << rec.error().message();
       return out;
     }
     ByteSpan payload = rec.value().payload;
@@ -203,7 +203,7 @@ TEST(CellTextRunsXlsb, ARunPastTheOffsetFieldRefusesTheSave) {
     EXPECT_EQ(static_cast<bool>(saved), start == 0xFFFFU);
     if (!saved) {
       EXPECT_EQ(saved.error().code, FormulonErrorCode::kIoFeatureNotWritable);
-      EXPECT_NE(saved.error().context.find("kind=cell_rich_text"), std::string::npos) << saved.error().context;
+      EXPECT_NE(saved.error().context().find("kind=cell_rich_text"), std::string::npos) << saved.error().context();
     }
   }
 }

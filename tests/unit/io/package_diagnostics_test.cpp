@@ -135,7 +135,7 @@ TEST(PassthroughPathIndex, KeepsFirstDuplicateAndFallsBackForUnpreparedOrResized
 TEST(OoxmlWriteDiagnostics, CleanWorkbookReportsNothingLost) {
   const Workbook wb = OneSheetWorkbook();
   auto result = write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const WriteDiagnostics& d = result.value().diagnostics;
   EXPECT_EQ(d.downgraded_formula_count, 0U);
   EXPECT_EQ(d.deferred_feature_count, 0U);
@@ -155,7 +155,7 @@ TEST(OoxmlWriteDiagnostics, PassthroughPartCollidingWithAGeneratedPathIsCounted)
   wb.set_passthrough_parts({std::move(stale)});
 
   auto result = write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
   EXPECT_EQ(result.value().diagnostics.dropped_relationship_count, 0U);
 }
@@ -171,7 +171,7 @@ TEST(OoxmlWriteDiagnostics, PassthroughPartCollidingWithAGeneratedPathInAnotherC
   wb.set_passthrough_parts({std::move(stale)});
 
   auto result = write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{result.value().bytes.data(), result.value().bytes.size()})));
@@ -190,7 +190,7 @@ TEST(OoxmlWriteDiagnostics, TwoPassthroughEntriesClaimingOnePathCountOneDrop) {
   wb.set_passthrough_parts({std::move(first), std::move(duplicate)});
 
   auto result = write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{result.value().bytes.data(), result.value().bytes.size()})));
@@ -208,7 +208,7 @@ TEST(OoxmlWriteDiagnostics, TwoPassthroughPartsDifferingOnlyInCaseCountOneDrop) 
   wb.set_passthrough_parts({std::move(upper), std::move(lower)});
 
   auto result = write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{result.value().bytes.data(), result.value().bytes.size()})));
@@ -223,7 +223,7 @@ TEST(OoxmlWriteDiagnostics, ASinglePackageScopeRelationshipDropCountsExactlyOne)
   wb.set_unknown_package_rels({OrphanTo("xl/styles.xml")});
 
   auto result = write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.dropped_relationship_count, 1U);
   EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
 }
@@ -233,7 +233,7 @@ TEST(OoxmlWriteDiagnostics, ASingleWorkbookScopeRelationshipDropCountsExactlyOne
   wb.set_unknown_workbook_rels({OrphanTo("xl/styles.xml")});
 
   auto result = write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.dropped_relationship_count, 1U);
   EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
 }
@@ -244,7 +244,7 @@ TEST(OoxmlWriteDiagnostics, TwoScopesDroppingOneRelationshipEachSumToTwo) {
   wb.set_unknown_workbook_rels({OrphanTo("xl/styles.xml")});
 
   auto result = write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.dropped_relationship_count, 2U);
   EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
 }
@@ -256,7 +256,7 @@ TEST(OoxmlWriteDiagnostics, ARelationshipToAPartThePackageNeverHadIsNotCounted) 
   wb.set_unknown_workbook_rels({OrphanTo("xl/missing.xml")});
 
   auto result = write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.dropped_relationship_count, 0U);
   EXPECT_EQ(result.value().diagnostics.dropped_part_count, 0U);
 }
@@ -281,7 +281,7 @@ TEST(OoxmlWriteDiagnostics, OneLostPartRaisesBothTheDroppedPartAndRelationshipCo
   wb.set_unknown_workbook_rels({std::move(rel_to_dropped_part)});
 
   auto result = write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const WriteDiagnostics& d = result.value().diagnostics;
   EXPECT_EQ(d.dropped_part_count, 1U);
   EXPECT_EQ(d.dropped_relationship_count, 1U);
@@ -302,7 +302,7 @@ TEST(OoxmlWriteDiagnostics, TableWithoutAnIdIsCountedAsRenumbered) {
   wb.mutable_tables().push_back(std::move(table));
 
   auto result = write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.renumbered_part_count, 1U);
   // The table part itself still ships; only its id changed.
   EXPECT_EQ(result.value().diagnostics.dropped_part_count, 0U);
@@ -323,7 +323,7 @@ TEST(OoxmlWriteDiagnostics, ASecondTableRepeatingAnIdIsRenumbered) {
   }
 
   auto result = write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.renumbered_part_count, 1U);
   const std::vector<std::uint8_t>& bytes = result.value().bytes;
   ZipReader zip;
@@ -332,7 +332,7 @@ TEST(OoxmlWriteDiagnostics, ASecondTableRepeatingAnIdIsRenumbered) {
   ASSERT_TRUE(static_cast<bool>(first));
   EXPECT_NE(std::string(first.value().begin(), first.value().end()).find("name=\"First\""), std::string::npos);
   auto back = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   EXPECT_EQ(back.value().workbook.tables().size(), 2U);
 }
 
@@ -375,7 +375,7 @@ TEST(OoxmlWriteDiagnostics, ANullSinkDiscardsTheCountsAndChangesNothingElse) {
   wb.mutable_tables().push_back(std::move(table));
 
   auto collected = write_ooxml_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(collected)) << collected.error().message;
+  ASSERT_TRUE(static_cast<bool>(collected)) << collected.error().message();
   ASSERT_GT(collected.value().diagnostics.dropped_part_count, 0U);
 
   WriteDiagnostics unused;
@@ -404,7 +404,7 @@ TEST(OoxmlWriteDiagnostics, ANullSinkDiscardsTheCountsAndChangesNothingElse) {
 TEST(XlsbWriteDiagnostics, CleanWorkbookReportsNothingLost) {
   const Workbook wb = OneSheetWorkbook();
   auto result = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const WriteDiagnostics& d = result.value().diagnostics;
   EXPECT_EQ(d.downgraded_formula_count, 0U);
   EXPECT_EQ(d.deferred_feature_count, 0U);
@@ -420,10 +420,10 @@ TEST(XlsbWriteDiagnostics, ANoteWithoutAUidIsWrittenOnEverySheet) {
   wb.add_sheet("Third");
   wb.sheet(2).mutable_comments().push_back(CellComment{0, 0, "Author", "Note"});
   auto result = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.deferred_feature_count, 0U);
   auto back = xlsb::read_xlsb(ByteSpan{result.value().bytes.data(), result.value().bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   ASSERT_EQ(back.value().workbook.sheet(2).comments().size(), 1U);
   EXPECT_FALSE(back.value().workbook.sheet(2).comments()[0].uid.empty());
 }
@@ -434,10 +434,10 @@ TEST(XlsbWriteDiagnostics, EnabledSheetProtectionIsWritten) {
   wb.sheet(0).mutable_protection().sheet = true;
 
   auto result = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.deferred_feature_count, 0U);
   auto back = xlsb::read_xlsb(ByteSpan{result.value().bytes.data(), result.value().bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   EXPECT_TRUE(back.value().workbook.sheet(0).protection().enabled);
 }
 
@@ -446,10 +446,10 @@ TEST(XlsbWriteDiagnostics, WorkbookLockWindowsIsWritten) {
   wb.set_workbook_protection_xml("<workbookProtection lockStructure=\"1\" lockWindows=\"1\"/>");
 
   auto result = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.deferred_feature_count, 0U);
   auto back = xlsb::read_xlsb(ByteSpan{result.value().bytes.data(), result.value().bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   EXPECT_EQ(back.value().workbook.workbook_protection_xml(),
             "<workbookProtection lockStructure=\"1\" lockWindows=\"1\"/>");
 }
@@ -459,10 +459,10 @@ TEST(XlsbWriteDiagnostics, NonAutoCalcModeIsWritten) {
   wb.set_calc_mode(Workbook::CalcMode::kManual);
 
   auto result = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.deferred_feature_count, 0U);
   auto back = xlsb::read_xlsb(ByteSpan{result.value().bytes.data(), result.value().bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   EXPECT_EQ(back.value().workbook.calc_mode(), Workbook::CalcMode::kManual);
 }
 
@@ -473,10 +473,10 @@ TEST(XlsbWriteDiagnostics, EnabledIterativeCalcIsWritten) {
   wb.set_iterative_options(opts);
 
   auto result = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.deferred_feature_count, 0U);
   auto back = xlsb::read_xlsb(ByteSpan{result.value().bytes.data(), result.value().bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   EXPECT_TRUE(back.value().workbook.iterative_options().enabled);
 }
 
@@ -494,7 +494,7 @@ TEST(XlsbWriteDiagnostics, PivotTableWithNoSurvivingPassthroughPartCountsAsDefer
   wb.sheet(0).add_pivot_table(std::move(table));
 
   auto result = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.deferred_feature_count, 1U);
 }
 
@@ -523,7 +523,7 @@ TEST(XlsbWriteDiagnostics, PivotTableWithASurvivingPassthroughPartIsNotCountedAs
   wb.set_passthrough_parts({std::move(pivot_bin)});
 
   auto result = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.deferred_feature_count, 0U);
 }
 
@@ -551,7 +551,7 @@ TEST(XlsbWriteDiagnostics, AStalePivotTablePassthroughPartIsNeverWritten) {
   wb.set_passthrough_parts({std::move(pivot_bin)});
 
   auto result = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.deferred_feature_count, 1U);
   ZipReader zip;
   ASSERT_TRUE(zip.open(ByteSpan{result.value().bytes.data(), result.value().bytes.size()}));
@@ -567,7 +567,7 @@ TEST(XlsbWriteDiagnostics, PassthroughPartCollidingWithAGeneratedPathIsCounted) 
   wb.set_passthrough_parts({std::move(stale)});
 
   auto result = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
 }
 
@@ -580,7 +580,7 @@ TEST(XlsbWriteDiagnostics, PassthroughPartCollidingWithAGeneratedPathInAnotherCa
   wb.set_passthrough_parts({std::move(stale)});
 
   auto result = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{result.value().bytes.data(), result.value().bytes.size()})));
@@ -601,7 +601,7 @@ TEST(XlsbWriteDiagnostics, TwoPassthroughEntriesClaimingOnePathCountOneDrop) {
   wb.set_passthrough_parts({std::move(first), std::move(duplicate)});
 
   auto result = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
 }
 
@@ -616,7 +616,7 @@ TEST(XlsbWriteDiagnostics, TwoPassthroughPartsDifferingOnlyInCaseCountOneDrop) {
   wb.set_passthrough_parts({std::move(upper), std::move(lower)});
 
   auto result = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{result.value().bytes.data(), result.value().bytes.size()})));
@@ -631,21 +631,21 @@ TEST(XlsbWriteDiagnostics, EachRelationshipScopeDropsExactlyOne) {
     Workbook wb = WorkbookLosingTheXlsbWorkbookPart();
     wb.set_unknown_package_rels({OrphanTo("xl/workbook.bin")});
     auto result = xlsb::write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
     EXPECT_EQ(result.value().diagnostics.dropped_relationship_count, 1U) << "package scope";
   }
   {
     Workbook wb = WorkbookLosingTheXlsbWorkbookPart();
     wb.set_unknown_workbook_rels({OrphanTo("xl/workbook.bin")});
     auto result = xlsb::write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
     EXPECT_EQ(result.value().diagnostics.dropped_relationship_count, 1U) << "workbook scope";
   }
   {
     Workbook wb = WorkbookLosingTheXlsbWorkbookPart();
     wb.sheet(0).set_unknown_relationships({OrphanTo("xl/workbook.bin")});
     auto result = xlsb::write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
     EXPECT_EQ(result.value().diagnostics.dropped_relationship_count, 1U) << "sheet scope";
   }
   // A relationship to a part the package never had loses nothing, at any scope.
@@ -654,7 +654,7 @@ TEST(XlsbWriteDiagnostics, EachRelationshipScopeDropsExactlyOne) {
   wb.set_unknown_workbook_rels({OrphanTo("xl/missing.bin")});
   wb.sheet(0).set_unknown_relationships({OrphanTo("xl/drawings/missing.bin")});
   auto result = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.dropped_relationship_count, 0U);
 }
 
@@ -781,7 +781,7 @@ TEST(OoxmlReadDiagnostics, CleanPackageReportsNothingSkipped) {
       "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData/>"
       "<mergeCells><mergeCell ref=\"A1:B2\"/></mergeCells></worksheet>");
   auto result = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.skipped_feature_count, 0U);
   EXPECT_EQ(result.value().diagnostics.unknown_content_type_count, 0U);
   EXPECT_EQ(result.value().workbook.sheet(0).merges().size(), 1U);
@@ -800,7 +800,7 @@ TEST(OoxmlReadDiagnostics, SkippedOverlayEntriesReachTheReadResult) {
       "<dataValidations><dataValidation sqref=\"\"/></dataValidations>"
       "</worksheet>");
   auto result = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.skipped_feature_count, 4U);
   EXPECT_TRUE(result.value().workbook.sheet(0).merges().empty());
 }
@@ -809,7 +809,7 @@ TEST(OoxmlReadDiagnostics, UnrecognisedWorkbookContentTypeReachesTheReadResult) 
   const std::string content_types = test::OoxmlContentTypes("application/vnd.bogus.foo+xml");
   const std::vector<std::uint8_t> bytes = test::BuildOoxmlPackage(content_types, test::kEmptySheetXml);
   auto result = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.unknown_content_type_count, 1U);
   EXPECT_EQ(result.value().diagnostics.skipped_feature_count, 0U);
 }
@@ -866,7 +866,7 @@ std::vector<std::uint8_t> PackageWithMacroFlaggedName(bool with_macro_sheet) {
 TEST(OoxmlReadDiagnostics, MacroNameFlagWithoutAMacroSheetLeavesAtLoad) {
   const std::vector<std::uint8_t> bytes = PackageWithMacroFlaggedName(/*with_macro_sheet=*/false);
   auto result = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.skipped_feature_count, 1U);
   const std::string saved = SavedWorkbookXml(result.value().workbook);
   EXPECT_NE(saved.find("name=\"_xlpm.A\""), std::string::npos) << saved;
@@ -876,7 +876,7 @@ TEST(OoxmlReadDiagnostics, MacroNameFlagWithoutAMacroSheetLeavesAtLoad) {
 TEST(OoxmlReadDiagnostics, MacroNameFlagBesideAMacroSheetIsKept) {
   const std::vector<std::uint8_t> bytes = PackageWithMacroFlaggedName(/*with_macro_sheet=*/true);
   auto result = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.skipped_feature_count, 0U);
   const std::string saved = SavedWorkbookXml(result.value().workbook);
   EXPECT_NE(saved.find("xlm=\"1\""), std::string::npos) << saved;

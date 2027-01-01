@@ -38,7 +38,7 @@ std::string SerializeTablePart(const TableMetadata& table) {
   workbook.set_tables({table});
   auto package_or = write_ooxml(workbook);
   if (!package_or) {
-    ADD_FAILURE() << "write_ooxml failed: " << package_or.error().message;
+    ADD_FAILURE() << "write_ooxml failed: " << package_or.error().message();
     return {};
   }
 
@@ -46,12 +46,12 @@ std::string SerializeTablePart(const TableMetadata& table) {
   const std::vector<std::uint8_t>& package = package_or.value();
   auto open_or = zip.open(ByteSpan{package.data(), package.size()});
   if (!open_or) {
-    ADD_FAILURE() << "opening the written package failed: " << open_or.error().message;
+    ADD_FAILURE() << "opening the written package failed: " << open_or.error().message();
     return {};
   }
   auto table_xml_or = zip.read_entry("xl/tables/table1.xml");
   if (!table_xml_or) {
-    ADD_FAILURE() << "reading xl/tables/table1.xml failed: " << table_xml_or.error().message;
+    ADD_FAILURE() << "reading xl/tables/table1.xml failed: " << table_xml_or.error().message();
     return {};
   }
   const std::vector<std::uint8_t>& bytes = table_xml_or.value();
@@ -79,7 +79,7 @@ void ExpectTableColumnNamespaceRoundTrip(std::string_view table_columns_attrs, s
   xml.append("><calculatedColumnFormula>SUM(A1)</calculatedColumnFormula></tableColumn></tableColumns></table>");
 
   auto table_or = read_table(Bytes(xml), 0U);
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read_table failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read_table failed: " << table_or.error().message();
   ASSERT_EQ(table_or.value().columns.size(), 1U);
   EXPECT_EQ(table_or.value().columns[0].id, 1U);
   EXPECT_EQ(table_or.value().columns[0].name, "Output");
@@ -125,7 +125,7 @@ TEST(TablesReader, MinimalTableTwoColumns) {
   xml.append("</table>");
 
   auto table_or = read_table(Bytes(xml), 0U);
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const TableMetadata& t = table_or.value();
   EXPECT_EQ(t.id, 1U);
   EXPECT_EQ(t.name, "T1");
@@ -156,7 +156,7 @@ TEST(TablesReader, AColumnHeaderDxfOrCellStyleIsDroppedAndCounted) {
 
   ReadDiagnostics diagnostics;
   auto table_or = read_table(Bytes(xml), 0U, &diagnostics);
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const TableMetadata& t = table_or.value();
   EXPECT_EQ(t.root_extra_attrs, " headerRowDxfId=\"0\"");
   ASSERT_EQ(t.columns.size(), 3U);
@@ -267,7 +267,7 @@ TEST(TablesReader, CalculatedColumnFormulaPreserved) {
   xml.append("</table>");
 
   auto table_or = read_table(Bytes(xml), 0U);
-  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message();
   const TableMetadata& t = table_or.value();
   ASSERT_EQ(t.columns.size(), 3U);
   EXPECT_EQ(t.columns[0].calculated_column_formula, "");
@@ -352,7 +352,7 @@ TEST(TablesReader, CalculatedColumnFormulaArrayFlagRoundTrips) {
       "<tableColumn id=\"2\" name=\"M\"><calculatedColumnFormula>T[N]*2</calculatedColumnFormula>"
       "</tableColumn></tableColumns></table>");
   auto table_or = read_table(Bytes(xml), 0);
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   EXPECT_TRUE(table_or.value().columns[0].calculated_column_formula_array);
   EXPECT_FALSE(table_or.value().columns[1].calculated_column_formula_array);
   const std::string written = SerializeTablePart(table_or.value());
@@ -370,7 +370,7 @@ TEST(TablesReader, TotalsRowFormulaArrayFlagRoundTrips) {
       "<totalsRowFormula array=\"1\">SUM(T[N])</totalsRowFormula>"
       "</tableColumn></tableColumns></table>");
   auto table_or = read_table(Bytes(xml), 0);
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   EXPECT_TRUE(table_or.value().columns[0].totals_row_formula_array);
   const std::string written = SerializeTablePart(table_or.value());
   EXPECT_NE(written.find("<totalsRowFormula array=\"1\">SUM(T[N])</totalsRowFormula>"), std::string::npos) << written;
@@ -392,7 +392,7 @@ TEST(TablesReader, TotalsRowFormulaAndTrailingColumnChildrenRoundTrip) {
       "<tableStyleInfo name=\"Custom\" showFirstColumn=\"1\" showRowStripes=\"1\" futureFlag=\"7\"/>"
       "</table>");
   auto table_or = read_table(Bytes(xml), 0);
-  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message();
   const TableMetadata& table = table_or.value();
   ASSERT_EQ(table.columns.size(), 1U);
   EXPECT_EQ(table.columns[0].totals_row_formula, "SUM(T[N])&\"x\"");
@@ -418,7 +418,7 @@ TEST(TablesReader, TotalsRowFormulaAndTrailingColumnChildrenRoundTrip) {
                          "showRowStripes=\"1\" showColumnStripes=\"0\" futureFlag=\"7\"/>"),
             std::string::npos);
   auto reread_or = read_table(Bytes(written), 0);
-  ASSERT_TRUE(static_cast<bool>(reread_or)) << reread_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread_or)) << reread_or.error().message();
   EXPECT_EQ(reread_or.value().columns[0].totals_row_formula, table.columns[0].totals_row_formula);
   EXPECT_EQ(reread_or.value().columns[0].trailing_children_xml, table.columns[0].trailing_children_xml);
 }

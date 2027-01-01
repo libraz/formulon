@@ -38,9 +38,9 @@ TEST(PivotLayout, PageFieldHeaderPrecedesTheReport) {
   PivotTable table = build_page_field_table();
 
   auto result_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   auto cells_or = layout(table, result_or.value());
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   const PivotCells& cells = cells_or.value();
 
   // Anchor is D3: the report body starts there and the two-row page block
@@ -91,9 +91,9 @@ TEST(PivotLayout, PageFieldsStackInReportOrder) {
   table.mutable_page_fields().push_back(PivotPageField{1, std::nullopt});
 
   auto result_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   auto cells_or = layout(table, result_or.value());
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   const PivotCells& cells = cells_or.value();
 
   const PivotCell* first = find_cell(cells, 0, 3);
@@ -125,9 +125,9 @@ TEST(PivotLayout, PageBlockSpansTheFullReportWidth) {
   table.mutable_data_fields().push_back(std::move(count_amount));
 
   auto result_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   auto cells_or = layout(table, result_or.value());
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   const PivotCells& cells = cells_or.value();
 
   ASSERT_GT(cells.cols, 2U);
@@ -145,11 +145,11 @@ TEST(PivotLayout, PageFieldWithoutAPageAxisAddsNoRows) {
   PivotTable table = build_table(/*row=*/{0}, /*col=*/{});
 
   auto result_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   EXPECT_TRUE(result_or.value().page_selections.empty());
 
   auto cells_or = layout(table, result_or.value());
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   // The row-field header keeps the last header row of the legacy layout,
   // undisplaced because nothing sits above it.
   const PivotCell* header = find_cell(cells_or.value(), 3, 3);

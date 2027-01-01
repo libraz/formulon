@@ -77,19 +77,19 @@ TEST(XlsbWriteReadSymmetry, XlsxToXlsbToXlsxPreservesNumericBitPatterns) {
   }
 
   auto xlsx_in = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx_in)) << "write_ooxml failed: " << xlsx_in.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx_in)) << "write_ooxml failed: " << xlsx_in.error().message();
   auto from_xlsx = io::read_ooxml(test::span_of(xlsx_in.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << "read_ooxml failed: " << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << "read_ooxml failed: " << from_xlsx.error().message();
 
   auto xlsb = io::xlsb::write_xlsb(from_xlsx.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << "write_xlsb failed: " << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << "write_xlsb failed: " << xlsb.error().message();
   auto from_xlsb = io::xlsb::read_xlsb(test::span_of(xlsb.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << "read_xlsb failed: " << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << "read_xlsb failed: " << from_xlsb.error().message();
 
   auto xlsx_out = io::write_ooxml(from_xlsb.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(xlsx_out)) << "write_ooxml failed: " << xlsx_out.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx_out)) << "write_ooxml failed: " << xlsx_out.error().message();
   auto final_wb = io::read_ooxml(test::span_of(xlsx_out.value()));
-  ASSERT_TRUE(static_cast<bool>(final_wb)) << "read_ooxml failed: " << final_wb.error().message;
+  ASSERT_TRUE(static_cast<bool>(final_wb)) << "read_ooxml failed: " << final_wb.error().message();
 
   const Sheet& s = final_wb.value().workbook.sheet(0);
   for (std::size_t i = 0; i < std::size(kValues); ++i) {
@@ -333,9 +333,9 @@ TEST(XlsbWriteReadSymmetry, NonFiniteLiteralNumbersRoundTripAsNumErrors) {
   }
 
   auto saved = io::xlsb::write_xlsb(source);
-  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message();
   auto loaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << "read_xlsb failed: " << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << "read_xlsb failed: " << loaded.error().message();
 
   for (std::size_t i = 0; i < std::size(special_values); ++i) {
     SCOPED_TRACE("non-finite literal row " + std::to_string(i));
@@ -392,9 +392,9 @@ TEST(XlsbWriteReadSymmetry, NonFiniteFormulaAndSpillCachesRoundTripAsNumErrors) 
   EXPECT_TRUE(sheet.resolve_cell_value(anchor_row + 2U, 0U).is_number());
 
   auto saved = io::xlsb::write_xlsb(source);
-  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << "write_xlsb failed: " << saved.error().message();
   auto loaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << "read_xlsb failed: " << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << "read_xlsb failed: " << loaded.error().message();
   const Sheet& restored = loaded.value().workbook.sheet(0);
 
   for (std::size_t i = 0; i < std::size(special_values); ++i) {

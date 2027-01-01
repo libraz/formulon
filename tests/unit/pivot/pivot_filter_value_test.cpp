@@ -99,7 +99,7 @@ TEST(PivotEvaluator, AuthoredTopCountKeepsTheHighestScoringLeaf) {
   table.mutable_active_filters().push_back(decoded_filter(0, FilterType::ValueTop10, 1.0));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "South");
 }
@@ -111,7 +111,7 @@ TEST(PivotEvaluator, AuthoredBottomCountKeepsTheLowestScoringLeaf) {
   table.mutable_active_filters().push_back(decoded_filter(0, FilterType::ValueBottomCount, 1.0));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "North");
 }
@@ -124,7 +124,7 @@ TEST(PivotEvaluator, AuthoredGreaterThanIsStrictOnTheThreshold) {
   table.mutable_active_filters().push_back(decoded_filter(0, FilterType::ValueGreaterThan, 175.0));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().rows.size(), 1U);
   EXPECT_EQ(r_or.value().rows[0].label, "South");
 }
@@ -136,7 +136,7 @@ TEST(PivotEvaluator, AuthoredBetweenIncludesBothBounds) {
   table.mutable_active_filters().push_back(decoded_filter(0, FilterType::ValueBetween, 175.0, 500.0));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   EXPECT_EQ(r_or.value().rows.size(), 2U);
 }
 
@@ -148,7 +148,7 @@ TEST(PivotEvaluator, AuthoredValueFilterOnAnOffAxisFieldIsInert) {
   table.mutable_active_filters().push_back(decoded_filter(2, FilterType::ValueTop10, 1.0));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   EXPECT_EQ(r_or.value().rows.size(), 2U);
 }
 
@@ -159,7 +159,7 @@ TEST(PivotEvaluator, AuthoredValueFilterPrunesTheColumnAxisToo) {
   table.mutable_active_filters().push_back(decoded_filter(0, FilterType::ValueTop10, 1.0));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   ASSERT_EQ(r_or.value().cols.size(), 1U);
   EXPECT_EQ(r_or.value().cols[0].label, "South");
 }
@@ -207,7 +207,7 @@ TEST(PivotEvaluator, ValueTop10FilterKeepsTopRows) {
   table.mutable_active_filters().push_back(f);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Top 2 by amount: B (50), C (30).
@@ -242,7 +242,7 @@ TEST(PivotEvaluator, ValueGreaterThanFilterKeepsAboveThreshold) {
   table.mutable_active_filters().push_back(f);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.rows.size(), 1U);
@@ -263,7 +263,7 @@ TEST(PivotEvaluator, ValueTop10FilterOnColAxis) {
   table.mutable_active_filters().push_back(f);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Widget total = 100 + 200 + 25 = 325; Gadget total = 50 + 300 = 350.
@@ -328,7 +328,7 @@ TEST(PivotEvaluator, ValueFilterSelectsDataFieldAndInvalidSelectorIsNoOp) {
   table.mutable_active_filters().push_back(selected);
 
   auto selected_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(selected_or)) << selected_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(selected_or)) << selected_or.error().message();
   ASSERT_EQ(selected_or.value().rows.size(), 1U);
   EXPECT_EQ(selected_or.value().rows[0].label, "B");
 
@@ -336,7 +336,7 @@ TEST(PivotEvaluator, ValueFilterSelectsDataFieldAndInvalidSelectorIsNoOp) {
   // leave the report untouched rather than dropping every leaf.
   table.mutable_active_filters()[0].data_field_index = 2;
   auto invalid_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(invalid_or)) << invalid_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(invalid_or)) << invalid_or.error().message();
   ASSERT_EQ(invalid_or.value().rows.size(), 2U);
   EXPECT_EQ(invalid_or.value().rows[0].label, "A");
   EXPECT_EQ(invalid_or.value().rows[1].label, "B");
@@ -371,7 +371,7 @@ TEST(PivotEvaluator, ValueBetweenFilterRowAxis) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // 25 and 40 land in [20, 50]; 10 and 75 fall outside.
@@ -421,7 +421,7 @@ TEST(PivotEvaluator, ValueBetweenFilterColAxis) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.cols.size(), 2U);
@@ -464,7 +464,7 @@ TEST(PivotEvaluator, ValueBetweenFilterUnboundedHighIsNoOp) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // No upper bound -> all four rows survive.
@@ -524,7 +524,7 @@ TEST(PivotEvaluator, ValueTop10MultiLevelRowAxis) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Ranked within each region, not across the flattened axis: North keeps
@@ -560,7 +560,7 @@ TEST(PivotEvaluator, ValueFilterWithUnknownFieldIsNoOpOnNestedAxis) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 2U);
   ASSERT_EQ(r.rows[0].children.size(), 2U);
@@ -589,7 +589,7 @@ TEST(PivotEvaluator, ValueTop10OnOuterFieldKeepsWholeGroups) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 1U);
   EXPECT_EQ(r.rows[0].label, "South");
@@ -610,7 +610,7 @@ TEST(PivotEvaluator, ValueTop10OnInnerFieldRanksPerParentWithoutSubtotals) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   EXPECT_TRUE(r.row_subtotals.empty());
   ASSERT_EQ(r.rows.size(), 2U);
@@ -627,7 +627,7 @@ TEST(PivotEvaluator, AuthoredTopCountOnInnerFieldRanksPerParent) {
   table.mutable_active_filters().push_back(decoded_filter(1, FilterType::ValueTop10, 1.0));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 2U);
   ASSERT_EQ(r.rows[0].children.size(), 1U);
@@ -656,7 +656,7 @@ TEST(PivotEvaluator, AuthoredAndPublicValueFiltersRunInDocumentOrder) {
                    decoded_filter(1, FilterType::ValueBottomCount, 1.0));
 
     auto r_or = evaluate(table, cache);
-    ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
     const PivotResult& r = r_or.value();
     ASSERT_EQ(r.rows.size(), 1U);
     EXPECT_EQ(r.rows[0].label, active_before == 0U ? "North" : "South");
@@ -677,7 +677,7 @@ TEST(PivotEvaluator, ValueTop10OnOuterFieldScoresNonAdditiveAggregate) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
   ASSERT_EQ(r.rows.size(), 1U);
   EXPECT_EQ(r.rows[0].label, "South");
@@ -734,7 +734,7 @@ TEST(PivotEvaluator, ValueGreaterThanMultiLevelColAxis) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Surviving col leaves at indices 1 (2024/Q2=40) and 3 (2025/Q2=100).
@@ -804,7 +804,7 @@ TEST(PivotEvaluator, ValueBetweenMultiLevelDropsEmptyParent) {
   table.mutable_active_filters().push_back(std::move(f));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // North has no surviving children -> pruned entirely. Only South

@@ -44,7 +44,7 @@ TEST(DefinedNamesReader, NoDefinedNamesBlockYieldsEmptyVector) {
   ASSERT_TRUE(LoadDoc(doc, xml));
 
   auto names_or = read_defined_names(doc);
-  ASSERT_TRUE(static_cast<bool>(names_or)) << "read failed: " << names_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(names_or)) << "read failed: " << names_or.error().message();
   EXPECT_TRUE(names_or.value().empty());
 }
 
@@ -132,7 +132,7 @@ TEST(DefinedNamesReader, InvalidLocalSheetIdsFallBackToWorkbookScope) {
   pugi::xml_document doc;
   ASSERT_TRUE(LoadDoc(doc, xml));
   auto names_or = read_defined_names(doc);
-  ASSERT_TRUE(static_cast<bool>(names_or)) << names_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(names_or)) << names_or.error().message();
   ASSERT_EQ(names_or.value().size(), 17U);
 
   const std::vector<std::int32_t> expected_sheet_ids = {-1, -1, -1, -1, -1, -1, -1, -1,       -1,
@@ -189,7 +189,7 @@ TEST(DefinedNamesReader, HiddenUsesXsdBooleanLexiconAndPreservesPayloads) {
   pugi::xml_document doc;
   ASSERT_TRUE(LoadDoc(doc, xml));
   auto names_or = read_defined_names(doc);
-  ASSERT_TRUE(static_cast<bool>(names_or)) << names_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(names_or)) << names_or.error().message();
   ASSERT_EQ(names_or.value().size(), 10U);
 
   const std::vector<std::string> expected_names = {"one",        "true", "upperTrue", "zero",  "false",
@@ -326,7 +326,7 @@ TEST(DefinedNamesReader, AnUnnamedNameIsDroppedAndCounted) {
 
   ReadDiagnostics diagnostics;
   auto names_or = read_defined_names(doc, /*book_has_macro_sheet=*/false, &diagnostics);
-  ASSERT_TRUE(static_cast<bool>(names_or)) << names_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(names_or)) << names_or.error().message();
   ASSERT_EQ(names_or.value().size(), 1U);
   EXPECT_EQ(names_or.value()[0].name, "Kept");
   EXPECT_EQ(diagnostics.skipped_feature_count, 2U);
@@ -351,7 +351,7 @@ TEST(DefinedNamesReader, MacroNameFlagWithoutAMacroSheetIsDroppedAndCounted) {
 
   ReadDiagnostics diagnostics;
   auto names_or = read_defined_names(doc, /*book_has_macro_sheet=*/false, &diagnostics);
-  ASSERT_TRUE(static_cast<bool>(names_or)) << names_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(names_or)) << names_or.error().message();
   const std::vector<DefinedName>& names = names_or.value();
   ASSERT_EQ(names.size(), 4U);
   EXPECT_EQ(names[0].name, "_xlpm.A");
@@ -365,7 +365,7 @@ TEST(DefinedNamesReader, MacroNameFlagWithoutAMacroSheetIsDroppedAndCounted) {
 
   ReadDiagnostics with_sheet;
   auto kept_or = read_defined_names(doc, /*book_has_macro_sheet=*/true, &with_sheet);
-  ASSERT_TRUE(static_cast<bool>(kept_or)) << kept_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(kept_or)) << kept_or.error().message();
   EXPECT_NE(kept_or.value()[0].extra_attrs.find("xlm=\"1\""), std::string::npos);
   EXPECT_NE(kept_or.value()[3].extra_attrs.find("vbProcedure=\"1\""), std::string::npos);
   EXPECT_EQ(with_sheet.skipped_feature_count, 0U);

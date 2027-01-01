@@ -189,7 +189,7 @@ TEST(XlsbPtgCodec, ArrayConstantsExcelKeepsUnmarked) {
     ASSERT_FALSE(formula_is_dynamic_array(*root, NameShapes())) << c.formula;
     auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host, std::nullopt,
                                PtgEvaluation::kLegacy);
-    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message();
     EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
   }
   // Where the array reaches the root or a value parameter, the formula is still marked.
@@ -221,7 +221,7 @@ TEST(XlsbPtgCodec, BuiltinSpellingWinsOverALetBinding) {
     ASSERT_FALSE(formula_is_dynamic_array(*root, NameShapes())) << c.formula;
     auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host, std::nullopt,
                                PtgEvaluation::kLegacy);
-    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message();
     EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
   }
   // A name that is not a built-in still calls the binding.
@@ -263,7 +263,7 @@ TEST(XlsbPtgCodec, ArrayReturningCallUnderTypeIsArrayClass) {
     EXPECT_TRUE(legacy_intersections(*root, NameShapes()).empty()) << c.formula;
     auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host, std::nullopt,
                                PtgEvaluation::kLegacy);
-    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message();
     EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
   }
   // INDEX's result is still intersected there (`TYPE(@INDEX({3;4},1))`).
@@ -299,7 +299,7 @@ TEST(XlsbPtgCodec, UnionInAValueParameterIsAnError) {
     EXPECT_EQ(dynamic, c.dynamic) << c.formula;
     auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, default_excel_profile().host, std::nullopt,
                                dynamic ? PtgEvaluation::kDynamicArray : PtgEvaluation::kLegacy);
-    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message();
     EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
     // PtgMemArea caches both areas; PtgMemErr caches none.
     const std::vector<std::uint8_t>& rgcb = encoded.value().rgcb;
@@ -333,7 +333,7 @@ TEST(XlsbPtgCodec, UnionInAValueParameterIsAnError) {
     EXPECT_EQ(dynamic, c.dynamic) << c.formula;
     auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host, std::nullopt,
                                dynamic ? PtgEvaluation::kDynamicArray : PtgEvaluation::kLegacy);
-    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message();
     EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
   }
 }
@@ -373,7 +373,7 @@ TEST(XlsbPtgCodec, WrittenAtStoresAsSingleCall) {
     ASSERT_NE(root, nullptr);
     auto encoded =
         encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host, std::nullopt, evaluation);
-    ASSERT_TRUE(static_cast<bool>(encoded)) << encoded.error().message;
+    ASSERT_TRUE(static_cast<bool>(encoded)) << encoded.error().message();
     EXPECT_EQ(encoded.value().rgce, expected);
   }
 }
@@ -633,7 +633,7 @@ TEST(XlsbPtgCodec, RuleAndValidationOperandClassesMatchExcel) {
       ASSERT_NE(root, nullptr) << c.formula;
       auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host,
                                  PtgBaseCell{1U, 4U}, evaluation);
-      ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+      ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message();
       EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
     }
   }
@@ -687,7 +687,7 @@ std::vector<std::uint8_t> EncodeWithAnchorName(const char* formula, PtgEvaluatio
   }
   auto encoded =
       encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host, std::nullopt, evaluation);
-  EXPECT_TRUE(static_cast<bool>(encoded)) << formula << " | " << (encoded ? "" : encoded.error().message);
+  EXPECT_TRUE(static_cast<bool>(encoded)) << formula << " | " << (encoded ? "" : encoded.error().message());
   return encoded ? encoded.value().rgce : std::vector<std::uint8_t>{};
 }
 
@@ -696,7 +696,7 @@ std::string DecodeWithAnchorName(const std::vector<std::uint8_t>& rgce) {
   const std::vector<XlsbName> names = {XlsbName{-1, "_xlfn.ANCHORARRAY", true}};
   Arena arena;
   auto decoded = decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, {}, arena, {}, names, {}, {});
-  EXPECT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message);
+  EXPECT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message());
   if (!decoded) {
     return "<decode-failed>";
   }
@@ -755,7 +755,7 @@ TEST(XlsbPtgCodec, SpillInAReferenceSlotOfARuleOrValidationIsReferenceClass) {
       ASSERT_NE(root, nullptr) << c.formula;
       auto encoded = encode_ptgs(*root, {}, {}, {{"_xlfn.ANCHORARRAY", 1U}}, PtgRootClass::kValue,
                                  default_excel_profile().host, PtgBaseCell{1U, 4U}, evaluation);
-      ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+      ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message();
       EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
     }
   }
@@ -786,7 +786,7 @@ TEST(XlsbPtgCodec, LetParameterUseInASharedOrValidationBodyTakesItsSlotClass) {
     ASSERT_NE(root, nullptr) << c.formula;
     auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host,
                                PtgBaseCell{1U, 3U}, PtgEvaluation::kLegacy);
-    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message();
     EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
   }
   // The validation body =LET(x,A2,x>0) over E2:E7, as Excel writes it after loading the book from xlsx.
@@ -796,7 +796,7 @@ TEST(XlsbPtgCodec, LetParameterUseInASharedOrValidationBodyTakesItsSlotClass) {
   ASSERT_NE(root, nullptr);
   auto encoded = encode_ptgs(*root, {}, {}, {{"_xlfn.LET", 4U}, {"_xlpm.x", 7U}}, PtgRootClass::kValue,
                              default_excel_profile().host, PtgBaseCell{1U, 4U}, PtgEvaluation::kLegacy);
-  ASSERT_TRUE(static_cast<bool>(encoded)) << encoded.error().message;
+  ASSERT_TRUE(static_cast<bool>(encoded)) << encoded.error().message();
   EXPECT_EQ(encoded.value().rgce, HexBytes("230400000023070000002c00000000fcff43070000001e00000d4204ff00"));
 }
 
@@ -845,11 +845,11 @@ TEST(XlsbPtgCodec, LetParameterUseInARuleTakesArrayClassInAValueSlot) {
     ASSERT_NE(root, nullptr) << c.formula;
     auto shared = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host,
                               PtgBaseCell{1U, 3U}, PtgEvaluation::kLegacy);
-    ASSERT_TRUE(static_cast<bool>(shared)) << c.formula << " | " << shared.error().message;
+    ASSERT_TRUE(static_cast<bool>(shared)) << c.formula << " | " << shared.error().message();
     EXPECT_EQ(shared.value().rgce, HexBytes(c.shared)) << c.formula;
     auto rule = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host,
                             PtgBaseCell{1U, 4U}, PtgEvaluation::kConditionalFormat);
-    ASSERT_TRUE(static_cast<bool>(rule)) << c.formula << " | " << rule.error().message;
+    ASSERT_TRUE(static_cast<bool>(rule)) << c.formula << " | " << rule.error().message();
     EXPECT_EQ(rule.value().rgce, HexBytes(c.rule)) << c.formula;
   }
 }
@@ -879,7 +879,7 @@ TEST(XlsbPtgCodec, ReferenceClassCallStopsTheArrayEvaluationAtItsArguments) {
     EXPECT_TRUE(formula_is_dynamic_array(*root, NameShapes())) << c.formula;
     auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, default_excel_profile().host, std::nullopt,
                                PtgEvaluation::kDynamicArray);
-    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message();
     EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
   }
 }
@@ -913,7 +913,7 @@ TEST(XlsbPtgCodec, IndexNumbersAndIndirectArgumentsStayAtValueClass) {
     EXPECT_EQ(formula_is_dynamic_array(*root, NameShapes()), c.dynamic) << c.formula;
     auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, default_excel_profile().host, std::nullopt,
                                c.dynamic ? PtgEvaluation::kDynamicArray : PtgEvaluation::kLegacy);
-    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message();
     EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
   }
 }

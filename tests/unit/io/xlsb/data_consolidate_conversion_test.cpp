@@ -243,9 +243,9 @@ TEST(XlsbDataConsolidate, ExcelPairConvertsBothWays) {
       EXPECT_EQ(BlockOf(converted.bytes), excel) << ext;
     }
     auto read = read_xlsb(ByteSpan{xlsb.data(), xlsb.size()});
-    ASSERT_TRUE(read.has_value()) << read.error().message;
+    ASSERT_TRUE(read.has_value()) << read.error().message();
     auto written = write_ooxml(read.value().workbook);
-    ASSERT_TRUE(written.has_value()) << written.error().message;
+    ASSERT_TRUE(written.has_value()) << written.error().message();
     const auto element = [](const tc::Bytes& package) {
       const std::optional<tc::Bytes> part = tc::ReadPart(package, "xl/worksheets/sheet1.xml");
       const std::string text = part ? std::string(part->begin(), part->end()) : std::string();
@@ -275,10 +275,10 @@ TEST(XlsbDataConsolidate, ReferenceToAnotherBookKeepsItsRelationship) {
   rel.target_external = true;
   wb.sheet(0).set_unknown_relationships({rel});
   auto written = write_xlsb_with_result(wb);
-  ASSERT_TRUE(written.has_value()) << written.error().message;
+  ASSERT_TRUE(written.has_value()) << written.error().message();
   EXPECT_EQ(written.value().diagnostics.deferred_feature_count, 0U);
   auto read = read_xlsb(ByteSpan{written.value().bytes.data(), written.value().bytes.size()});
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   const Sheet& back = read.value().workbook.sheet(0);
   ASSERT_EQ(back.raw_extensions().size(), 1U);
   EXPECT_EQ(back.raw_extensions()[0].xml, kElement);

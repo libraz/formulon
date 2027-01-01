@@ -532,7 +532,7 @@ std::vector<Failure> RunFile(const std::string& rel) {
   Workbook wb = Workbook::create_empty();
   Error error;
   if (!LoadAny(source, fs::path(rel).extension() == ".xlsb", wb, error)) {
-    out.push_back({rel, "load", Code(error), error.message});
+    out.push_back({rel, "load", Code(error), error.message()});
     return out;
   }
   const Model want = Snapshot(wb);
@@ -545,7 +545,7 @@ std::vector<Failure> RunFile(const std::string& rel) {
       DropCapture capture;
       auto r = io::xlsb::write_xlsb_with_result(wb);
       if (!r) {
-        out.push_back({rel, "save_" + tag, Code(r.error()), r.error().message});
+        out.push_back({rel, "save_" + tag, Code(r.error()), r.error().message()});
         continue;
       }
       AddDrops(rel, tag, r.value().diagnostics, capture.log(), out);
@@ -554,7 +554,7 @@ std::vector<Failure> RunFile(const std::string& rel) {
       DropCapture capture;
       auto r = io::write_ooxml_with_result(wb);
       if (!r) {
-        out.push_back({rel, "save_" + tag, Code(r.error()), r.error().message});
+        out.push_back({rel, "save_" + tag, Code(r.error()), r.error().message()});
         continue;
       }
       AddDrops(rel, tag, r.value().diagnostics, capture.log(), out);
@@ -565,7 +565,7 @@ std::vector<Failure> RunFile(const std::string& rel) {
     if (LoadAny(saved, xlsb, reloaded, error)) {
       CompareModels(rel, "model_" + tag, want, Snapshot(reloaded), out);
     } else {
-      out.push_back({rel, "reload_" + tag, Code(error), error.message});
+      out.push_back({rel, "reload_" + tag, Code(error), error.message()});
     }
 
     if (!xlsb) {
@@ -683,7 +683,7 @@ TEST_P(CorpusRoundtripShards, XlsbSaveIsIdenticalWithAndWithoutKeptTrees) {
       wb.sheet(site.sheet).set_cell_formula_text(site.row, site.col, std::move(text));
     }
     auto y = io::xlsb::write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(y)) << y.error().message;
+    ASSERT_TRUE(static_cast<bool>(y)) << y.error().message();
     EXPECT_TRUE(x.value() == y.value()) << "saved bytes differ once the kept trees are dropped";
   }
 }

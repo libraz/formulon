@@ -147,7 +147,7 @@ void AddTotalsTable(Workbook& wb, std::uint32_t header, std::uint32_t rows) {
     table.columns.push_back(std::move(column));
   }
   const Expected<std::size_t, Error> added = wb.add_table(std::move(table));
-  ASSERT_TRUE(added.has_value()) << added.error().message;
+  ASSERT_TRUE(added.has_value()) << added.error().message();
 }
 
 // Table1 over A1:B6, totals on row 6.
@@ -157,7 +157,7 @@ void AddRsTable(Workbook& wb) {
 
 void Resize(Workbook& wb, std::string_view a1) {
   const Expected<void, Error> resized = wb.resize_table(0, Rect(a1));
-  ASSERT_TRUE(resized.has_value()) << a1 << ": " << resized.error().message;
+  ASSERT_TRUE(resized.has_value()) << a1 << ": " << resized.error().message();
 }
 
 cf::CFRule ExpressionRule(std::string formula, std::uint32_t dxf, std::int32_t priority) {
@@ -803,7 +803,7 @@ TEST(WorkbookRowRotate, AShrinkWhoseDroppedRowsPassTheGridEndIsRefused) {
 
   ASSERT_FALSE(resized.has_value());
   EXPECT_EQ(resized.error().code, FormulonErrorCode::kPreconditionFailed);
-  EXPECT_EQ(resized.error().message, "table range cannot drop more rows than fit below its totals row");
+  EXPECT_EQ(resized.error().message(), "table range cannot drop more rows than fit below its totals row");
   EXPECT_EQ(wb.tables()[0].ref, "A1048570:B1048575");
   EXPECT_EQ(Cells(cf::merge_ranges_of(wb.sheet(0).conditional_formats()[0].sqref)),
             Cells(Rects({"B1048571:B1048574"})));

@@ -109,11 +109,11 @@ std::string ReplaceOnce(const std::vector<std::uint8_t>& bytes, const std::strin
 Workbook Load(const std::vector<std::uint8_t>& bytes, Format format) {
   if (format == Format::kXlsx) {
     auto loaded = read_ooxml(test::span_of(bytes));
-    EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+    EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
     return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
   }
   auto loaded = xlsb::read_xlsb(test::span_of(bytes));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
@@ -139,7 +139,7 @@ Expected<Saved, Error> TrySave(const Workbook& wb, Format format) {
 
 Saved Save(const Workbook& wb, Format format) {
   auto saved = TrySave(wb, format);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : Saved{};
 }
 
@@ -330,7 +330,8 @@ TEST(VerbatimRichVm, AnUnconvertiblePartRefusesAFormatChangeAndKeepsItsOwnFormat
     const auto refused = TrySave(wb, Other(from));
     ASSERT_FALSE(static_cast<bool>(refused));
     EXPECT_EQ(refused.error().code, FormulonErrorCode::kIoFeatureNotWritable);
-    EXPECT_NE(refused.error().context.find("kind=rich_value_metadata"), std::string::npos) << refused.error().context;
+    EXPECT_NE(refused.error().context().find("kind=rich_value_metadata"), std::string::npos)
+        << refused.error().context();
     const Saved kept = Save(wb, from);
     ASSERT_FALSE(kept.bytes.empty());
     EXPECT_EQ(VerbatimVms(Load(kept.bytes, from)), pair.vms);

@@ -426,7 +426,7 @@ Converted ConvertToXlsb(const std::string& fixtures_root, const std::string& rel
   const auto write = [&](const Workbook& workbook) {
     auto written = write_xlsb_with_result(workbook);
     if (!written) {
-      out.error = relative + ": " + written.error().message;
+      out.error = relative + ": " + written.error().message();
       return;
     }
     out.bytes = std::move(written.value().bytes);
@@ -434,14 +434,14 @@ Converted ConvertToXlsb(const std::string& fixtures_root, const std::string& rel
   if (EndsWith(relative, ".xlsb")) {
     auto loaded = read_xlsb(SpanOfBytes(source), options);
     if (!loaded) {
-      out.error = relative + ": " + loaded.error().message;
+      out.error = relative + ": " + loaded.error().message();
       return out;
     }
     write(loaded.value().workbook);
   } else {
     auto loaded = read_ooxml(SpanOfBytes(source), options);
     if (!loaded) {
-      out.error = relative + ": " + loaded.error().message;
+      out.error = relative + ": " + loaded.error().message();
       return out;
     }
     write(loaded.value().workbook);

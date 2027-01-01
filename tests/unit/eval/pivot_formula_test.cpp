@@ -67,14 +67,14 @@ class PivotFormula : public ::testing::Test {
 
   std::uint32_t compile_ok(std::string_view formula, const FormulaScope& scope) {
     auto id = host_.compile(formula, scope, &refs_, nullptr);
-    EXPECT_TRUE(id.has_value()) << formula << ": " << (id ? "" : id.error().message);
+    EXPECT_TRUE(id.has_value()) << formula << ": " << (id ? "" : id.error().message());
     return id ? id.value() : 0;
   }
 
   std::string canonical(std::string_view formula, const FormulaScope& scope) {
     std::string out = "unset";
     auto id = host_.compile(formula, scope, &refs_, &out);
-    EXPECT_TRUE(id.has_value()) << formula << ": " << (id ? "" : id.error().message);
+    EXPECT_TRUE(id.has_value()) << formula << ": " << (id ? "" : id.error().message());
     return out;
   }
 

@@ -44,14 +44,14 @@ Workbook Load(const std::string& name) {
   io::ReadOptions options;
   options.profile = mac_365_ja_jp_profile();
   auto read = io::read_ooxml(io::ByteSpan{source.data(), source.size()}, options);
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create();
 }
 
 /// The string items with runs that a save of `wb` writes.
 std::string Items(const Workbook& wb) {
   auto written = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message());
   if (!written) {
     return {};
   }

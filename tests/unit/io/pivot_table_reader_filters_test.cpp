@@ -41,7 +41,7 @@ std::string DefinitionWithFilters(std::string_view filters, std::size_t count) {
 
 pivot::PivotTable Read(const std::string& xml) {
   auto table_or = read_pivot_table_definition(Bytes(xml));
-  EXPECT_TRUE(static_cast<bool>(table_or)) << (table_or ? "" : table_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(table_or)) << (table_or ? "" : table_or.error().message());
   return table_or ? std::move(table_or.value()) : pivot::PivotTable{};
 }
 

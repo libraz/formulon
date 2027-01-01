@@ -46,7 +46,7 @@ std::vector<std::uint8_t> EmitBody(const Sheet& sheet) {
   SharedStrings sst;
   auto body = emit_sheet(sheet, {}, default_excel_profile().host, sst, {sheet.name()}, SheetRangeTable{}, NameTable{},
                          hyperlink_relationship_ids(sheet), kUnsizedColumnWidth, kUnsizedRowHeight);
-  EXPECT_TRUE(static_cast<bool>(body)) << body.error().message;
+  EXPECT_TRUE(static_cast<bool>(body)) << body.error().message();
   return body.value();
 }
 
@@ -70,16 +70,16 @@ TEST(XlsbSheetBudget, ValueCellsChargeTheRowNodeAndEachCell) {
 
   Workbook fits = StyledWorkbook();
   auto ok = Decode(body, fits, exact);
-  ASSERT_TRUE(static_cast<bool>(ok)) << ok.error().message;
+  ASSERT_TRUE(static_cast<bool>(ok)) << ok.error().message();
   EXPECT_EQ(fits.sheet(0).cell_count(), 11U);
 
   Workbook over = StyledWorkbook();
   auto refused = Decode(body, over, exact - 1U);
   ASSERT_FALSE(static_cast<bool>(refused));
   EXPECT_EQ(refused.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(refused.error().context.rfind("part=sheet_load_bytes requested=", 0), 0U) << refused.error().context;
-  EXPECT_NE(refused.error().context.find(" context=xlsb_reader sheet_index=0 row=0 col=10"), std::string::npos)
-      << refused.error().context;
+  EXPECT_EQ(refused.error().context().rfind("part=sheet_load_bytes requested=", 0), 0U) << refused.error().context();
+  EXPECT_NE(refused.error().context().find(" context=xlsb_reader sheet_index=0 row=0 col=10"), std::string::npos)
+      << refused.error().context();
 }
 
 // Every cell that names a string item holds its own copy of the item's kana and formatted runs, so each is charged.
@@ -103,7 +103,7 @@ TEST(XlsbSheetBudget, EachCopyOfASharedItemsRunsIsCharged) {
 
   Workbook fits = StyledWorkbook();
   auto ok = Decode(body, fits, exact, sst);
-  ASSERT_TRUE(static_cast<bool>(ok)) << ok.error().message;
+  ASSERT_TRUE(static_cast<bool>(ok)) << ok.error().message();
   const Cell* last = fits.sheet(0).cell_at(0U, 2U);
   ASSERT_NE(last, nullptr);
   EXPECT_EQ(last->phonetic_runs().size(), 1U);
@@ -113,8 +113,8 @@ TEST(XlsbSheetBudget, EachCopyOfASharedItemsRunsIsCharged) {
   auto refused = Decode(body, over, exact - 1U, sst);
   ASSERT_FALSE(static_cast<bool>(refused));
   EXPECT_EQ(refused.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_NE(refused.error().context.find(" context=xlsb_reader sheet_index=0 row=0 col=2"), std::string::npos)
-      << refused.error().context;
+  EXPECT_NE(refused.error().context().find(" context=xlsb_reader sheet_index=0 row=0 col=2"), std::string::npos)
+      << refused.error().context();
 }
 
 // Blank formatted cells are style runs: three non-adjacent ones cost a row
@@ -129,7 +129,7 @@ TEST(XlsbSheetBudget, BlankCellsLoadAsRunsAndChargeEachRun) {
 
   Workbook fits = StyledWorkbook();
   auto ok = Decode(body, fits, exact);
-  ASSERT_TRUE(static_cast<bool>(ok)) << ok.error().message;
+  ASSERT_TRUE(static_cast<bool>(ok)) << ok.error().message();
   const Sheet& sheet = fits.sheet(0);
   EXPECT_EQ(sheet.cell_count(), 3U);
   EXPECT_EQ(sheet.cell_at(0U, 2U), nullptr);
@@ -141,9 +141,9 @@ TEST(XlsbSheetBudget, BlankCellsLoadAsRunsAndChargeEachRun) {
   auto refused = Decode(body, over, exact - 1U);
   ASSERT_FALSE(static_cast<bool>(refused));
   EXPECT_EQ(refused.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(refused.error().context.rfind("part=sheet_load_bytes requested=", 0), 0U) << refused.error().context;
-  EXPECT_NE(refused.error().context.find(" context=xlsb_reader sheet_index=0 row=0 col=4"), std::string::npos)
-      << refused.error().context;
+  EXPECT_EQ(refused.error().context().rfind("part=sheet_load_bytes requested=", 0), 0U) << refused.error().context();
+  EXPECT_NE(refused.error().context().find(" context=xlsb_reader sheet_index=0 row=0 col=4"), std::string::npos)
+      << refused.error().context();
 }
 
 // Row headers are buffered until the stream ends, so each one is charged even
@@ -180,7 +180,7 @@ TEST(XlsbSheetBudget, BlankCellXfPastTheTableLoadsAsTheDefault) {
 
   Workbook loaded = StyledWorkbook();
   auto ok = Decode(body, loaded, kMaxSheetLoadCellBytes);
-  ASSERT_TRUE(static_cast<bool>(ok)) << ok.error().message;
+  ASSERT_TRUE(static_cast<bool>(ok)) << ok.error().message();
   EXPECT_FALSE(loaded.sheet(0).cell_style_at(0U, 0U).has_value());
   ASSERT_NE(loaded.sheet(0).cell_at(0U, 1U), nullptr);
   EXPECT_EQ(loaded.sheet(0).cell_at(0U, 1U)->xf_index, 0U);

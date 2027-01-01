@@ -105,7 +105,7 @@ Workbook LoadXlsb() {
     return Workbook::create_empty();
   }
   auto result_or = io::xlsb::read_xlsb(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(result_or)) << "read_xlsb failed: " << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << "read_xlsb failed: " << (result_or ? "" : result_or.error().message());
   if (!result_or) {
     return Workbook::create_empty();
   }
@@ -132,7 +132,7 @@ TEST(XlsbPhonetic, AgreesWithTheOoxmlTwinOfTheSameWorkbook) {
   const std::vector<std::uint8_t> xlsx_bytes = ReadFileBytes(XlsxTwinPath());
   ASSERT_FALSE(xlsx_bytes.empty());
   auto xlsx_or = io::read_ooxml(SpanOf(xlsx_bytes));
-  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << (xlsx_or ? "" : xlsx_or.error().message);
+  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << (xlsx_or ? "" : xlsx_or.error().message());
   Workbook& from_xlsx = xlsx_or.value().workbook;
   Workbook from_xlsb = LoadXlsb();
 
@@ -147,9 +147,9 @@ TEST(XlsbPhonetic, SurvivesAWriteReadCycleThroughTheBinaryContainer) {
   ASSERT_GE(wb.sheet_count(), 1U);
 
   auto written_or = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written_or)) << (written_or ? "" : written_or.error().message);
+  ASSERT_TRUE(static_cast<bool>(written_or)) << (written_or ? "" : written_or.error().message());
   auto reread_or = io::xlsb::read_xlsb(SpanOf(written_or.value()));
-  ASSERT_TRUE(static_cast<bool>(reread_or)) << (reread_or ? "" : reread_or.error().message);
+  ASSERT_TRUE(static_cast<bool>(reread_or)) << (reread_or ? "" : reread_or.error().message());
   Workbook& back = reread_or.value().workbook;
 
   for (std::uint32_t row = 0; row < 4U; ++row) {
@@ -173,7 +173,7 @@ TEST(XlsbPhonetic, ReadsThePhoneticPropertiesBothContainersCarry) {
   const std::vector<std::uint8_t> xlsx_bytes = ReadFileBytes(XlsxTwinPath());
   ASSERT_FALSE(xlsx_bytes.empty());
   auto xlsx_or = io::read_ooxml(SpanOf(xlsx_bytes));
-  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << (xlsx_or ? "" : xlsx_or.error().message);
+  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << (xlsx_or ? "" : xlsx_or.error().message());
   Workbook from_xlsb = LoadXlsb();
 
   // Excel wrote `fontId="0" type="halfwidthKatakana" alignment="noControl"`
@@ -196,17 +196,17 @@ TEST(XlsbPhonetic, CarriesNonDefaultPhoneticPropertiesThroughBothContainers) {
   wb.sheet(0).set_cell_phonetic_runs(1, 0, {{0U, 2U, "おおさか"}});
 
   auto xlsb_or = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << (xlsb_or ? "" : xlsb_or.error().message);
+  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << (xlsb_or ? "" : xlsb_or.error().message());
   auto from_xlsb_or = io::xlsb::read_xlsb(SpanOf(xlsb_or.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb_or)) << (from_xlsb_or ? "" : from_xlsb_or.error().message);
+  ASSERT_TRUE(static_cast<bool>(from_xlsb_or)) << (from_xlsb_or ? "" : from_xlsb_or.error().message());
   EXPECT_EQ(DescribeProps(from_xlsb_or.value().workbook, 0), "3/2/2");
   EXPECT_EQ(DescribeProps(from_xlsb_or.value().workbook, 1), "0/0/0");
   EXPECT_EQ(DescribeRuns(from_xlsb_or.value().workbook, 0), "[0,2)=おおさか ");
 
   auto xlsx_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << (xlsx_or ? "" : xlsx_or.error().message);
+  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << (xlsx_or ? "" : xlsx_or.error().message());
   auto from_xlsx_or = io::read_ooxml(SpanOf(xlsx_or.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx_or)) << (from_xlsx_or ? "" : from_xlsx_or.error().message);
+  ASSERT_TRUE(static_cast<bool>(from_xlsx_or)) << (from_xlsx_or ? "" : from_xlsx_or.error().message());
   EXPECT_EQ(DescribeProps(from_xlsx_or.value().workbook, 0), "3/2/2");
   EXPECT_EQ(DescribeProps(from_xlsx_or.value().workbook, 1), "0/0/0");
   EXPECT_EQ(DescribeRuns(from_xlsx_or.value().workbook, 0), "[0,2)=おおさか ");
@@ -223,9 +223,9 @@ TEST(XlsbPhonetic, KeepsTwoReadingsOfTheSameSurfaceTextApart) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0, 2, 0, "東京都")));
 
   auto written_or = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written_or)) << (written_or ? "" : written_or.error().message);
+  ASSERT_TRUE(static_cast<bool>(written_or)) << (written_or ? "" : written_or.error().message());
   auto reread_or = io::xlsb::read_xlsb(SpanOf(written_or.value()));
-  ASSERT_TRUE(static_cast<bool>(reread_or)) << (reread_or ? "" : reread_or.error().message);
+  ASSERT_TRUE(static_cast<bool>(reread_or)) << (reread_or ? "" : reread_or.error().message());
   Workbook& back = reread_or.value().workbook;
 
   EXPECT_EQ(DescribeRuns(back, 0), "[0,2)=トウキョウ [2,3)=ト ");

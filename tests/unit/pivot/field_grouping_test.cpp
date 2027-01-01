@@ -481,7 +481,7 @@ TEST(FieldGrouping, MonthsQuartersYearsMatchExcelWithAndWithoutSavedHints) {
     PivotCache cache = DateCache(MeasuredDates(), as_saved);
     const Expected<std::size_t, Error> first = group_cache_by_date(
         cache, kDateField, Periods(kMonths | kQuarters | kYears), /*date1904=*/false, mac_365_ja_jp_profile());
-    ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+    ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
     EXPECT_EQ(first.value(), 4U);
     ASSERT_EQ(cache.fields().size(), 7U) << as_saved;
     EXPECT_EQ(cache.fields()[kDateField].field_group->par.value_or(99U), 6U);
@@ -601,7 +601,7 @@ TEST(FieldGrouping, DaysIntervalRunsBeyondAFieldsItemsAreRefused) {
       group_cache_by_date(cache, kDateField, spec, /*date1904=*/false, mac_365_ja_jp_profile());
   ASSERT_FALSE(static_cast<bool>(grouped));
   EXPECT_EQ(grouped.error().code, FormulonErrorCode::kInvalidArgument);
-  EXPECT_EQ(grouped.error().context, "part=pivot_field_items requested=1048577 limit=1048576");
+  EXPECT_EQ(grouped.error().context(), "part=pivot_field_items requested=1048577 limit=1048576");
   EXPECT_EQ(cache.fields().size(), 4U);
   EXPECT_FALSE(cache.fields()[kDateField].field_group.has_value());
 }

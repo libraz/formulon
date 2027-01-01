@@ -55,7 +55,7 @@ std::vector<std::uint32_t> DValFlags(const std::vector<std::uint8_t>& package) {
 TEST(XlsbDvImeMode, LoadsEveryModeAndWritesTheSameFlagWords) {
   const std::vector<std::uint8_t> source = Fixture();
   auto loaded = read_xlsb(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& wb = loaded.value().workbook;
 
   std::map<std::uint32_t, std::string> by_row;
@@ -85,7 +85,7 @@ TEST(XlsbDvImeMode, LoadsEveryModeAndWritesTheSameFlagWords) {
   EXPECT_NE(std::string(sheet_xml.begin(), sheet_xml.end()).find("imeMode=\"fullKatakana\""), std::string::npos);
 
   auto written = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   EXPECT_EQ(DValFlags(written.value()), DValFlags(source));
 }
 

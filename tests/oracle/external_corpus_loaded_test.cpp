@@ -375,7 +375,7 @@ TEST_P(ExternalCorpusLoaded, CachedValuesMatch) {
       << file.relative << ": saved by '" << application << "', not Excel; list it in kNotSavedByExcel";
   auto read = io::internal::ReadOoxmlWithSaxThresholdForTesting(io::ByteSpan{bytes.data(), bytes.size()},
                                                                 file.streaming ? 0U : static_cast<std::size_t>(-1));
-  ASSERT_TRUE(static_cast<bool>(read)) << file.relative << ": " << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << file.relative << ": " << read.error().message();
   Workbook& wb = read.value().workbook;
 
   const RulesIndex index = rules_for(file);

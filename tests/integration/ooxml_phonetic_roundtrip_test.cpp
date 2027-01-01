@@ -137,7 +137,7 @@ TEST(OoxmlPhoneticRoundTrip, ReaderSstAnnotationLandsOnCell) {
   });
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const Workbook& wb = result_or.value().workbook;
   ASSERT_EQ(wb.sheet_count(), 1U);
 
@@ -210,7 +210,7 @@ TEST(OoxmlPhoneticRoundTrip, ReaderInlineStringAnnotationLandsOnCell) {
   });
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const Workbook& wb = result_or.value().workbook;
   ASSERT_EQ(wb.sheet_count(), 1U);
 
@@ -303,11 +303,11 @@ TEST(OoxmlPhoneticRoundTrip, PhoneticSubstitutesAnnotatedSpanOnly) {
   });
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   Workbook& wb = result_or.value().workbook;
   wb.set_excel_profile(mac_365_ja_jp_profile());
   auto recalc_or = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc: " << recalc_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc: " << recalc_or.error().message();
 
   const Cell* full = wb.sheet(0).cell_at(0, 2);
   const Cell* partial = wb.sheet(0).cell_at(1, 2);
@@ -334,11 +334,11 @@ TEST(OoxmlPhoneticRoundTrip, WriterEmitsAnnotationAndReaderReadsItBack) {
   src.sheet(0).set_cell_phonetic(0, 0, "furigana");
 
   auto save_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save: " << save_or.error().message();
   const std::vector<std::uint8_t> bytes = save_or.value();
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const Workbook& dst = result_or.value().workbook;
   ASSERT_EQ(dst.sheet_count(), 1U);
 
@@ -391,10 +391,10 @@ TEST(OoxmlPhoneticRoundTrip, PartialAnnotationSurvivesWithItsSpan) {
       0, 0, {PhoneticRun{0U, 2U, "\xE3\x83\x88\xE3\x82\xA6\xE3\x82\xAD\xE3\x83\xA7\xE3\x82\xA6"}});
 
   auto save_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save: " << save_or.error().message();
 
   auto result_or = io::read_ooxml(SpanOf(save_or.value()));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
 
   const Cell* cell = result_or.value().workbook.sheet(0).cell_at(0, 0);
   ASSERT_NE(cell, nullptr);
@@ -415,10 +415,10 @@ TEST(OoxmlPhoneticRoundTrip, MultipleSpansStayDistinctAcrossSave) {
                                        PhoneticRun{2U, 4U, "\xE3\x81\x9F\xE3\x82\x8D\xE3\x81\x86"}});
 
   auto save_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save: " << save_or.error().message();
 
   auto result_or = io::read_ooxml(SpanOf(save_or.value()));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
 
   const Cell* cell = result_or.value().workbook.sheet(0).cell_at(0, 0);
   ASSERT_NE(cell, nullptr);
@@ -442,10 +442,10 @@ TEST(OoxmlPhoneticRoundTrip, DistinctAnnotationsOnEqualTextDoNotShareAnEntry) {
   src.sheet(0).set_cell_phonetic_runs(1, 0, {PhoneticRun{0U, 3U, "AB"}});
 
   auto save_or = src.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << "save: " << save_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(save_or)) << "save: " << save_or.error().message();
 
   auto result_or = io::read_ooxml(SpanOf(save_or.value()));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
 
   const Sheet& sheet = result_or.value().workbook.sheet(0);
   const Cell* first = sheet.cell_at(0, 0);

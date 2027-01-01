@@ -87,7 +87,7 @@ TEST(PivotEvaluator, SingleSumByRegion) {
   table.set_grand_totals(/*rows=*/false, /*cols=*/false);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Two row leaves (North, South), one implicit col leaf, one data field.
@@ -112,7 +112,7 @@ TEST(PivotEvaluator, TwoRowFieldsHierarchy) {
   PivotTable table = build_sum_amount_table(/*row=*/{0, 1}, /*col=*/{});
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Row hierarchy: North { Gadget, Widget }, South { Gadget, Widget }.
@@ -155,7 +155,7 @@ TEST(PivotEvaluator, OneRowOneColField) {
   PivotTable table = build_sum_amount_table(/*row=*/{0}, /*col=*/{1});
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.rows.size(), 2U);
@@ -189,7 +189,7 @@ TEST(PivotEvaluator, SumAndAverageOnSameField) {
   table.mutable_data_fields().push_back(std::move(avg_amount));
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.values.size(), 2U);
@@ -241,7 +241,7 @@ TEST(PivotEvaluator, CountIncludesNonBlanks) {
   table.set_grand_totals(/*rows=*/false, /*cols=*/false);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.rows.size(), 2U);
@@ -287,7 +287,7 @@ TEST(PivotEvaluator, CountNumbersExcludesText) {
   table.set_grand_totals(/*rows=*/false, /*cols=*/false);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.rows.size(), 1U);
@@ -328,7 +328,7 @@ TEST(PivotEvaluator, AverageNoNumbersReturnsDiv0) {
   table.set_grand_totals(/*rows=*/false, /*cols=*/false);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.rows.size(), 1U);
@@ -655,7 +655,7 @@ TEST(PivotEvaluator, ErrorPropagatesThroughSum) {
   table.set_grand_totals(/*rows=*/false, /*cols=*/false);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.rows.size(), 1U);
@@ -668,7 +668,7 @@ TEST(PivotEvaluator, CountCountsAnErrorCellInsteadOfReturningIt) {
   PivotTable table = build_count_over_error_table(cache, Aggregation::Count);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // Row leaves are A/x, A/y, B/x in hierarchy order; A/x is the one
@@ -694,7 +694,7 @@ TEST(PivotEvaluator, CountNumbersPassesOverAnErrorCellInsteadOfReturningIt) {
   PivotTable table = build_count_over_error_table(cache, Aggregation::CountNumbers);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   // COUNT admits only numeric cells, so the error is passed over rather
@@ -716,7 +716,7 @@ TEST(PivotEvaluator, SumOverTheSameFixtureStillPropagatesTheError) {
   PivotTable table = build_count_over_error_table(cache, Aggregation::Sum);
 
   auto r_or = evaluate(table, cache);
-  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message();
   const PivotResult& r = r_or.value();
 
   ASSERT_EQ(r.values.size(), 3U);
@@ -897,7 +897,7 @@ TEST(PivotEvaluatorBudget, ALeafMatrixPastTheResultCellCeilingNamesThePivotResul
   auto result = evaluate(build_sum_amount_table({0}, {1}), cache);
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(result.error().context, "part=pivot_result_cells requested=4198401 limit=4194304 used=0");
+  EXPECT_EQ(result.error().context(), "part=pivot_result_cells requested=4198401 limit=4194304 used=0");
 }
 
 }  // namespace

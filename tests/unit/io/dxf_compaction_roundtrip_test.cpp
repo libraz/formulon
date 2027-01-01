@@ -73,13 +73,13 @@ bool HasBody(const Workbook& wb, const std::string& body) {
 
 std::vector<std::uint8_t> Save(const Workbook& wb) {
   auto bytes_or = write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(bytes_or)) << (bytes_or ? "" : bytes_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(bytes_or)) << (bytes_or ? "" : bytes_or.error().message());
   return bytes_or ? std::move(bytes_or.value()) : std::vector<std::uint8_t>{};
 }
 
 Workbook Reload(const std::vector<std::uint8_t>& bytes) {
   auto read_or = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message());
   return read_or ? std::move(read_or.value().workbook) : Workbook::create_empty();
 }
 
@@ -592,12 +592,12 @@ TEST(DxfFillPattern, AnXlsbColourOnlyFillKeepsItsPatternUnstated) {
     return false;
   };
   auto loaded = xlsb::read_xlsb(ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ASSERT_TRUE(unstated(loaded.value().workbook));
   auto saved = xlsb::write_xlsb(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto back = xlsb::read_xlsb(ByteSpan{saved.value().data(), saved.value().size()});
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   EXPECT_TRUE(unstated(back.value().workbook));
   EXPECT_TRUE(HasBody(back.value().workbook, "<fill><patternFill><bgColor rgb=\"FFFFFF00\"/></patternFill></fill>"));
 }

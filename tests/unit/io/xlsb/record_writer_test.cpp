@@ -52,11 +52,11 @@ void ExpectWideStringEncoding(std::string_view input, const std::vector<std::uin
   ByteSpan cursor = SpanOf(bytes);
   if (nullable) {
     auto decoded = read_xlnullablewidestring(cursor);
-    ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+    ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message();
     EXPECT_EQ(decoded.value(), expected_readback);
   } else {
     auto decoded = read_xlwidestring(cursor);
-    ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+    ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message();
     EXPECT_EQ(decoded.value(), expected_readback);
   }
   EXPECT_EQ(cursor.size, 0U);
@@ -81,7 +81,7 @@ TEST_P(RecordFramingRoundTrip, WriterReaderSymmetry) {
 
   ByteSpan cursor = SpanOf(bytes);
   auto rec = read_record(cursor);
-  ASSERT_TRUE(static_cast<bool>(rec)) << rec.error().message;
+  ASSERT_TRUE(static_cast<bool>(rec)) << rec.error().message();
   EXPECT_EQ(rec.value().type, tc.type);
   ASSERT_EQ(rec.value().payload.size, tc.payload.size());
   if (!tc.payload.empty()) {
@@ -126,7 +126,7 @@ TEST(XlsbRecordWriter, XLWideStringEmpty) {
   emit_xlwidestring(bytes, std::string_view{""});
   ByteSpan cursor = SpanOf(bytes);
   auto s = read_xlwidestring(cursor);
-  ASSERT_TRUE(static_cast<bool>(s)) << s.error().message;
+  ASSERT_TRUE(static_cast<bool>(s)) << s.error().message();
   EXPECT_EQ(s.value(), "");
   EXPECT_EQ(cursor.size, 0U);
   EXPECT_EQ(bytes.size(), 4U);  // length prefix only

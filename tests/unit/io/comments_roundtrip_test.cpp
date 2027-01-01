@@ -110,7 +110,7 @@ TEST(CommentsRoundTrip, SingleCommentRoundTrips) {
   std::string xml = write_comments(input);
   ASSERT_FALSE(xml.empty());
   auto out_or = read_comments(AsBytes(xml));
-  ASSERT_TRUE(static_cast<bool>(out_or)) << out_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(out_or)) << out_or.error().message();
   ASSERT_EQ(out_or.value().size(), 1U);
   const CellComment& got = out_or.value()[0];
   EXPECT_EQ(got.row, 2U);
@@ -163,7 +163,7 @@ TEST(CommentsRoundTrip, AuthorAndTextSurviveTwoOoxmlCycles) {
   for (int cycle = 0; cycle < 2; ++cycle) {
     const std::string xml = write_comments(current);
     auto decoded = read_comments(AsBytes(xml));
-    ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+    ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message();
     ASSERT_EQ(decoded.value().size(), 1U);
     current = std::move(decoded.value());
   }
@@ -207,7 +207,7 @@ TEST(CommentsRoundTrip, InvalidAuthorIdsDoNotSelectAnAuthor) {
       "</commentList></comments>";
 
   auto out_or = read_comments(AsBytes(xml));
-  ASSERT_TRUE(static_cast<bool>(out_or)) << out_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(out_or)) << out_or.error().message();
   ASSERT_EQ(out_or.value().size(), 9U);
 
   const std::vector<std::string> expected_authors = {"", "", "", "", "", "", "Alice", "Bob", "Bob"};
@@ -230,7 +230,7 @@ TEST(CommentsRoundTrip, ACommentWithoutACellIsSkippedAndCounted) {
       "<comment ref=\"B2\" authorId=\"0\"><text><t>kept</t></text></comment></commentList></comments>";
   std::uint32_t skipped = 99U;
   auto out_or = read_comments(AsBytes(xml), nullptr, &skipped);
-  ASSERT_TRUE(static_cast<bool>(out_or)) << out_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(out_or)) << out_or.error().message();
   ASSERT_EQ(out_or.value().size(), 1U);
   EXPECT_EQ(out_or.value()[0].text, "kept");
   EXPECT_EQ(skipped, 2U);
@@ -243,7 +243,7 @@ TEST(CommentsRoundTrip, ASkippedNoteLeavesNoShapeInTheSavedDrawing) {
   wb.sheet(0).mutable_comments().emplace_back(0U, 0U, "a", "keep");
   wb.sheet(0).mutable_comments().emplace_back(1U, 1U, "a", "drop");
   auto saved = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string comments;
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/comments1.xml", &comments));
   const std::size_t at = comments.find("ref=\"B2\"");
@@ -253,11 +253,11 @@ TEST(CommentsRoundTrip, ASkippedNoteLeavesNoShapeInTheSavedDrawing) {
       test::replace_part(test::span_of(saved.value()), "xl/comments1.xml", comments);
 
   auto loaded = read_ooxml(test::span_of(edited));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   EXPECT_EQ(loaded.value().diagnostics.skipped_feature_count, 1U);
   ASSERT_EQ(loaded.value().workbook.sheet(0).comments().size(), 1U);
   auto resaved = write_ooxml(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message;
+  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message();
   std::string vml;
   ASSERT_TRUE(test::extract_part(test::span_of(resaved.value()), "xl/drawings/vmlDrawing1.vml", &vml));
   std::size_t notes = 0U;
@@ -413,7 +413,7 @@ constexpr char kArialItalicRed[] =
 
 TEST(CommentRuns, EachRunReadsWithItsFont) {
   auto read = read_comments(AsBytes(RunsFontsCommentsXml()));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   ASSERT_EQ(read.value().size(), 3U);
   const CellComment& note = read.value()[0];
   EXPECT_EQ(note.text, "Alice: red italic note");
@@ -432,14 +432,14 @@ TEST(CommentRuns, EachRunReadsWithItsFont) {
 
 TEST(CommentRuns, RunsWriteBackWithExcelsRunProperties) {
   auto read = read_comments(AsBytes(RunsFontsCommentsXml()));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   const std::string xml = write_comments(read.value());
   EXPECT_NE(xml.find(std::string("<r>") + kTahomaBold + "<t>Alice:</t></r>"), std::string::npos) << xml;
   EXPECT_NE(xml.find(std::string("<r>") + kArialItalicRed + "<t xml:space=\"preserve\"> red italic note</t></r>"),
             std::string::npos)
       << xml;
   auto back = read_comments(AsBytes(xml));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   EXPECT_EQ(write_comments(back.value()), xml);
 }
 
@@ -473,14 +473,14 @@ TEST(CommentRuns, ADirectTextAheadOfTheRunsIsKeptAsAPlainRun) {
       "<comment ref=\"A1\" authorId=\"0\"><text><t>A</t><r><rPr><b/></rPr><t>B</t></r></text></comment>"
       "</commentList></comments>";
   auto read = read_comments(AsBytes(xml));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   ASSERT_EQ(read.value().size(), 1U);
   EXPECT_EQ(read.value()[0].text, "AB");
   ASSERT_EQ(read.value()[0].runs.size(), 2U);
   EXPECT_EQ(read.value()[0].runs[0].text, "A");
   EXPECT_FALSE(read.value()[0].runs[0].font.has_value());
   auto back = read_comments(AsBytes(write_comments(read.value())));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   ASSERT_EQ(back.value().size(), 1U);
   EXPECT_EQ(back.value()[0].text, "AB");
 }
@@ -526,18 +526,18 @@ TEST(CommentsRoundTrip, NotesWrittenOnSaveMoveOffAKeptCommentsPartPath) {
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), test::kEmptySheetXml,
                               test::kOneSheetWorkbookXml, test::kOneSheetWorkbookRels, {{"xl/comments1.xml", kept}});
   auto loaded = read_ooxml(test::span_of(input));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   wb.sheet(0).mutable_comments().emplace_back(0U, 0U, "Author", "note");
   auto saved = write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string part;
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/comments1.xml", &part));
   EXPECT_EQ(part, kept);
   EXPECT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/comments2.xml", &part));
   EXPECT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/drawings/vmlDrawing2.vml", &part));
   auto back = read_ooxml(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   const std::vector<CellComment>& notes = back.value().workbook.sheet(0).comments();
   ASSERT_EQ(notes.size(), 1U);
   EXPECT_EQ(notes[0].text, "note");

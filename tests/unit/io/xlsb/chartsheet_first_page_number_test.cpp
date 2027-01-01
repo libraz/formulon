@@ -32,21 +32,21 @@ std::string ChartsheetWithFirstPage(std::string_view first) {
 /// The `<chartsheet>` an .xlsx save writes back for the records `xml` converts to.
 std::string RoundTrip(const ChartsheetBin& bin) {
   auto back = chartsheet_xml_from_records(ByteSpan{bin.bytes.data(), bin.bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(back)) << (back ? "" : back.error().message);
+  EXPECT_TRUE(static_cast<bool>(back)) << (back ? "" : back.error().message());
   EXPECT_EQ(back ? back.value().unconverted : 0U, 0U);
   return back ? back.value().xml : std::string();
 }
 
 TEST(XlsbChartsheetFirstPageNumber, FieldMaximumConverts) {
   auto bin = chartsheet_records_from_xml(ChartsheetWithFirstPage("65535"), default_theme());
-  ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+  ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message();
   EXPECT_EQ(bin.value().unconverted, 0U);
   EXPECT_NE(RoundTrip(bin.value()).find("firstPageNumber=\"65535\""), std::string::npos);
 }
 
 TEST(XlsbChartsheetFirstPageNumber, PastTheFieldIsNotConverted) {
   auto bin = chartsheet_records_from_xml(ChartsheetWithFirstPage("70000"), default_theme());
-  ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+  ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message();
   EXPECT_EQ(bin.value().unconverted, 1U);
   EXPECT_EQ(RoundTrip(bin.value()).find("firstPageNumber"), std::string::npos);
 }
@@ -70,7 +70,7 @@ TEST(XlsbChartsheetPageSetup, AttributesAtTheirDefaultsKeepTheOthers) {
   for (const auto& c : cases) {
     SCOPED_TRACE(c.attributes);
     auto bin = chartsheet_records_from_xml(ChartsheetWithPageSetup(c.attributes), default_theme());
-    ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+    ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message();
     EXPECT_EQ(bin.value().unconverted, 0U);
     EXPECT_NE(RoundTrip(bin.value()).find(c.saved), std::string::npos);
   }
@@ -79,7 +79,7 @@ TEST(XlsbChartsheetPageSetup, AttributesAtTheirDefaultsKeepTheOthers) {
 TEST(XlsbChartsheetPageSetup, AnUnusedFirstPageNumberKeepsThePageSetup) {
   auto bin = chartsheet_records_from_xml(ChartsheetWithPageSetup("firstPageNumber=\"5\" orientation=\"landscape\""),
                                          default_theme());
-  ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+  ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message();
   EXPECT_EQ(bin.value().unconverted, 0U);
   EXPECT_NE(RoundTrip(bin.value()).find("<pageSetup firstPageNumber=\"5\" orientation=\"landscape\"/>"),
             std::string::npos);
@@ -113,7 +113,7 @@ TEST(XlsbChartsheetPageSetup, ZeroCopiesAndNoPrinterDefaultsHaveTheirRecordForm)
   for (const auto& c : cases) {
     SCOPED_TRACE(c.attributes);
     auto bin = chartsheet_records_from_xml(ChartsheetWithPageSetup(c.attributes), default_theme());
-    ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+    ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message();
     EXPECT_EQ(bin.value().unconverted, 0U);
     const std::vector<std::uint8_t>& bytes = bin.value().bytes;
     EXPECT_NE(std::search(bytes.begin(), bytes.end(), c.payload.begin(), c.payload.end()), bytes.end());
@@ -145,7 +145,7 @@ TEST(XlsbChartsheetPageSetup, NoPrinterDefaultsKeepsTheOtherAttributes) {
     SCOPED_TRACE(c.attributes);
     auto bin = chartsheet_records_from_xml(
         ChartsheetWithPageSetup("usePrinterDefaults=\"0\" " + std::string(c.attributes)), default_theme());
-    ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+    ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message();
     EXPECT_EQ(bin.value().unconverted, 0U);
     std::vector<std::uint8_t> payload(16U, 0U);
     payload.insert(payload.end(), {c.first_page, 0U, c.flags, 0U, 0xFFU, 0xFFU, 0xFFU, 0xFFU});

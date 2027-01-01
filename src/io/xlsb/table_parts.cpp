@@ -73,7 +73,10 @@ void read_xlsb_table_parts(const ZipReader& zip, std::size_t sheet_index, const 
     auto table =
         read_table_bin(ByteSpan{bytes.value().data(), bytes.value().size()}, sheet_index, &part.formulas, &read);
     if (!table) {
-      StructuredLog("xlsb.table.retained_raw").field("part", rel.target).field("reason", table.error().message).warn();
+      StructuredLog("xlsb.table.retained_raw")
+          .field("part", rel.target)
+          .field("reason", table.error().message())
+          .warn();
       XlsbTableParts::Unreadable unreadable;
       unreadable.sheet_index = sheet_index;
       unreadable.rel_id = rel.id;
@@ -138,7 +141,10 @@ std::vector<std::string> load_xlsb_tables(
         continue;
       }
       if (auto status = decode_table_formulas(it->table, it->formulas, ctx, &directory); !status) {
-        StructuredLog("xlsb.table.retained_raw").field("part", it->path).field("reason", status.error().message).warn();
+        StructuredLog("xlsb.table.retained_raw")
+            .field("part", it->path)
+            .field("reason", status.error().message())
+            .warn();
         continue;
       }
       tables.push_back(std::move(it->table));

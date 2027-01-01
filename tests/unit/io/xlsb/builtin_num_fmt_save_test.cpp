@@ -99,9 +99,9 @@ void ExpectSameBinFormats(const std::vector<tc::IndexedRecord>& ours, const std:
 TEST(BuiltinNumFmtSave, XlsxKeepsExcelsDeclaredBuiltins) {
   const tc::Bytes xlsx = tc::ReadBytes(Fixture("xlsx"));
   auto read = read_ooxml(ByteSpan{xlsx.data(), xlsx.size()}, JaOptions());
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   auto written = write_ooxml(read.value().workbook);
-  ASSERT_TRUE(written.has_value()) << written.error().message;
+  ASSERT_TRUE(written.has_value()) << written.error().message();
   const Formats excel = XmlFormatsOf(xlsx);
   ASSERT_EQ(excel.size(), 4U);
   EXPECT_EQ(XmlFormatsOf(written.value()), excel);
@@ -110,9 +110,9 @@ TEST(BuiltinNumFmtSave, XlsxKeepsExcelsDeclaredBuiltins) {
 TEST(BuiltinNumFmtSave, XlsbSavesExcelsXlsxFormats) {
   const tc::Bytes xlsb = tc::ReadBytes(Fixture("xlsb"));
   auto read = read_xlsb(ByteSpan{xlsb.data(), xlsb.size()}, JaOptions());
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   auto written = write_ooxml(read.value().workbook);
-  ASSERT_TRUE(written.has_value()) << written.error().message;
+  ASSERT_TRUE(written.has_value()) << written.error().message();
   const Formats excel = XmlFormatsOf(tc::ReadBytes(Fixture("xlsx")));
   ASSERT_EQ(excel.size(), 4U);
   EXPECT_EQ(XmlFormatsOf(written.value()), excel);
@@ -194,10 +194,10 @@ std::vector<std::uint32_t> CellXfIdsOf(const tc::Bytes& package) {
 
 void ExpectBothFormats(const Workbook& wb, const Formats& excel) {
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   EXPECT_EQ(XmlFormatsOf(xlsx.value()), excel);
   auto xlsb = write_xlsb(wb);
-  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message();
   EXPECT_EQ(BinFormatPairsOf(xlsb.value()), excel);
 }
 
@@ -223,7 +223,7 @@ TEST(BuiltinNumFmtSave, JaBookDeclaresUsedBuiltinsInExcelsOrder) {
   };
   ExpectBothFormats(wb, excel);
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   const std::vector<std::uint32_t> xfs = CellXfIdsOf(xlsx.value());
   // The cell xfs on 63 and 5 then write alike and merge, as in Excel's save of the same ids.
   EXPECT_EQ(std::count(xfs.begin(), xfs.end(), 63U), 0);
@@ -295,16 +295,16 @@ TEST(BuiltinNumFmtSave, LoadedCodeOnShortDateIdSurvivesSave) {
   ASSERT_EQ(text_format::format_cell_for_display(wb, wb.sheet(0), 1, 0).text, "2024-03-04");
 
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   auto from_xlsx = read_ooxml(ByteSpan{xlsx.value().data(), xlsx.value().size()});
-  ASSERT_TRUE(from_xlsx.has_value()) << from_xlsx.error().message;
+  ASSERT_TRUE(from_xlsx.has_value()) << from_xlsx.error().message();
   const Workbook& reopened_xlsx = from_xlsx.value().workbook;
   EXPECT_EQ(text_format::format_cell_for_display(reopened_xlsx, reopened_xlsx.sheet(0), 1, 0).text, "2024-03-04");
 
   auto xlsb = write_xlsb(wb);
-  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message();
   auto from_xlsb = read_xlsb(ByteSpan{xlsb.value().data(), xlsb.value().size()});
-  ASSERT_TRUE(from_xlsb.has_value()) << from_xlsb.error().message;
+  ASSERT_TRUE(from_xlsb.has_value()) << from_xlsb.error().message();
   const Workbook& reopened_xlsb = from_xlsb.value().workbook;
   EXPECT_EQ(text_format::format_cell_for_display(reopened_xlsb, reopened_xlsb.sheet(0), 1, 0).text, "2024-03-04");
 }
@@ -336,14 +336,14 @@ Workbook ReadAs(const tc::Bytes& bytes, bool xlsb, ExcelProfile profile) {
   if (xlsb) {
     auto read = read_xlsb(ByteSpan{bytes.data(), bytes.size()}, options);
     if (!read.has_value()) {
-      ADD_FAILURE() << read.error().message;
+      ADD_FAILURE() << read.error().message();
       return Workbook::create_for_profile(profile);
     }
     return std::move(read.value().workbook);
   }
   auto read = read_ooxml(ByteSpan{bytes.data(), bytes.size()}, options);
   if (!read.has_value()) {
-    ADD_FAILURE() << read.error().message;
+    ADD_FAILURE() << read.error().message();
     return Workbook::create_for_profile(profile);
   }
   return std::move(read.value().workbook);
@@ -383,9 +383,9 @@ void ExpectExcelsSave(const std::string& stem, const std::string& excel_stem, st
   const tc::Bytes excel_xlsx = SaveFixture(excel_stem + ".xlsx");
   const tc::Bytes excel_xlsb = SaveFixture(excel_stem + ".xlsb");
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   auto xlsb = write_xlsb(wb);
-  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message();
   EXPECT_EQ(XmlFormatsOf(xlsx.value()), XmlFormatsOf(excel_xlsx));
   EXPECT_EQ(BinFormatPairsOf(xlsb.value()), BinFormatPairsOf(excel_xlsb));
   const std::vector<std::uint32_t> excel_ids = ColumnAFormatIds(read(excel_xlsx, false), rows);
@@ -436,9 +436,9 @@ TEST(BuiltinNumFmtSave, BuiltinAliasIdsSaveAsExcelSavesThem) {
     ExpectExcelsSave("builtin_alias_ids", excel_stem, 82U, profile);
     const Workbook wb = ReadAs(SaveFixture("builtin_alias_ids.xlsx"), false, profile);
     auto xlsx = write_ooxml(wb);
-    ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+    ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
     auto xlsb = write_xlsb(wb);
-    ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+    ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message();
     const std::string excel = std::string(excel_stem);
     EXPECT_EQ(CellXfFormatIds(ReadAs(xlsx.value(), false, profile)),
               CellXfFormatIds(ReadAs(SaveFixture(excel + ".xlsx"), false, profile)));
@@ -621,9 +621,9 @@ TEST(BuiltinNumFmtSave, DistinctOrdersSaveAsExcelSavesThem) {
   const Workbook excel = ReadJa(SaveFixture("distinct_orders_excel.xlsx"), false);
   const Workbook wb = ReadJa(SaveFixture("distinct_orders.xlsx"), false);
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   auto xlsb = write_xlsb(wb);
-  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message();
   const std::uint32_t excel_id = NamedStyleFormatId(excel, "S1");
   EXPECT_EQ(excel_id, 182U);
   EXPECT_EQ(NamedStyleFormatId(ReadJa(SaveFixture("distinct_orders_excel.xlsb"), true), "S1"), excel_id);
@@ -699,7 +699,7 @@ TEST(BuiltinNumFmtSave, CustomsEqualOnceEscapedShareOneId) {
   }
   ExpectBothFormats(wb, {{176U, "yyyy\\-mm\\-dd"}});
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   EXPECT_EQ(ColumnAFormatIds(ReadJa(xlsx.value(), false), 2U), (std::vector<std::uint32_t>{176U, 176U}));
 }
 
@@ -727,9 +727,9 @@ TEST(BuiltinNumFmtSave, FoldsMergesAndEscapesAsExcelSavesThem) {
   const tc::Bytes excel_xlsx = SaveFixture("customs_and_dxfs_excel.xlsx");
   const Workbook wb = ReadJa(SaveFixture("customs_and_dxfs.xlsx"), false);
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   auto xlsb = write_xlsb(wb);
-  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message();
   EXPECT_EQ(XmlCellXfFormatIdsOf(xlsx.value()), XmlCellXfFormatIdsOf(excel_xlsx));
   EXPECT_EQ(ReadJa(xlsb.value(), true).styles().cell_xfs.size(), ReadJa(excel_xlsx, false).styles().cell_xfs.size());
   const std::uint32_t excel_id = NamedStyleFormatId(ReadJa(excel_xlsx, false), "S2");
@@ -756,9 +756,9 @@ TEST(BuiltinNumFmtSave, DxfFormatsTakeIdsAfterTheCustoms) {
   ASSERT_EQ(excel, (std::vector<std::pair<std::uint32_t, std::string>>{{185U, "yyyy\\-mm\\-dd"}, {184U, "0.0\"d\""}}));
   EXPECT_EQ(DxfFormatsOf(ReadJa(SaveFixture("customs_and_dxfs_excel.xlsb"), true)), excel);
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   auto xlsb = write_xlsb(wb);
-  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message();
   EXPECT_EQ(DxfFormatsOf(ReadJa(xlsx.value(), false)), excel);
   EXPECT_EQ(DxfFormatsOf(ReadJa(xlsb.value(), true)), excel);
 }
@@ -833,7 +833,7 @@ TEST(BuiltinNumFmtSave, CustomEqualToSeveralBuiltInsFoldsToTheHighest) {
     ++row;
   }
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   EXPECT_EQ(ColumnAFormatIds(ReadJa(xlsx.value(), false), 5U), (std::vector<std::uint32_t>{58U, 55U, 56U, 32U, 55U}));
 }
 
@@ -856,7 +856,7 @@ TEST(BuiltinNumFmtSave, EnUsCustomEqualToABuiltInFolds) {
     ++row;
   }
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   EXPECT_EQ(ColumnAFormatIds(ReadAs(xlsx.value(), false, mac_365_en_us_profile()), 2U),
             (std::vector<std::uint32_t>{37U, 38U}));
 }
@@ -965,13 +965,13 @@ TEST(BuiltinNumFmtSave, AstralLiteralIsEscapedPerUnitOnSave) {
   ASSERT_TRUE(wb.set_cell_xf_index(0, 0, 0, intern_cell_xf(styles, xf)).has_value());
 
   auto xlsx = write_ooxml(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
   const Formats saved = XmlFormatsOf(xlsx.value());
   ASSERT_EQ(saved.size(), 1U);
   EXPECT_EQ(saved[0].second, "0\\_xd83d_\\_xde00_");
 
   auto xlsb = write_xlsb(wb);
-  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message();
   const std::vector<tc::IndexedRecord> fmts = BinFormatsOf(xlsb.value());
   ASSERT_EQ(fmts.size(), 1U);
   // ifmt 176 (the first ja-JP custom id), cch 5, then 0 \ D83D \ DE00.

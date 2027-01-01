@@ -52,7 +52,7 @@ std::vector<std::uint8_t> ReadFixture(const std::string& name) {
 Workbook Load(const std::string& name) {
   const std::vector<std::uint8_t> bytes = ReadFixture(name);
   auto read = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create_empty();
 }
 

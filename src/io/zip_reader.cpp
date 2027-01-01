@@ -308,10 +308,10 @@ Expected<std::vector<std::uint8_t>, Error> ZipReader::read_entry(std::string_vie
   auto charged = impl_->total_extracted_bytes.consume(static_cast<std::uint64_t>(stat.m_uncomp_size));
   if (!charged) {
     Error error = std::move(charged.error());
-    error.message = "the cumulative extracted size exceeds the limit";
-    error.context.append(" entry=");
-    error.context.append(c_name);
-    error.context.append(" context=zip_reader");
+    error.set_message("the cumulative extracted size exceeds the limit");
+    error.append_context(" entry=");
+    error.append_context(c_name);
+    error.append_context(" context=zip_reader");
     return error;
   }
 

@@ -196,12 +196,12 @@ std::string TableKey(const pugi::xml_node& root) {
 
 std::vector<std::uint8_t> LoadAndSave(const std::vector<std::uint8_t>& bytes) {
   auto read_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   if (!read_or) {
     return {};
   }
   auto saved_or = io::write_ooxml(read_or.value().workbook);
-  EXPECT_TRUE(static_cast<bool>(saved_or)) << saved_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(saved_or)) << saved_or.error().message();
   return saved_or ? std::move(saved_or.value()) : std::vector<std::uint8_t>{};
 }
 
@@ -213,7 +213,7 @@ TEST_P(PivotOptionsFixture, RoundTripKeepsEveryOptionExcelWrote) {
   const std::vector<std::uint8_t> saved = LoadAndSave(original);
   ASSERT_FALSE(saved.empty());
   auto reread_or = io::read_ooxml(io::ByteSpan{saved.data(), saved.size()});
-  ASSERT_TRUE(static_cast<bool>(reread_or)) << reread_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread_or)) << reread_or.error().message();
 
   std::map<std::string, std::string> saved_tables;
   for (const auto& doc : ParseParts(saved, "xl/pivotTables/")) {
@@ -278,7 +278,7 @@ LoadedTable LoadForEdit() {
   LoadedTable out;
   const std::vector<std::uint8_t> bytes = ReadFileBytes(FixturePath("grand_total_caption_tabular.xlsx"));
   auto read_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   if (!read_or) {
     return out;
   }
@@ -302,7 +302,7 @@ LoadedTable LoadForEdit() {
 /// The single pivot table part and cache definition part of a saved package.
 std::pair<std::string, std::string> SavedPivotParts(const Workbook& wb) {
   auto saved_or = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved_or)) << saved_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(saved_or)) << saved_or.error().message();
   if (!saved_or) {
     return {};
   }
@@ -392,7 +392,7 @@ std::unique_ptr<io::OoxmlReadResult> ReadFixture(const std::string& path) {
   const std::vector<std::uint8_t> bytes = ReadFileBytes(path);
   EXPECT_FALSE(bytes.empty()) << "could not read " << path;
   auto read_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message());
   if (!read_or) {
     return nullptr;
   }
@@ -428,12 +428,12 @@ std::optional<pivot::PivotCells> Project(const Workbook& wb, const pivot::PivotT
   const pivot::PivotLayoutOptions options =
       pivot::pivot_layout_options_for(mac_365_ja_jp_profile(), TextIndexUnit::kCodePoints);
   auto result_or = pivot::evaluate(table, *cache, options, pivot::PivotFilterEnv{std::nullopt, wb.date1904()});
-  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message());
   if (!result_or) {
     return std::nullopt;
   }
   auto cells_or = pivot::layout(table, result_or.value(), options);
-  EXPECT_TRUE(static_cast<bool>(cells_or)) << (cells_or ? "" : cells_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(cells_or)) << (cells_or ? "" : cells_or.error().message());
   if (!cells_or) {
     return std::nullopt;
   }

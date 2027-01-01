@@ -414,19 +414,19 @@ TEST(CallBinding, BuiltInSpellingBindsTheHostsBuiltIn) {
     EXPECT_EQ(v.as_number(), row.value);
 
     const auto xlsx = io::write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
     EXPECT_NE(SheetXml(xlsx.value()).find(std::string(">") + row.xlsx_f + "</f>"), std::string::npos)
         << SheetXml(xlsx.value());
     auto from_xlsx = io::read_ooxml(io::ByteSpan{xlsx.value().data(), xlsx.value().size()});
-    ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
     const Cell* xlsx_cell = from_xlsx.value().workbook.sheet(0U).cell_at(0U, 0U);
     ASSERT_NE(xlsx_cell, nullptr);
     EXPECT_EQ(xlsx_cell->formula_text, row.stored);
 
     const auto xlsb = io::xlsb::write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
     auto loaded = io::xlsb::read_xlsb(io::ByteSpan{xlsb.value().data(), xlsb.value().size()}, {});
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     Workbook& back = loaded.value().workbook;
     const Cell* cell = back.sheet(0U).cell_at(0U, 0U);
     ASSERT_NE(cell, nullptr);

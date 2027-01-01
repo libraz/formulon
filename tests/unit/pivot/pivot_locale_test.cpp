@@ -147,9 +147,9 @@ TEST(PivotLocale, TabularSubtotalRowIsLabelledPerLocale) {
   for (const ExcelLocaleRow& m : kExcelLocales) {
     const PivotLayoutOptions options = pivot_layout_options_for(profile_of(m.profile_id), TextIndexUnit::kCodePoints);
     auto result_or = evaluate(table, cache, options);
-    ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
     auto cells_or = layout(table, result_or.value(), options);
-    ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
     bool found = false;
     for (const PivotCell& cell : cells_or.value().cells) {
       if (cell.kind == PivotCellKind::RowSubtotal && cell.value.is_text()) {

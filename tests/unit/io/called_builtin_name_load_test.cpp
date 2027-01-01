@@ -52,7 +52,7 @@ Workbook LoadRow(const std::string& cells) {
   const std::vector<std::uint8_t> bytes =
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), sheet);
   auto loaded = io::read_ooxml(test::span_of(bytes));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
@@ -74,7 +74,7 @@ TEST(CalledBuiltInNameLoad, ACachedCalleeShowsBareKeepsItsCacheAndCalculatesAsNa
     EXPECT_EQ(at_open.as_number(), 1.0) << col;
   }
   auto recalc = wb.recalc_full(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message();
   for (std::uint32_t col = 0; col < 2U; ++col) {
     EXPECT_TRUE(IsNameError(wb.sheet(0).resolve_cell_value(0U, col))) << col;
   }
@@ -84,7 +84,7 @@ TEST(CalledBuiltInNameLoad, ACachedCalleeShowsBareKeepsItsCacheAndCalculatesAsNa
 TEST(CalledBuiltInNameLoad, ExcelsResavedFormSavesUnchanged) {
   Workbook wb = LoadRow("<c r=\"A1\"><f>(_xludf.SUM)(1)</f><v>1</v></c>");
   auto saved = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   std::string sheet;
   const ::testing::AssertionResult got_sheet =
       test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet);
@@ -97,7 +97,7 @@ TEST(CalledBuiltInNameLoad, AnUncachedCalleeIsName) {
       "<c r=\"A1\"><f>(_xludf.SUM)(1)</f></c>"
       "<c r=\"B1\"><f>(SUM)(1)</f></c><c r=\"C1\"><f>1+((ABS))(-2)</f></c>");
   auto recalc = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message();
   for (std::uint32_t col = 0; col < 3U; ++col) {
     EXPECT_TRUE(IsNameError(wb.sheet(0).resolve_cell_value(0U, col))) << col;
   }
@@ -114,7 +114,7 @@ TEST(CalledBuiltInNameLoad, ABoundOrComputedCalleeStillEvaluates) {
       "<c r=\"E1\"><f>(Fn)(1)</f></c>");
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Fn", "=LAMBDA(x,x+6)")));
   auto recalc = wb.recalc_full(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message();
   const double expected[] = {3.0, 2.0, 5.0, 4.0, 7.0};
   for (std::uint32_t col = 0; col < 5U; ++col) {
     const Value v = wb.sheet(0).resolve_cell_value(0U, col);

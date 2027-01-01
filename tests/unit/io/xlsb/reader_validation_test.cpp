@@ -105,7 +105,7 @@ TEST(XlsbReader, InBoundsArrayFormulaRectStillDecodes) {
 
   const std::vector<std::uint8_t> archive = BuildZip(parts);
   auto result = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
 
   const Cell* c = result.value().workbook.sheet(0).cell_at(0, 0);
   ASSERT_NE(c, nullptr);
@@ -146,10 +146,11 @@ TEST(XlsbReader, RejectsCumulativeArrayFormulasOverSheetBudget) {
   auto result = read_xlsb(SpanOf(archive));
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_NE(result.error().context.find("format=xlsb"), std::string::npos);
-  EXPECT_NE(result.error().context.find("anchor_row=0 anchor_col=1"), std::string::npos);
-  EXPECT_NE(result.error().context.find("part=dynamic_array_cells requested=600000 limit=1048576 used=600000 context="),
-            std::string::npos);
+  EXPECT_NE(result.error().context().find("format=xlsb"), std::string::npos);
+  EXPECT_NE(result.error().context().find("anchor_row=0 anchor_col=1"), std::string::npos);
+  EXPECT_NE(
+      result.error().context().find("part=dynamic_array_cells requested=600000 limit=1048576 used=600000 context="),
+      std::string::npos);
 }
 TEST(XlsbReader, MissingContentTypesIsContentTypeInvalid) {
   std::vector<PartFile> parts;
@@ -182,7 +183,7 @@ TEST(XlsbReader, IdenticalContentTypeDuplicatesPreserveFirstEntries) {
 
   const std::vector<std::uint8_t> archive = BuildZip(parts);
   auto result = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
   ASSERT_EQ(result.value().workbook.default_content_types().size(), 2U);
   EXPECT_EQ(result.value().workbook.default_content_types()[0].extension, "rels");
   EXPECT_EQ(result.value().workbook.default_content_types()[1].extension, "bin");
@@ -199,7 +200,7 @@ TEST(XlsbReader, ConflictingDefaultContentTypeDuplicatesAreRejected) {
   auto result = read_xlsb(SpanOf(archive));
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kIoContentTypeInvalid);
-  EXPECT_NE(result.error().message.find("conflicting Default content types for extension bin"), std::string::npos);
+  EXPECT_NE(result.error().message().find("conflicting Default content types for extension bin"), std::string::npos);
 }
 TEST(XlsbReader, ConflictingOverrideContentTypeDuplicatesAreRejected) {
   std::string content_types = ContentTypesXml();
@@ -213,7 +214,7 @@ TEST(XlsbReader, ConflictingOverrideContentTypeDuplicatesAreRejected) {
   auto result = read_xlsb(SpanOf(archive));
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kIoContentTypeInvalid);
-  EXPECT_NE(result.error().message.find("conflicting Override content types for part xl/workbook.bin"),
+  EXPECT_NE(result.error().message().find("conflicting Override content types for part xl/workbook.bin"),
             std::string::npos);
 }
 

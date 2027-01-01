@@ -59,14 +59,14 @@ std::vector<std::uint8_t> ReadFixture(const std::string& file) {
 Workbook LoadXlsx(const std::string& file) {
   const std::vector<std::uint8_t> bytes = ReadFixture(file);
   auto r = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(r)) << file << ": " << (r ? "" : r.error().message);
+  EXPECT_TRUE(static_cast<bool>(r)) << file << ": " << (r ? "" : r.error().message());
   return r ? std::move(r.value().workbook) : Workbook::create_empty();
 }
 
 Workbook LoadXlsb(const std::string& file) {
   const std::vector<std::uint8_t> bytes = ReadFixture(file);
   auto r = read_xlsb(ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(r)) << file << ": " << (r ? "" : r.error().message);
+  EXPECT_TRUE(static_cast<bool>(r)) << file << ": " << (r ? "" : r.error().message());
   return r ? std::move(r.value().workbook) : Workbook::create_empty();
 }
 

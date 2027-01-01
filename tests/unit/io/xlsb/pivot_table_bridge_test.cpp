@@ -290,7 +290,7 @@ std::map<std::string, TwinTable> TwinTables(const Workbook& wb, const tc::Bytes&
 
 Workbook LoadXlsx(const tc::Bytes& bytes) {
   auto r = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(r.has_value()) << (r ? "" : r.error().message);
+  EXPECT_TRUE(r.has_value()) << (r ? "" : r.error().message());
   return r ? std::move(r.value().workbook) : Workbook::create_empty();
 }
 
@@ -357,7 +357,7 @@ TEST(PivotTableBridge, ReadMatchesTheXlsxTwin) {
       const std::string label = Name(xlsb_path) + " " + part;
       auto read = pivot_table_from_xlsb(SpanOf(bytes));
       if (!read) {
-        failures.push_back(label + ": " + read.error().message);
+        failures.push_back(label + ": " + read.error().message());
         continue;
       }
       pivot::PivotTable table = std::move(read.value());
@@ -398,7 +398,7 @@ TEST(PivotTableBridge, WriteOfTheXlsxTwinMatchesExcelsPart) {
     const std::map<std::string, std::string> sheets = pivot_twins::PartSheets(tc::ReadBytes(xlsb_path));
     for (auto& [part, bytes] : pivot_twins::Parts(pivot_twins::ExcelSaveOfTwin(xlsb_path), kTablePrefix)) {
       auto doc = decode_pivot_table(SpanOf(bytes));
-      ASSERT_TRUE(doc.has_value()) << part << ": " << doc.error().message;
+      ASSERT_TRUE(doc.has_value()) << part << ": " << doc.error().message();
       excel_parts[pivot_twins::TwinKey(sheets.at(part), doc.value().view.name)] = std::move(bytes);
     }
     for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
@@ -415,7 +415,7 @@ TEST(PivotTableBridge, WriteOfTheXlsxTwinMatchesExcelsPart) {
         copy->set_pivot_cache_id(decode_pivot_table(SpanOf(excel->second)).value().view.cache_id);
         auto ours = pivot_table_to_xlsb(*copy, SavingHost(xlsb_path), s);
         if (!ours) {
-          failures.push_back(label + ": " + ours.error().message);
+          failures.push_back(label + ": " + ours.error().message());
           continue;
         }
         const std::vector<std::string> diffs = RecordDiffs(ours.value(), excel->second);
@@ -442,12 +442,12 @@ TEST(PivotTableBridge, ReadThenWriteReproducesExcelsPart) {
       const std::string label = Name(path) + " " + part;
       auto read = pivot_table_from_xlsb(SpanOf(bytes));
       if (!read) {
-        failures.push_back(label + ": " + read.error().message);
+        failures.push_back(label + ": " + read.error().message());
         continue;
       }
       auto ours = pivot_table_to_xlsb(read.value(), SavingHost(path), 0);
       if (!ours) {
-        failures.push_back(label + ": " + ours.error().message);
+        failures.push_back(label + ": " + ours.error().message());
         continue;
       }
       const std::vector<std::string> diffs = RecordDiffs(ours.value(), bytes);
@@ -474,7 +474,7 @@ TEST(PivotTableBridge, RichDataTableMatchesTheXlsxTwinBothWays) {
     ASSERT_EQ(parts.size(), 1U) << stem;
     const std::vector<std::uint8_t>& bytes = parts.front().second;
     auto read = pivot_table_from_xlsb(SpanOf(bytes));
-    ASSERT_TRUE(read.has_value()) << stem << ": " << read.error().message;
+    ASSERT_TRUE(read.has_value()) << stem << ": " << read.error().message();
     pivot::PivotTable table = std::move(read.value());
     const auto twin = twins.find(
         pivot_twins::TwinKey(pivot_twins::PartSheets(tc::ReadBytes(xlsb_path)).at(parts.front().first), table.name()));
@@ -490,11 +490,11 @@ TEST(PivotTableBridge, RichDataTableMatchesTheXlsxTwinBothWays) {
     }
 
     auto from_twin = pivot_table_to_xlsb(*twin->second.table, ExcelHost::kMac365, twin->second.sheet_index);
-    ASSERT_TRUE(from_twin.has_value()) << stem << ": " << from_twin.error().message;
+    ASSERT_TRUE(from_twin.has_value()) << stem << ": " << from_twin.error().message();
     EXPECT_TRUE(RecordDiffs(from_twin.value(), bytes).empty()) << stem << "\n"
                                                                << Join(RecordDiffs(from_twin.value(), bytes));
     auto from_read = pivot_table_to_xlsb(table, ExcelHost::kMac365, 0);
-    ASSERT_TRUE(from_read.has_value()) << stem << ": " << from_read.error().message;
+    ASSERT_TRUE(from_read.has_value()) << stem << ": " << from_read.error().message();
     EXPECT_TRUE(RecordDiffs(from_read.value(), bytes).empty()) << stem << "\n"
                                                                << Join(RecordDiffs(from_read.value(), bytes));
   }
@@ -519,9 +519,9 @@ TEST(PivotTableBridge, AnyUpdateFeatureTextIsCarriedVerbatim) {
     ext.replace(at, saved.size(), future);
 
     auto written = pivot_table_to_xlsb(*table, ExcelHost::kMac365, twin.sheet_index);
-    ASSERT_TRUE(written.has_value()) << text << ": " << written.error().message;
+    ASSERT_TRUE(written.has_value()) << text << ": " << written.error().message();
     auto read = pivot_table_from_xlsb(SpanOf(written.value()));
-    ASSERT_TRUE(read.has_value()) << text << ": " << read.error().message;
+    ASSERT_TRUE(read.has_value()) << text << ": " << read.error().message();
     EXPECT_EQ(read.value().raw_passthrough_xml(), ext) << text;
   }
 }
@@ -531,14 +531,14 @@ TEST(PivotTableBridge, EditedTableIsNotWritable) {
   const auto parts = pivot_twins::Parts(path, kTablePrefix);
   ASSERT_FALSE(parts.empty());
   auto read = pivot_table_from_xlsb(SpanOf(parts.front().second));
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   pivot::PivotTable table = std::move(read.value());
   table.mark_layout_dirty();
   auto written = pivot_table_to_xlsb(table, ExcelHost::kMac365, 3);
   ASSERT_FALSE(written.has_value());
   EXPECT_EQ(written.error().code, FormulonErrorCode::kIoFeatureNotWritable);
-  EXPECT_NE(written.error().context.find("kind=pivot_table"), std::string::npos);
-  EXPECT_NE(written.error().context.find("sheet_index=3"), std::string::npos);
+  EXPECT_NE(written.error().context().find("kind=pivot_table"), std::string::npos);
+  EXPECT_NE(written.error().context().find("sheet_index=3"), std::string::npos);
 }
 
 // The projected lines an edited table needs make it writable again; given the lines it was read with, the part
@@ -548,16 +548,16 @@ TEST(PivotTableBridge, EditedTableIsWritableWithItsProjectedLines) {
   const auto parts = pivot_twins::Parts(path, kTablePrefix);
   ASSERT_FALSE(parts.empty());
   auto read = pivot_table_from_xlsb(SpanOf(parts.front().second));
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   pivot::PivotTable table = std::move(read.value());
   const PivotItemsXml items{table.raw_passthrough_after_row_fields(), table.raw_col_items()};
   table.mark_layout_dirty();
   auto written = pivot_table_to_xlsb(table, ExcelHost::kMac365, 3, std::nullopt, nullptr, &items);
-  ASSERT_TRUE(written.has_value()) << written.error().message;
+  ASSERT_TRUE(written.has_value()) << written.error().message();
   auto clean = pivot_table_from_xlsb(SpanOf(parts.front().second));
-  ASSERT_TRUE(clean.has_value()) << clean.error().message;
+  ASSERT_TRUE(clean.has_value()) << clean.error().message();
   auto unedited = pivot_table_to_xlsb(clean.value(), ExcelHost::kMac365, 3);
-  ASSERT_TRUE(unedited.has_value()) << unedited.error().message;
+  ASSERT_TRUE(unedited.has_value()) << unedited.error().message();
   EXPECT_EQ(written.value(), unedited.value());
 }
 
@@ -566,7 +566,7 @@ TEST(PivotTableBridge, FormatsEntryIsNotWritable) {
   const auto parts = pivot_twins::Parts(path, kTablePrefix);
   ASSERT_FALSE(parts.empty());
   auto read = pivot_table_from_xlsb(SpanOf(parts.front().second));
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   pivot::PivotTable table = std::move(read.value());
   ASSERT_TRUE(pivot_table_to_xlsb(table, ExcelHost::kMac365, 0).has_value());
   table.mutable_raw_passthrough_before_style_info() =
@@ -574,7 +574,7 @@ TEST(PivotTableBridge, FormatsEntryIsNotWritable) {
   auto written = pivot_table_to_xlsb(table, ExcelHost::kMac365, 0);
   ASSERT_FALSE(written.has_value());
   EXPECT_EQ(written.error().code, FormulonErrorCode::kIoFeatureNotWritable);
-  EXPECT_NE(written.error().context.find("kind=pivot_table"), std::string::npos);
+  EXPECT_NE(written.error().context().find("kind=pivot_table"), std::string::npos);
 }
 
 // A descending automatic sort is the auto-sort bit without the ascending bit on either host.
@@ -583,7 +583,7 @@ TEST(PivotTableBridge, DescendingFieldWritesAutoSortWithoutAscending) {
   const auto parts = pivot_twins::Parts(path, kTablePrefix);
   ASSERT_FALSE(parts.empty());
   auto read = pivot_table_from_xlsb(SpanOf(parts.front().second));
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   pivot::PivotTable table = std::move(read.value());
   ASSERT_FALSE(table.fields().empty());
   table.mutable_fields()[0].sort.ascending = false;
@@ -591,12 +591,12 @@ TEST(PivotTableBridge, DescendingFieldWritesAutoSortWithoutAscending) {
   table.mutable_fields()[0].sort.stated = true;
   for (const ExcelHost host : {ExcelHost::kMac365, ExcelHost::kWin365}) {
     auto written = pivot_table_to_xlsb(table, host, 0);
-    ASSERT_TRUE(written.has_value()) << written.error().message;
+    ASSERT_TRUE(written.has_value()) << written.error().message();
     auto doc = decode_pivot_table(SpanOf(written.value()));
-    ASSERT_TRUE(doc.has_value()) << doc.error().message;
+    ASSERT_TRUE(doc.has_value()) << doc.error().message();
     EXPECT_EQ(doc.value().fields[0].flags & (kSxFieldAutoSort | kSxFieldAscendSort), kSxFieldAutoSort);
     auto back = pivot_table_from_xlsb(SpanOf(written.value()));
-    ASSERT_TRUE(back.has_value()) << back.error().message;
+    ASSERT_TRUE(back.has_value()) << back.error().message();
     EXPECT_FALSE(back.value().fields()[0].sort.ascending);
     EXPECT_FALSE(back.value().fields()[0].sort.manual);
   }
@@ -648,9 +648,9 @@ TEST(PivotTableBridge, ManualFieldTakingNewItemsWritesTheAscendingBitOnlyFromXls
   ASSERT_TRUE(cleared.has_value());
   for (const auto& [part, want] : {std::pair{original, "1"}, std::pair{cleared.value(), "0"}}) {
     auto read = pivot_table_from_xlsb(SpanOf(part));
-    ASSERT_TRUE(read.has_value()) << read.error().message;
+    ASSERT_TRUE(read.has_value()) << read.error().message();
     auto written = pivot_table_to_xlsb(read.value(), ExcelHost::kMac365, 0);
-    ASSERT_TRUE(written.has_value()) << written.error().message;
+    ASSERT_TRUE(written.has_value()) << written.error().message();
     EXPECT_EQ(ascend_bits(written.value()), want);
   }
   const std::string root = std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsb_pivot_twins/";
@@ -658,7 +658,7 @@ TEST(PivotTableBridge, ManualFieldTakingNewItemsWritesTheAscendingBitOnlyFromXls
   ASSERT_GT(wb.sheet_count(), 1U);
   ASSERT_FALSE(wb.sheet(1).pivot_tables().empty());
   auto from_xlsx = pivot_table_to_xlsb(*wb.sheet(1).pivot_tables().front(), ExcelHost::kMac365, 1);
-  ASSERT_TRUE(from_xlsx.has_value()) << from_xlsx.error().message;
+  ASSERT_TRUE(from_xlsx.has_value()) << from_xlsx.error().message();
   EXPECT_EQ(ascend_bits(from_xlsx.value()), "0");
   for (const auto& [part, bytes] : pivot_twins::Parts(root + "saved_from_xlsx/" + stem + ".xlsb", kTablePrefix)) {
     EXPECT_EQ(ascend_bits(bytes), "0") << part;
@@ -675,21 +675,21 @@ void ExpectReadRefused(const std::string& stem, const std::function<void(PivotTa
   ASSERT_TRUE(bytes.has_value()) << stem;
   auto read = pivot_table_from_xlsb(SpanOf(bytes.value()));
   ASSERT_FALSE(read.has_value()) << stem;
-  EXPECT_EQ(read.error().code, code) << stem << ": " << read.error().message;
+  EXPECT_EQ(read.error().code, code) << stem << ": " << read.error().message();
 }
 
 /// Writes the table of `part` after `edit` changed the model; the write must be not writable.
 void ExpectPartWriteRefused(const std::vector<std::uint8_t>& part, const std::string& stem,
                             const std::function<void(pivot::PivotTable&)>& edit) {
   auto read = pivot_table_from_xlsb(SpanOf(part));
-  ASSERT_TRUE(read.has_value()) << stem << ": " << read.error().message;
+  ASSERT_TRUE(read.has_value()) << stem << ": " << read.error().message();
   pivot::PivotTable table = std::move(read.value());
   ASSERT_TRUE(pivot_table_to_xlsb(table, ExcelHost::kMac365, 0).has_value()) << stem;
   edit(table);
   auto written = pivot_table_to_xlsb(table, ExcelHost::kMac365, 0);
   ASSERT_FALSE(written.has_value()) << stem;
   EXPECT_EQ(written.error().code, FormulonErrorCode::kIoFeatureNotWritable) << stem;
-  EXPECT_NE(written.error().context.find("kind=pivot_table"), std::string::npos) << stem;
+  EXPECT_NE(written.error().context().find("kind=pivot_table"), std::string::npos) << stem;
 }
 
 /// Writes `stem`'s table after `edit` changed the model; the write must be not writable.
@@ -751,7 +751,7 @@ TEST(PivotTableBridge, ReadRefusesLocationOffsetsPastTheTable) {
 // A report with row fields and no values: Excel starts the data one column past a one-column table.
 TEST(PivotTableBridge, ReadsADataColumnOnePastATableWithoutValues) {
   auto read = pivot_table_from_xlsb(SpanOf(TablePart("type_basic_rows")));
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   EXPECT_EQ(read.value().span_cols(), 1U);
   EXPECT_EQ(read.value().location_first_data_col(), std::optional<std::uint32_t>(1U));
 }
@@ -802,12 +802,12 @@ TEST(PivotTableBridge, DisplayOptionsAreHeaderBits) {
       want[edit.byte] ^= static_cast<std::uint8_t>(edit.from ^ edit.to);
     }
     auto written = pivot_table_to_xlsb(table, ExcelHost::kMac365, 0);
-    ASSERT_TRUE(written.has_value()) << written.error().message;
+    ASSERT_TRUE(written.has_value()) << written.error().message();
     auto doc = decode_pivot_table(SpanOf(written.value()));
-    ASSERT_TRUE(doc.has_value()) << doc.error().message;
+    ASSERT_TRUE(doc.has_value()) << doc.error().message();
     EXPECT_EQ(header(doc.value().view), want);
     auto back = pivot_table_from_xlsb(SpanOf(written.value()));
-    ASSERT_TRUE(back.has_value()) << back.error().message;
+    ASSERT_TRUE(back.has_value()) << back.error().message();
     std::vector<std::string> got_lines = TableLines(back.value());
     std::vector<std::string> want_lines = TableLines(table);
     // The attribute order of the read is Excel's; the edit appends.
@@ -829,16 +829,16 @@ TEST(PivotTableBridge, DisplayOptionsAreHeaderBits) {
 
 TEST(PivotTableBridge, SeveralCaptionsReadBack) {
   auto read = pivot_table_from_xlsb(SpanOf(TablePart("B01_base")));
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   pivot::PivotTable table = std::move(read.value());
   table.set_grand_total_caption(std::string("GT"));
   table.set_error_caption(std::string("ERR"));
   table.set_missing_caption(std::string("NA"));
   table.mutable_passthrough_attrs().emplace_back("tag", "TAG");
   auto written = pivot_table_to_xlsb(table, ExcelHost::kMac365, 0);
-  ASSERT_TRUE(written.has_value()) << written.error().message;
+  ASSERT_TRUE(written.has_value()) << written.error().message();
   auto back = pivot_table_from_xlsb(SpanOf(written.value()));
-  ASSERT_TRUE(back.has_value()) << back.error().message;
+  ASSERT_TRUE(back.has_value()) << back.error().message();
   EXPECT_EQ(TableLines(back.value()), TableLines(table));
 }
 
@@ -846,19 +846,19 @@ TEST(PivotTableBridge, SeveralCaptionsReadBack) {
 TEST(PivotTableBridge, AlternativeTextReadsAndWritesInSXView14) {
   const std::vector<std::uint8_t> part = TablePart("op_alttext");
   auto read = pivot_table_from_xlsb(SpanOf(part));
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   EXPECT_EQ(read.value().alt_text(), "Alt title");
   EXPECT_EQ(read.value().alt_text_summary(), "Alt summary text");
   auto ours = pivot_table_to_xlsb(read.value(), ExcelHost::kMac365, 0);
-  ASSERT_TRUE(ours.has_value()) << ours.error().message;
+  ASSERT_TRUE(ours.has_value()) << ours.error().message();
   EXPECT_TRUE(RecordDiffs(ours.value(), part).empty()) << Join(RecordDiffs(ours.value(), part));
 
   pivot::PivotTable& summary_only = read.value();
   summary_only.set_alt_text("");
   auto written = pivot_table_to_xlsb(summary_only, ExcelHost::kMac365, 0);
-  ASSERT_TRUE(written.has_value()) << written.error().message;
+  ASSERT_TRUE(written.has_value()) << written.error().message();
   auto again = pivot_table_from_xlsb(SpanOf(written.value()));
-  ASSERT_TRUE(again.has_value()) << again.error().message;
+  ASSERT_TRUE(again.has_value()) << again.error().message();
   EXPECT_EQ(again.value().alt_text(), "");
   EXPECT_EQ(again.value().alt_text_summary(), "Alt summary text");
 }
@@ -909,13 +909,13 @@ TEST(PivotTableBridge, BlockedTableWritesExcelsPart) {
     ASSERT_TRUE(table->blocked().has_value());
     // Excel renumbers the cache on load; its save carries the new id.
     auto excel = decode_pivot_table(SpanOf(parts.front().second));
-    ASSERT_TRUE(excel.has_value()) << excel.error().message;
+    ASSERT_TRUE(excel.has_value()) << excel.error().message();
     std::unique_ptr<pivot::PivotTable> copy = table->clone();
     copy->set_pivot_cache_id(excel.value().view.cache_id);
     for (const std::optional<PivotRenderedSpan> span :
          {std::optional<PivotRenderedSpan>(), std::optional<PivotRenderedSpan>(PivotRenderedSpan{9U, 6U, 4U})}) {
       auto ours = pivot_table_to_xlsb(*copy, ExcelHost::kMac365, sheet, span);
-      ASSERT_TRUE(ours.has_value()) << ours.error().message;
+      ASSERT_TRUE(ours.has_value()) << ours.error().message();
       const std::vector<std::string> diffs = RecordDiffs(ours.value(), parts.front().second);
       EXPECT_TRUE(diffs.empty()) << Join(diffs);
     }
@@ -986,7 +986,7 @@ TEST(PivotTableBridge, EmptyItemCaptionAndDataFieldNameWriteMeasuredRecords) {
   table->mutable_data_fields() = {first, second};
 
   auto written = pivot_table_to_xlsb(*table, ExcelHost::kMac365, 0);
-  ASSERT_TRUE(written.has_value()) << written.error().message;
+  ASSERT_TRUE(written.has_value()) << written.error().message();
 
   std::vector<tc::Bytes> item_records;
   std::vector<tc::Bytes> data_records;
@@ -1012,7 +1012,7 @@ TEST(PivotTableBridge, EmptyItemCaptionAndDataFieldNameWriteMeasuredRecords) {
 
   // The records just pinned read back as no caption, a blank caption, "X", and the two names.
   auto back = pivot_table_from_xlsb(SpanOf(written.value()));
-  ASSERT_TRUE(back.has_value()) << back.error().message;
+  ASSERT_TRUE(back.has_value()) << back.error().message();
   const auto& read_items = back.value().fields()[field_index].items;
   ASSERT_GE(read_items.size(), 3U);
   EXPECT_TRUE(read_items[0].caption.empty());
@@ -1028,13 +1028,13 @@ TEST(PivotTableBridge, EmptyItemCaptionAndDataFieldNameWriteMeasuredRecords) {
 
 TEST(PivotTableBridge, BlockedTableWritesItsAnchorCellAlone) {
   auto read = pivot_table_from_xlsb(SpanOf(TablePart("B17_page_field")));
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   pivot::PivotTable table = std::move(read.value());
   table.set_blocked(pivot::BlockedReport{});
   auto written = pivot_table_to_xlsb(table, ExcelHost::kMac365, 0);
-  ASSERT_TRUE(written.has_value()) << written.error().message;
+  ASSERT_TRUE(written.has_value()) << written.error().message();
   auto doc = decode_pivot_table(SpanOf(written.value()));
-  ASSERT_TRUE(doc.has_value()) << doc.error().message;
+  ASSERT_TRUE(doc.has_value()) << doc.error().message();
   const SxLocation& loc = doc.value().location;
   EXPECT_EQ(loc.first_row, table.anchor_row());
   EXPECT_EQ(loc.last_row, table.anchor_row());
@@ -1128,9 +1128,9 @@ TEST(PivotTableBridge, ParityVariantsReadThenWriteReproduceExcelsPart) {
       SCOPED_TRACE(file);
       const std::vector<std::uint8_t> bytes = ParityPart(file);
       auto read = pivot_table_from_xlsb(SpanOf(bytes));
-      ASSERT_TRUE(read.has_value()) << read.error().message;
+      ASSERT_TRUE(read.has_value()) << read.error().message();
       auto ours = pivot_table_to_xlsb(read.value(), ExcelHost::kMac365, 0);
-      ASSERT_TRUE(ours.has_value()) << ours.error().message;
+      ASSERT_TRUE(ours.has_value()) << ours.error().message();
       EXPECT_TRUE(RecordDiffs(ours.value(), bytes).empty()) << Join(RecordDiffs(ours.value(), bytes));
     }
   }
@@ -1141,14 +1141,14 @@ TEST(PivotTableBridge, ParityVariantsXlsxTwinWritesExcelsPart) {
     SCOPED_TRACE(variant);
     const std::vector<std::uint8_t> excel = ParityPart(std::string(variant) + ".xlsb");
     auto doc = decode_pivot_table(SpanOf(excel));
-    ASSERT_TRUE(doc.has_value()) << doc.error().message;
+    ASSERT_TRUE(doc.has_value()) << doc.error().message();
     Workbook wb = Workbook::create_empty();
     std::unique_ptr<pivot::PivotTable> table = ParityTwinTable(variant, &wb);
     ASSERT_NE(table, nullptr);
     // The cache id is numbered per save, and the two saves numbered it apart.
     table->set_pivot_cache_id(doc.value().view.cache_id);
     auto ours = pivot_table_to_xlsb(*table, ExcelHost::kMac365, 0);
-    ASSERT_TRUE(ours.has_value()) << ours.error().message;
+    ASSERT_TRUE(ours.has_value()) << ours.error().message();
     EXPECT_TRUE(RecordDiffs(ours.value(), excel).empty()) << Join(RecordDiffs(ours.value(), excel));
   }
 }
@@ -1157,7 +1157,7 @@ TEST(PivotTableBridge, ParityVariantsReadMatchTheXlsxTwin) {
   for (const char* variant : kParityVariants) {
     SCOPED_TRACE(variant);
     auto read = pivot_table_from_xlsb(SpanOf(ParityPart(std::string(variant) + ".xlsb")));
-    ASSERT_TRUE(read.has_value()) << read.error().message;
+    ASSERT_TRUE(read.has_value()) << read.error().message();
     pivot::PivotTable table = std::move(read.value());
     Workbook wb = Workbook::create_empty();
     std::unique_ptr<pivot::PivotTable> twin = ParityTwinTable(variant, &wb);
@@ -1248,10 +1248,10 @@ TEST(PivotTableBridge, CaptionFilterCriteriaWriteExcelsRecords) {
 
 TEST(PivotTableBridge, HideValuesRowFollowsTheView14Block) {
   auto off = pivot_table_from_xlsb(SpanOf(ParityPart("hide_values_row.xlsb")));
-  ASSERT_TRUE(off.has_value()) << off.error().message;
+  ASSERT_TRUE(off.has_value()) << off.error().message();
   EXPECT_EQ(off.value().hide_values_row(), std::optional<bool>(false));
   auto on = pivot_table_from_xlsb(SpanOf(ParityPart("unknown_ext.xlsb")));
-  ASSERT_TRUE(on.has_value()) << on.error().message;
+  ASSERT_TRUE(on.has_value()) << on.error().message();
   EXPECT_EQ(on.value().hide_values_row(), std::optional<bool>(true));
 }
 
@@ -1281,16 +1281,16 @@ TEST(PivotTableBridge, WriteRefusesUnmeasuredFormatStates) {
 
 TEST(PivotTableBridge, IndentPastTheRecordFieldKeepsTheTableAndItsLowBits) {
   auto read = pivot_table_from_xlsb(SpanOf(ParityPart("hide_values_row.xlsb")));
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   pivot::PivotTable table = std::move(read.value());
   const bool headers = table.show_headers();
   for (const auto& [held, saved] : std::vector<std::pair<std::uint32_t, std::uint32_t>>{
            {128U, 0U}, {255U, 127U}, {256U, 0U}, {300U, 44U}, {400U, 16U}}) {
     table.set_indent(held);
     auto written = pivot_table_to_xlsb(table, ExcelHost::kMac365, 0);
-    ASSERT_TRUE(written.has_value()) << held << ": " << written.error().message;
+    ASSERT_TRUE(written.has_value()) << held << ": " << written.error().message();
     auto reread = pivot_table_from_xlsb(SpanOf(written.value()));
-    ASSERT_TRUE(reread.has_value()) << reread.error().message;
+    ASSERT_TRUE(reread.has_value()) << reread.error().message();
     EXPECT_EQ(reread.value().indent(), saved) << held;
     EXPECT_EQ(reread.value().show_headers(), headers) << held;
   }
@@ -1303,13 +1303,13 @@ TEST(PivotTableBridge, EveryX14DisplayModeWritesAndReadsBack) {
         pivot::ShowValuesAs::PercentOfParent, pivot::ShowValuesAs::PercentOfRunningTotal,
         pivot::ShowValuesAs::RankAscending, pivot::ShowValuesAs::RankDescending}) {
     auto read = pivot_table_from_xlsb(SpanOf(part));
-    ASSERT_TRUE(read.has_value()) << read.error().message;
+    ASSERT_TRUE(read.has_value()) << read.error().message();
     pivot::PivotTable table = std::move(read.value());
     table.mutable_data_fields()[0].show_as = mode;
     auto written = pivot_table_to_xlsb(table, ExcelHost::kMac365, 0);
-    ASSERT_TRUE(written.has_value()) << static_cast<int>(mode) << ": " << written.error().message;
+    ASSERT_TRUE(written.has_value()) << static_cast<int>(mode) << ": " << written.error().message();
     auto reread = pivot_table_from_xlsb(SpanOf(written.value()));
-    ASSERT_TRUE(reread.has_value()) << reread.error().message;
+    ASSERT_TRUE(reread.has_value()) << reread.error().message();
     EXPECT_EQ(reread.value().data_fields()[0].show_as, mode);
   }
 }
@@ -1317,7 +1317,7 @@ TEST(PivotTableBridge, EveryX14DisplayModeWritesAndReadsBack) {
 TEST(PivotTableBridge, TableExtensionsWriteAsExcelDropsThem) {
   const std::vector<std::uint8_t> base = ParityPart("unknown_ext.xlsb");
   auto read = pivot_table_from_xlsb(SpanOf(base));
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   pivot::PivotTable table = std::move(read.value());
   const std::string tail = table.raw_passthrough_xml();
   const std::string close = "</extLst>";
@@ -1328,7 +1328,7 @@ TEST(PivotTableBridge, TableExtensionsWriteAsExcelDropsThem) {
   };
   table.mutable_raw_passthrough_xml() = with_ext("{0F0E0D0C-0B0A-4909-8807-060504030201}");
   auto dropped = pivot_table_to_xlsb(table, ExcelHost::kMac365, 0);
-  ASSERT_TRUE(dropped.has_value()) << dropped.error().message;
+  ASSERT_TRUE(dropped.has_value()) << dropped.error().message();
   EXPECT_TRUE(RecordDiffs(dropped.value(), base).empty()) << Join(RecordDiffs(dropped.value(), base));
 
   // An Office-defined extension with no records here, a hideValuesRow its extension

@@ -651,7 +651,7 @@ std::vector<std::uint8_t> SharedStringBook(const std::string& si_body) {
   formulon::Workbook book = formulon::Workbook::create();
   EXPECT_TRUE(book.set_cell_value(0U, 0U, 0U, formulon::Value::text("x")).has_value());
   auto saved = book.save();
-  EXPECT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  EXPECT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::string ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
   return formulon::test::replace_parts(
       formulon::test::span_of(saved.value()),

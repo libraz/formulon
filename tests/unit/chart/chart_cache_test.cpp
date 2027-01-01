@@ -58,13 +58,13 @@ Workbook LoadFixture(const std::string& name) {
     const io::ByteSpan span{bytes.data(), bytes.size()};
     if (name.size() > 5 && name.substr(name.size() - 5) == ".xlsb") {
       auto read = io::xlsb::read_xlsb(span);
-      EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+      EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
       if (read) {
         wb = std::move(read.value().workbook);
       }
     } else {
       auto read = io::read_ooxml(span);
-      EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+      EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
       if (read) {
         wb = std::move(read.value().workbook);
       }

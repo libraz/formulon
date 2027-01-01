@@ -75,14 +75,14 @@ std::vector<std::uint16_t> RecordTypes(const std::string& body) {
 Workbook LoadTaggedSource() {
   const std::vector<std::uint8_t> source = ReadFixture("tagged_source.xlsx");
   auto read_or = io::read_ooxml(SpanOf(source));
-  EXPECT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(read_or)) << read_or.error().message();
   return std::move(read_or.value().workbook);
 }
 
 TEST(SmartTagsSave, XlsxSaveMatchesExcelsPackage) {
   const Workbook wb = LoadTaggedSource();
   auto saved_or = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved_or)) << saved_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved_or)) << saved_or.error().message();
   const std::vector<std::uint8_t>& saved = saved_or.value();
   const std::vector<std::uint8_t> excel = ReadFixture("excel_saved.xlsx");
 
@@ -96,7 +96,7 @@ TEST(SmartTagsSave, XlsxSaveMatchesExcelsPackage) {
 TEST(SmartTagsSave, XlsbSaveMatchesExcelsPackage) {
   const Workbook wb = LoadTaggedSource();
   auto saved_or = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved_or)) << saved_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved_or)) << saved_or.error().message();
   const std::vector<std::uint8_t>& saved = saved_or.value();
   const std::vector<std::uint8_t> excel = ReadFixture("excel_saved.xlsb");
 

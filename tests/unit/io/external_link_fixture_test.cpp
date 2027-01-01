@@ -94,7 +94,7 @@ Value ExcelAnswer(const Workbook& wb, std::uint32_t row) {
 /// Recalculates and returns what the engine computed for `Use!A<row>`.
 Value OurAnswer(Workbook& wb, std::uint32_t row) {
   auto recalc_or = wb.recalc(eval::default_registry());
-  EXPECT_TRUE(static_cast<bool>(recalc_or)) << (recalc_or ? "" : recalc_or.error().message);
+  EXPECT_TRUE(static_cast<bool>(recalc_or)) << (recalc_or ? "" : recalc_or.error().message());
   const Cell* cell = wb.sheet(0).cell_at(row - 1U, 0U);
   if (cell == nullptr) {
     ADD_FAILURE() << "no cell at Use!A" << row;
@@ -354,7 +354,7 @@ TEST(ExternalLinkFixtureEdited, QuotedExternalNamesDecodeDoubledApostrophesForLo
   EXPECT_EQ(unquoted->sheet, 0U);
 
   auto recalc_or = wb.recalc(eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(recalc_or)) << (recalc_or ? "" : recalc_or.error().message);
+  ASSERT_TRUE(static_cast<bool>(recalc_or)) << (recalc_or ? "" : recalc_or.error().message());
   const Cell* single_cell = wb.sheet(0).cell_at(5U, 0U);
   const Cell* range_cell = wb.sheet(0).cell_at(5U, 1U);
   const Cell* unquoted_cell = wb.sheet(0).cell_at(5U, 2U);
@@ -369,7 +369,7 @@ TEST(ExternalLinkFixtureEdited, QuotedExternalNamesDecodeDoubledApostrophesForLo
   EXPECT_EQ(unquoted_cell->cached_value.as_number(), 10.0);
 
   auto saved = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  ASSERT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   Workbook roundtrip = LoadBytes(saved.value());
   ASSERT_FALSE(roundtrip.external_links().empty());
   const ExternalBookName* saved_single = roundtrip.external_links()[0].book.find_name("QuotedCell");
@@ -397,7 +397,7 @@ TEST(ExternalLinkFixtureEdited, PrefixedPerLinkRelationshipsPreserveTargetsThrou
   ExpectSameAsExcel(OurAnswer(wb, 3U), Value::number(10.0), "[1]Data!A1");
 
   auto saved = wb.save();
-  ASSERT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  ASSERT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   Workbook roundtrip = LoadBytes(saved.value());
   ASSERT_FALSE(roundtrip.external_links().empty());
   const ExternalLinkRecord& reloaded = roundtrip.external_links()[0];
@@ -529,13 +529,13 @@ TEST(ExternalLinkFixtureEdited, ARefreshErrorSheetWithCellsKeepsTheMark) {
   EXPECT_EQ(c6->cached_value.as_number(), 77.0);
 
   auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   Workbook reloaded = LoadBytes(saved.value());
   EXPECT_TRUE(reloaded.external_links()[1].book.sheet_refresh_failed(0));
   auto xlsb = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   auto from_xlsb = io::xlsb::read_xlsb(io::ByteSpan{xlsb.value().data(), xlsb.value().size()});
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   EXPECT_TRUE(from_xlsb.value().workbook.external_links()[1].book.sheet_refresh_failed(0));
 }
 
@@ -566,11 +566,11 @@ TEST(ExternalLinkRefreshError, SavesWriteTheMarkAsExcelDoes) {
 
   Workbook wb = LoadFixture("external_table_ref_closed", ".xlsx");
   auto xlsb = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   EXPECT_EQ(ExternTablePayloads(ZipPart(xlsb.value(), "xl/externalLinks/externalLink1.bin")), excel_tables);
 
   auto xlsx = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   EXPECT_NE(ZipPart(xlsx.value(), "xl/externalLinks/externalLink1.xml")
                 .find("<sheetData sheetId=\"0\"/><sheetData sheetId=\"1\" refreshError=\"1\"/>"),
             std::string::npos);
@@ -580,11 +580,11 @@ TEST(ExternalLinkRefreshError, SavesWriteTheMarkAsExcelDoes) {
 TEST(ExternalLinkRefreshError, AnEmptyMarkedSheetSurvivesBothFormats) {
   Workbook wb = LoadFixture("external_table_ref_closed", ".xlsx");
   auto xlsb = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   auto from_xlsb = io::xlsb::read_xlsb(io::ByteSpan{xlsb.value().data(), xlsb.value().size()});
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   auto xlsx = io::write_ooxml(from_xlsb.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   Workbook reloaded = LoadBytes(xlsx.value());
   const ExternalBook& book = reloaded.external_links()[0].book;
   EXPECT_FALSE(book.sheet_refresh_failed(0));

@@ -199,14 +199,14 @@ struct Projection {
 std::unique_ptr<Projection> project(const PivotTable& table, const PivotCache& cache,
                                     const PivotLayoutOptions& options = ja_jp_layout_options()) {
   auto result_or = evaluate(table, cache, options);
-  EXPECT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   if (!result_or) {
     return nullptr;
   }
   auto projection = std::make_unique<Projection>();
   projection->result = std::move(result_or.value());
   auto cells_or = layout(table, projection->result, options, &projection->items);
-  EXPECT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message << " " << cells_or.error().context;
+  EXPECT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message() << " " << cells_or.error().context();
   if (!cells_or) {
     return nullptr;
   }
@@ -216,7 +216,7 @@ std::unique_ptr<Projection> project(const PivotTable& table, const PivotCache& c
 void expect_refused(const std::optional<Error>& refusal) {
   ASSERT_TRUE(refusal.has_value());
   EXPECT_EQ(refusal->code, FormulonErrorCode::kNotImplemented);
-  EXPECT_FALSE(refusal->message.empty());
+  EXPECT_FALSE(refusal->message().empty());
 }
 
 constexpr const char* kTwoDataFieldCols = "<i><x/></i><i i=\"1\"><x v=\"1\"/></i>";
@@ -914,7 +914,7 @@ TEST(PivotLineItems, RefusesAReportWithNoDataFieldsAndNoFields) {
   result.values = {{{}}};
   PivotLineItems items;
   auto cells_or = layout(table, result, ja_jp_layout_options(), &items);
-  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   expect_refused(items.row_refusal);
   expect_refused(items.col_refusal);
 }

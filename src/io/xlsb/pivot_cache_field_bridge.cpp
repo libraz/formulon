@@ -33,7 +33,7 @@ constexpr std::uint16_t kAtblString = 0x0008U;
 /// NotWritable() naming the cache shape the writer refuses.
 Error NotWritableBecause(const std::string& what) {
   Error error = NotWritable();
-  error.message = "xlsb pivot cache: this writer cannot write " + what;
+  error.set_message("xlsb pivot cache: this writer cannot write " + what);
   return error;
 }
 

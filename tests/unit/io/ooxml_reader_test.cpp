@@ -196,7 +196,7 @@ TEST(OoxmlContentTypes, CombinedParsePreservesMalformedAndMissingRootErrors) {
   auto result = ooxml::parse_content_types(ContentTypesBytes(kNoWorkbook));
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kIoContentTypeInvalid);
-  EXPECT_NE(result.error().message.find("no workbook content-type override"), std::string::npos);
+  EXPECT_NE(result.error().message().find("no workbook content-type override"), std::string::npos);
 }
 
 TEST(OoxmlContentTypes, StandaloneListsAcceptDeclarationsWithoutWorkbookOverride) {
@@ -216,7 +216,7 @@ TEST(OoxmlReader, RoundTripsSingleSheetName) {
   const std::vector<std::uint8_t> bytes = SaveOrDie(wb);
 
   auto result_or = read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << result_or.error().message();
   OoxmlReadResult& result = result_or.value();
   ASSERT_EQ(result.workbook.sheet_count(), 1U);
   EXPECT_EQ(result.workbook.sheet(0).name(), "Sheet1");
@@ -231,7 +231,7 @@ TEST(OoxmlReader, RoundTripsThreeSheetsInOrder) {
   const std::vector<std::uint8_t> bytes = SaveOrDie(wb);
 
   auto result_or = read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << result_or.error().message();
   OoxmlReadResult& result = result_or.value();
   ASSERT_EQ(result.workbook.sheet_count(), 3U);
   EXPECT_EQ(result.workbook.sheet(0).name(), "Alpha");
@@ -288,7 +288,7 @@ TEST(OoxmlReader, MultiMillionCellRangeLoadsWithoutMaterialisingItsCells) {
   const std::vector<std::uint8_t> bytes = SaveOrDie(src);
 
   auto result_or = read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml failed: " << result_or.error().message();
   const Workbook& wb = result_or.value().workbook;
   const Cell* d1 = wb.sheet(0).cell_at(0U, 3U);
   ASSERT_NE(d1, nullptr);
@@ -313,7 +313,7 @@ TEST(OoxmlReader, SharedStringIndexPastTheTableReadsBlank) {
     const std::vector<std::uint8_t> saved = SaveOrDie(has_sst ? with_string : without_string);
     const std::vector<std::uint8_t> bytes = test::replace_part(SpanOf(saved), "xl/worksheets/sheet1.xml", kSheetXml);
     auto result_or = read_ooxml(SpanOf(bytes));
-    ASSERT_TRUE(static_cast<bool>(result_or)) << has_sst << ": " << result_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(result_or)) << has_sst << ": " << result_or.error().message();
     const Sheet& sheet = result_or.value().workbook.sheet(0);
     const Cell* a1 = sheet.cell_at(0U, 0U);
     ASSERT_NE(a1, nullptr) << has_sst;
@@ -459,8 +459,8 @@ TEST(OoxmlReader, ResolveRelativePathRefusesEscapingTarget) {
   EXPECT_EQ(result.error().code, FormulonErrorCode::kIoZipSlip);
   // Diagnostic context must echo both arguments so the offending input
   // is recoverable from logs.
-  EXPECT_NE(result.error().context.find("base_dir=xl"), std::string::npos);
-  EXPECT_NE(result.error().context.find("target=../../etc/passwd"), std::string::npos);
+  EXPECT_NE(result.error().context().find("base_dir=xl"), std::string::npos);
+  EXPECT_NE(result.error().context().find("target=../../etc/passwd"), std::string::npos);
 }
 
 TEST(OoxmlReader, ResolveRelativePathAcceptsPackageAbsoluteTarget) {
@@ -470,7 +470,7 @@ TEST(OoxmlReader, ResolveRelativePathAcceptsPackageAbsoluteTarget) {
   // (`ReadUnknownPackageRels`), and openpyxl / pandas write it routinely
   // for workbook and sheet rels.
   auto result = internal::ResolveRelativePathForTesting("xl/_rels", "/xl/worksheets/sheet1.xml");
-  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   EXPECT_EQ(result.value(), "xl/worksheets/sheet1.xml");
 }
 
@@ -617,7 +617,7 @@ TEST(OoxmlReader, IterateDeltaOutsideTheLexicalSpaceKeepsTheEngineDefault) {
         test::replace_part(SpanOf(SaveOrDie(Workbook::create())), "xl/workbook.xml", workbook_xml);
 
     auto loaded_or = read_ooxml(SpanOf(mutated));
-    ASSERT_TRUE(static_cast<bool>(loaded_or)) << spelling << ": " << loaded_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded_or)) << spelling << ": " << loaded_or.error().message();
     const IterativeOptions& opts = loaded_or.value().workbook.iterative_options();
     // The attributes that do lex are still honoured, so the rejection is
     // scoped to the one value rather than to the whole element.
@@ -639,7 +639,7 @@ TEST(OoxmlReader, WellFormedIterateDeltaIsHonoured) {
       test::replace_part(SpanOf(SaveOrDie(Workbook::create())), "xl/workbook.xml", kWorkbookXml);
 
   auto loaded_or = read_ooxml(SpanOf(mutated));
-  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message();
   EXPECT_EQ(loaded_or.value().workbook.iterative_options().max_change, 0.25);
 }
 
@@ -669,7 +669,7 @@ TEST(OoxmlReader, IterateCountOutsideExcelsSetterRangeIsStoredVerbatim) {
         test::replace_part(SpanOf(SaveOrDie(Workbook::create())), "xl/workbook.xml", workbook_xml);
 
     auto loaded_or = read_ooxml(SpanOf(mutated));
-    ASSERT_TRUE(static_cast<bool>(loaded_or)) << c.spelling << ": " << loaded_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded_or)) << c.spelling << ": " << loaded_or.error().message();
     const IterativeOptions& opts = loaded_or.value().workbook.iterative_options();
     EXPECT_TRUE(opts.enabled) << c.spelling;
     EXPECT_EQ(opts.max_iterations, c.expected) << c.spelling;
@@ -708,7 +708,7 @@ TEST(OoxmlReader, ZeroIterateCountKeepsASelfCycleCachedValue) {
   const std::vector<std::uint8_t> pkg =
       IterativeCyclePackage("<calcPr iterate=\"1\" iterateCount=\"0\"/>", "<c r=\"A1\"><f>A1+1</f><v>5</v></c>");
   auto loaded_or = read_ooxml(SpanOf(pkg));
-  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message();
   Workbook& wb = loaded_or.value().workbook;
   EXPECT_EQ(CachedNumber(wb, 0U, 0U), 5.0);
 
@@ -723,7 +723,7 @@ TEST(OoxmlReader, ZeroIterateCountKeepsATwoCellCycleCachedValues) {
       IterativeCyclePackage("<calcPr iterate=\"1\" iterateCount=\"0\"/>",
                             "<c r=\"A1\"><f>B1+1</f><v>3</v></c><c r=\"B1\"><f>A1+1</f><v>4</v></c>");
   auto loaded_or = read_ooxml(SpanOf(pkg));
-  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message();
   Workbook& wb = loaded_or.value().workbook;
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
@@ -739,7 +739,7 @@ TEST(OoxmlReader, IterateCountIsReadWithoutTheIterateAttribute) {
   const std::vector<std::uint8_t> pkg =
       IterativeCyclePackage("<calcPr iterateCount=\"0\"/>", "<c r=\"A1\"><v>1</v></c>");
   auto loaded_or = read_ooxml(SpanOf(pkg));
-  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message();
   const IterativeOptions& opts = loaded_or.value().workbook.iterative_options();
   EXPECT_FALSE(opts.enabled);
   EXPECT_EQ(opts.max_iterations, 0U);
@@ -750,7 +750,7 @@ TEST(OoxmlReader, ZeroIterateCountAndCachedValueSurviveASave) {
   const std::vector<std::uint8_t> pkg =
       IterativeCyclePackage("<calcPr iterate=\"1\" iterateCount=\"0\"/>", "<c r=\"A1\"><f>A1+1</f><v>5</v></c>");
   auto loaded_or = read_ooxml(SpanOf(pkg));
-  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message();
   const std::vector<std::uint8_t> resaved = SaveOrDie(loaded_or.value().workbook);
 
   std::string workbook_xml;
@@ -792,7 +792,7 @@ TEST(OoxmlReader, SpinCountTakesPlainDigitsWithinUint32) {
         test::replace_part(SpanOf(SaveOrDie(Workbook::create())), "xl/worksheets/sheet1.xml", sheet_xml);
 
     auto loaded_or = read_ooxml(SpanOf(mutated));
-    ASSERT_TRUE(static_cast<bool>(loaded_or)) << c.spelling << ": " << loaded_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded_or)) << c.spelling << ": " << loaded_or.error().message();
     const SheetProtection& p = loaded_or.value().workbook.sheet(0).protection();
     EXPECT_TRUE(p.enabled) << c.spelling;
     EXPECT_EQ(p.spin_count, c.expected) << c.spelling;
@@ -800,9 +800,9 @@ TEST(OoxmlReader, SpinCountTakesPlainDigitsWithinUint32) {
     // The count must also survive back out to the file, which is the half
     // the writer's non-zero guard used to lose.
     auto resaved = loaded_or.value().workbook.save();
-    ASSERT_TRUE(static_cast<bool>(resaved)) << c.spelling << ": " << resaved.error().message;
+    ASSERT_TRUE(static_cast<bool>(resaved)) << c.spelling << ": " << resaved.error().message();
     auto reloaded_or = read_ooxml(SpanOf(resaved.value()));
-    ASSERT_TRUE(static_cast<bool>(reloaded_or)) << c.spelling << ": " << reloaded_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(reloaded_or)) << c.spelling << ": " << reloaded_or.error().message();
     EXPECT_EQ(reloaded_or.value().workbook.sheet(0).protection().spin_count, c.expected) << c.spelling;
   }
 }
@@ -823,13 +823,13 @@ TEST(OoxmlReader, FrozenSplitPaneSurvivesLoadAndSave) {
       test::replace_part(SpanOf(SaveOrDie(Workbook::create())), "xl/worksheets/sheet1.xml", kSheetXml);
 
   auto loaded_or = read_ooxml(SpanOf(mutated));
-  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message();
   EXPECT_EQ(loaded_or.value().workbook.sheet(0).view().freeze_rows, 1U);
   EXPECT_EQ(loaded_or.value().workbook.sheet(0).view().freeze_cols, 1U);
 
   const std::vector<std::uint8_t> resaved = SaveOrDie(loaded_or.value().workbook);
   auto reloaded_or = read_ooxml(SpanOf(resaved));
-  ASSERT_TRUE(static_cast<bool>(reloaded_or)) << reloaded_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded_or)) << reloaded_or.error().message();
   EXPECT_EQ(reloaded_or.value().workbook.sheet(0).view().freeze_rows, 1U);
   EXPECT_EQ(reloaded_or.value().workbook.sheet(0).view().freeze_cols, 1U);
 }
@@ -857,7 +857,7 @@ TEST(OoxmlReader, MalformedPresentationOverlaysDoNotFailTheLoad) {
       test::replace_part(SpanOf(SaveOrDie(Workbook::create())), "xl/worksheets/sheet1.xml", kMalformedOverlaysSheetXml);
 
   auto loaded_or = read_ooxml(SpanOf(mutated));
-  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message();
   const Sheet& sheet = loaded_or.value().workbook.sheet(0);
   // The cell data — the part that is not a presentation overlay — is intact.
   ASSERT_NE(sheet.cell_at(0U, 0U), nullptr);
@@ -880,7 +880,7 @@ TEST(OoxmlReader, MalformedPresentationOverlaysAreDiagnosed) {
 
   StructuredLogCapture log;
   auto loaded_or = read_ooxml(SpanOf(mutated));
-  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message();
 
   // One record per skipped entry, each naming the part it came from, so a
   // host can tell which overlay it lost.
@@ -1019,7 +1019,7 @@ TEST(OoxmlReader, UnresolvableCfDxfIdIsDisengagedOnLoad) {
       test::replace_part(SpanOf(base), "xl/worksheets/sheet1.xml", kSheetWithUnresolvableDxfIds);
 
   auto result_or = read_ooxml(SpanOf(mutated));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const Workbook& wb = result_or.value().workbook;
   ASSERT_EQ(wb.styles().dxfs.size(), 1U);
   ASSERT_EQ(wb.sheet(0).conditional_formats().size(), 1U);
@@ -1053,13 +1053,13 @@ TEST(OoxmlReader, DisengagedCfDxfIdIsNotReEmitted) {
       test::replace_part(SpanOf(SaveOrDie(src)), "xl/worksheets/sheet1.xml", kSheetWithUnresolvableDxfIds);
 
   auto result_or = read_ooxml(SpanOf(mutated));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
   const std::vector<std::uint8_t> resaved = SaveOrDie(result_or.value().workbook);
 
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(resaved))));
   auto entry_or = zip.read_entry("xl/worksheets/sheet1.xml");
-  ASSERT_TRUE(static_cast<bool>(entry_or)) << entry_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(entry_or)) << entry_or.error().message();
   const std::string sheet_xml(reinterpret_cast<const char*>(entry_or.value().data()), entry_or.value().size());
   EXPECT_EQ(sheet_xml.find("dxfId=\"7\""), std::string::npos) << sheet_xml;
   EXPECT_EQ(sheet_xml.find("dxfId=\"-1\""), std::string::npos) << sheet_xml;

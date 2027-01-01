@@ -36,7 +36,7 @@ TEST(ThreadLaunch, LaunchedThreadRunsItsEntryAndJoins) {
   ThreadStart start{&IncrementCounter, &ran};
 
   auto thread_or = launch_thread(start);
-  ASSERT_TRUE(static_cast<bool>(thread_or)) << thread_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(thread_or)) << thread_or.error().message();
   Thread thread = std::move(thread_or.value());
   EXPECT_TRUE(thread.joinable());
 
@@ -58,7 +58,7 @@ TEST(ThreadLaunch, DestructorJoinsAThreadTheOwnerNeverJoined) {
   ThreadStart start{&IncrementCounter, &ran};
   {
     auto thread_or = launch_thread(start);
-    ASSERT_TRUE(static_cast<bool>(thread_or)) << thread_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(thread_or)) << thread_or.error().message();
     Thread thread = std::move(thread_or.value());
   }
   EXPECT_EQ(ran.load(std::memory_order_relaxed), 1U);
@@ -70,11 +70,11 @@ TEST(ThreadLaunch, MoveAssignmentTransfersOwnershipOfOneThread) {
   ThreadStart second{&IncrementCounter, &ran};
 
   auto first_or = launch_thread(first);
-  ASSERT_TRUE(static_cast<bool>(first_or)) << first_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(first_or)) << first_or.error().message();
   Thread thread = std::move(first_or.value());
 
   auto second_or = launch_thread(second);
-  ASSERT_TRUE(static_cast<bool>(second_or)) << second_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(second_or)) << second_or.error().message();
   // Overwriting joins the first thread rather than dropping it.
   thread = std::move(second_or.value());
   EXPECT_TRUE(thread.joinable());
@@ -104,7 +104,7 @@ TEST(ThreadLaunch, RefusedLaunchIsReportedAsAnErrorNotATermination) {
 
   clear_thread_launch_failure_injection();
   auto allowed = launch_thread(start);
-  ASSERT_TRUE(static_cast<bool>(allowed)) << allowed.error().message;
+  ASSERT_TRUE(static_cast<bool>(allowed)) << allowed.error().message();
   allowed.value().join();
   EXPECT_EQ(ran.load(std::memory_order_relaxed), 1U);
 }
@@ -120,7 +120,7 @@ TEST(ThreadLaunch, InjectionLetsTheFirstLaunchesThroughBeforeFailing) {
   set_thread_launch_failure_after(2U);
   for (std::uint32_t i = 0; i < 2U; ++i) {
     auto thread_or = launch_thread(start);
-    ASSERT_TRUE(static_cast<bool>(thread_or)) << "launch " << i << ": " << thread_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(thread_or)) << "launch " << i << ": " << thread_or.error().message();
     thread_or.value().join();
   }
 

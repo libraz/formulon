@@ -146,7 +146,7 @@ PivotCache RegionCache(std::vector<Value> items) {
 
 RefreshPlan Build(const PivotCache& old, const RefreshSource& source, const RefreshContext& context) {
   auto plan = pivot::build_refreshed_cache(old, source, context);
-  EXPECT_TRUE(static_cast<bool>(plan)) << (plan ? std::string() : plan.error().message);
+  EXPECT_TRUE(static_cast<bool>(plan)) << (plan ? std::string() : plan.error().message());
   return std::move(plan.value());
 }
 
@@ -279,7 +279,7 @@ void ExpectRefused(Workbook& wb, FormulonErrorCode code) {
   const Snapshot before = Snapshot::Of(wb);
   const Expected<void, Error> refreshed = Refresh(wb);
   ASSERT_FALSE(static_cast<bool>(refreshed));
-  EXPECT_EQ(refreshed.error().code, code) << refreshed.error().message;
+  EXPECT_EQ(refreshed.error().code, code) << refreshed.error().message();
   EXPECT_TRUE(Snapshot::Of(wb) == before) << "a refused refresh changed the workbook";
 }
 
@@ -684,7 +684,7 @@ TEST(PivotRefresh, RulesRefreshReadsCurrentValuesAndReprojects) {
   SetNumber(wb, 1U, 2U, 1000.0);  // North 100 -> 1000
   SetText(wb, 3U, 0U, "West");    // East -> West
   const Expected<void, Error> refreshed = Refresh(wb);
-  ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message;
+  ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message();
   const PivotCache& cache = *wb.find_pivot_cache(kCacheId);
   EXPECT_EQ(ItemTexts(cache.fields()[kRegion]), (std::vector<std::string>{"North", "South", "West", "East"}));
   EXPECT_EQ(cache.fields()[kRegion].shared_item_is_missing, (std::vector<bool>{false, false, false, true}));
@@ -1384,8 +1384,8 @@ TEST(PivotRefresh, RemapMultiDayGroupBeyondAFieldsItemsIsRefused) {
   const auto plan = pivot::build_refreshed_cache(old, Source({"Date"}, rows, dates), Context({false, true}));
   ASSERT_FALSE(static_cast<bool>(plan));
   EXPECT_EQ(plan.error().code, FormulonErrorCode::kPreconditionFailed);
-  EXPECT_EQ(plan.error().context.rfind("part=pivot_field_items requested=", 0U), 0U) << plan.error().context;
-  EXPECT_NE(plan.error().context.find(" limit=1048576"), std::string::npos) << plan.error().context;
+  EXPECT_EQ(plan.error().context().rfind("part=pivot_field_items requested=", 0U), 0U) << plan.error().context();
+  EXPECT_NE(plan.error().context().find(" limit=1048576"), std::string::npos) << plan.error().context();
 }
 
 PivotCache MonthGroupedDateCache(const char* start, const char* end, bool auto_start, bool auto_end) {
@@ -1628,7 +1628,7 @@ TEST(PivotRefresh, SourceDefinedNameFollowsItsCurrentDefinition) {
   source.ref.clear();
   source.name = "Src";
   const Expected<void, Error> refreshed = Refresh(wb);
-  ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message;
+  ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message();
   EXPECT_EQ(wb.find_pivot_cache(kCacheId)->records().size(), 6U);
 }
 
@@ -1649,7 +1649,7 @@ TEST(PivotRefresh, SourceTableUsesItsCurrentRange) {
   source.ref.clear();
   source.name = "Tbl_Src";
   const Expected<void, Error> refreshed = Refresh(wb);
-  ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message;
+  ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message();
   EXPECT_EQ(wb.find_pivot_cache(kCacheId)->records().size(), 5U);
 }
 
@@ -1838,7 +1838,7 @@ TEST(PivotRefresh, StructureDeletedSourceSurvivesAnXlsbSave) {
   }
   ASSERT_FALSE(bytes.empty()) << path;
   auto first = io::xlsb::read_xlsb(io::ByteSpan{bytes.data(), bytes.size()});
-  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
   Workbook wb = std::move(first.value().workbook);
   std::size_t data = wb.sheet_count();
   for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
@@ -1849,7 +1849,7 @@ TEST(PivotRefresh, StructureDeletedSourceSurvivesAnXlsbSave) {
   ASSERT_LT(data, wb.sheet_count());
   ASSERT_TRUE(static_cast<bool>(wb.remove_sheet(static_cast<std::uint32_t>(data))));
   auto saved = wb.save_as(WorkbookFormat::Xlsb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto before = PivotCacheParts(bytes);
   ASSERT_FALSE(before.empty());
   for (auto& [name, part] : before) {
@@ -1860,7 +1860,7 @@ TEST(PivotRefresh, StructureDeletedSourceSurvivesAnXlsbSave) {
   }
   EXPECT_EQ(PivotCacheParts(saved.value()), before);
   auto again = io::xlsb::read_xlsb(io::ByteSpan{saved.value().data(), saved.value().size()});
-  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
 }
 
 Workbook StackedBook(bool lower_first) {
@@ -1883,7 +1883,7 @@ TEST(PivotRefresh, RollbackSecondPivotBlockedLeavesBothUnchanged) {
   SetText(wb, 3U, 0U, "West");  // a fourth region: each report grows one row
   SetText(wb, 1U, 0U, "Central");
   const Expected<void, Error> refreshed = Refresh(wb);
-  ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message;
+  ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message();
   // The first report grows freely; the second keeps its new definition but is withheld.
   EXPECT_FALSE(PivotAt(wb, 0U).blocked().has_value());
   EXPECT_EQ(PivotAt(wb, 0U).projected_extent()->row1, first.row1 + 1U);
@@ -1903,7 +1903,7 @@ TEST(PivotRefresh, GrowthOverACellBlocksWithTheRefreshedSize) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(kPivotSheet, first.row1 + 1U, first.col0, "x")));
   SetText(wb, 4U, 0U, "West");  // the second North becomes a fourth region
   const Expected<void, Error> refreshed = Refresh(wb);
-  ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message;
+  ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message();
   ASSERT_TRUE(PivotAt(wb, 0U).blocked().has_value());
   EXPECT_EQ(PivotAt(wb, 0U).blocked()->rows, first.row1 - first.row0 + 2U);
   EXPECT_FALSE(PivotAt(wb, 0U).auto_formatting());
@@ -1920,7 +1920,7 @@ TEST(PivotRefresh, TwoPivotsTheOneMeetingTheOthersCurrentRangeBlocks) {
     SetText(wb, 3U, 0U, "West");  // a fourth region: each report grows one row
     SetText(wb, 1U, 0U, "Central");
     const Expected<void, Error> refreshed = Refresh(wb);
-    ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message;
+    ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message();
     // The upper report's new range reaches the lower one's first row, so it blocks; the lower one renders.
     ASSERT_TRUE(PivotNamed(wb, "PT1").blocked().has_value());
     EXPECT_EQ(PivotNamed(wb, "PT1").blocked()->rows, upper.row1 - upper.row0 + 2U);
@@ -2214,7 +2214,7 @@ TEST(PivotRefresh, NumericGroupRefreshFollowsTheSourceOnEveryPivot) {
             (std::vector<std::string>{"<100", "100-199", "200-299", "300-399", "400-500", ">500"}));
   SetNumber(wb, 1U, 2U, 1000.0);  // 100 -> 1000: the data now spans 200..1000
   const Expected<void, Error> refreshed = Refresh(wb);
-  ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message;
+  ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message();
   const PivotCache& cache = *wb.find_pivot_cache(kCacheId);
   ASSERT_EQ(cache.fields().size(), 3U);
   EXPECT_EQ(cache.fields()[kAmt].field_group->range.start_num, 200.0);
@@ -2507,7 +2507,7 @@ std::set<std::string> RefreshedCaptionItems(const std::string& name, const std::
   options.profile = mac_365_ja_jp_profile();
   auto read = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()}, options);
   if (!read) {
-    ADD_FAILURE() << read.error().message;
+    ADD_FAILURE() << read.error().message();
     return shown;
   }
   Workbook wb = std::move(read.value().workbook);
@@ -2527,7 +2527,7 @@ std::set<std::string> RefreshedCaptionItems(const std::string& name, const std::
   }
   const Expected<void, Error> refreshed =
       wb.refresh_pivot_cache(sheet.pivot_tables().front()->pivot_cache_id(), eval::default_registry());
-  EXPECT_TRUE(static_cast<bool>(refreshed)) << (refreshed ? "" : refreshed.error().message);
+  EXPECT_TRUE(static_cast<bool>(refreshed)) << (refreshed ? "" : refreshed.error().message());
   EXPECT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));
   for (std::uint32_t r = 0; r < 20U; ++r) {
     const Value v = sheet.resolve_cell_value(r, 0U);
@@ -2638,7 +2638,7 @@ std::optional<Workbook> ReadNumericGroupFixture(const std::string& name) {
   options.profile = mac_365_ja_jp_profile();
   auto read = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()}, options);
   if (!read) {
-    ADD_FAILURE() << read.error().message;
+    ADD_FAILURE() << read.error().message();
     return std::nullopt;
   }
   return std::move(read.value().workbook);
@@ -2702,9 +2702,9 @@ TEST(PivotRefresh, InPlaceNumericGroupEvaluatesToItsRanges) {
         pivot::pivot_layout_options_for(mac_365_ja_jp_profile(), TextIndexUnit::kCodePoints);
     auto result =
         pivot::evaluate(table, *cache, options, pivot::PivotFilterEnv{wb->pinned_now(), wb->date1904(), &wb->styles()});
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
     auto cells = pivot::layout(table, result.value(), options);
-    ASSERT_TRUE(static_cast<bool>(cells)) << cells.error().message;
+    ASSERT_TRUE(static_cast<bool>(cells)) << cells.error().message();
     std::map<std::pair<std::uint32_t, std::uint32_t>, Value> shown;
     for (const pivot::PivotCell& cell : cells.value().cells) {
       shown.insert_or_assign({cell.row, cell.col}, cell.item_value.has_value() ? *cell.item_value : cell.value);
@@ -2727,7 +2727,7 @@ TEST(PivotRefresh, InPlaceNumericGroupSurvivesARefresh) {
     }
     const Expected<void, Error> refreshed =
         wb->refresh_pivot_cache(PivotAt(*wb).pivot_cache_id(), eval::default_registry());
-    ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message;
+    ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message();
     ASSERT_TRUE(static_cast<bool>(wb->ensure_calculated(eval::default_registry())));
     std::map<std::pair<std::uint32_t, std::uint32_t>, Value> shown;
     for (std::uint32_t r = 0; r < 10U; ++r) {
@@ -2800,7 +2800,7 @@ TEST(PivotRefresh, MergedAwayCellsReadBlankAndTopLeftKeepsItsValue) {
   ASSERT_TRUE(static_cast<bool>(wb.add_merge(kDataSheet, MergeRange{0U, 2U, 0U, 3U})));
   ASSERT_TRUE(static_cast<bool>(wb.add_merge(kDataSheet, MergeRange{3U, 1U, 4U, 2U})));
   const Expected<void, Error> refreshed = Refresh(wb);
-  ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message;
+  ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message();
   const PivotCache& cache = *wb.find_pivot_cache(kCacheId);
   ASSERT_EQ(cache.records().size(), 5U);
   EXPECT_EQ(cache.fields()[kAmt].name, "Amt");

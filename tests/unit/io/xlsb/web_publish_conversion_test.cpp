@@ -241,9 +241,9 @@ TEST(XlsbWebPublishItems, ExcelPairConvertsBothWays) {
       EXPECT_EQ(BlockOf(converted.bytes), excel) << ext;
     }
     auto read = read_xlsb(ByteSpan{xlsb.data(), xlsb.size()});
-    ASSERT_TRUE(read.has_value()) << read.error().message;
+    ASSERT_TRUE(read.has_value()) << read.error().message();
     auto written = write_ooxml(read.value().workbook);
-    ASSERT_TRUE(written.has_value()) << written.error().message;
+    ASSERT_TRUE(written.has_value()) << written.error().message();
     const auto element = [](const tc::Bytes& package) {
       const std::optional<tc::Bytes> part = tc::ReadPart(package, "xl/worksheets/sheet1.xml");
       const std::string text = part ? std::string(part->begin(), part->end()) : std::string();

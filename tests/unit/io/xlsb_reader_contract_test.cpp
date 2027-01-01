@@ -294,7 +294,7 @@ TEST(XlsbRowLayout, OnlyTheUnsyncedFlagMakesAHeightCustom) {
   const std::vector<std::uint8_t> archive = BuildPackage(SheetBinRowHeaders(
       {{{0U, 400U, 0x00U}}, {{1U, 400U, 0x20U}}, {{2U, 400U, 0x10U}}, {{3U, 300U, 0x00U}}, {{4U, 300U, 0x10U}}}));
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
 
   const SheetLayout& layout = result.value().workbook.sheet(0).layout();
   ASSERT_EQ(layout.row_overrides.size(), 4U);
@@ -345,9 +345,9 @@ TEST(XlsbRowLayout, RealWorkbookMatchesItsOoxmlTwin) {
   ASSERT_FALSE(xlsx_bytes.empty());
 
   auto xlsb = io::xlsb::read_xlsb(test::span_of(xlsb_bytes));
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   auto xlsx = io::read_ooxml(test::span_of(xlsx_bytes));
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
 
   const Workbook& b = xlsb.value().workbook;
   const Workbook& x = xlsx.value().workbook;
@@ -378,9 +378,9 @@ TEST(XlsbRowLayout, CustomHeightSurvivesAWriteReadCycle) {
   wb.sheet(0).mutable_layout().row_overrides.push_back(custom);
 
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   auto reread = io::xlsb::read_xlsb(test::span_of(written.value()));
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
 
   const std::vector<RowLayout>& rows = reread.value().workbook.sheet(0).layout().row_overrides;
   ASSERT_EQ(rows.size(), 1U);
@@ -411,9 +411,9 @@ TEST(XlsbDefinedNames, HiddenNamesSurviveARoundTrip) {
   wb.set_defined_names(std::move(names));
 
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   auto reread = io::xlsb::read_xlsb(test::span_of(written.value()));
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
 
   const std::vector<DefinedName>& out = reread.value().workbook.defined_names();
   ASSERT_EQ(out.size(), 2U);
@@ -433,7 +433,7 @@ TEST(XlsbDefinedNames, StoragePlaceholdersStayOutOfTheNameTable) {
   const std::vector<std::uint8_t> bytes = test::read_file_bytes(FixturePath("xlsb_fidelity_base.xlsb"));
   ASSERT_FALSE(bytes.empty());
   auto result = io::xlsb::read_xlsb(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
 
   const std::vector<DefinedName>& names = result.value().workbook.defined_names();
   ASSERT_EQ(names.size(), 1U);
@@ -460,7 +460,7 @@ std::vector<std::uint8_t> EncodeRgce(std::string_view formula, const std::vector
   }
   auto encoded = io::xlsb::encode_ptgs(*root, sheet_names, sheet_ranges, {}, io::xlsb::PtgRootClass::kValue,
                                        default_excel_profile().host);
-  EXPECT_TRUE(static_cast<bool>(encoded)) << (encoded ? "" : encoded.error().message);
+  EXPECT_TRUE(static_cast<bool>(encoded)) << (encoded ? "" : encoded.error().message());
   if (!encoded) {
     return {};
   }
@@ -477,7 +477,7 @@ TEST(XlsbExternalReference, LocalSupBookStillResolves) {
   const std::vector<std::uint8_t> archive =
       BuildPackage(SheetBinFmlaNum(14.0, rgce), {{{0U, 1U, 1U}}});  // iSupBook 0 = this workbook
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
 
   const Cell* cell = result.value().workbook.sheet(0).cell_at(0, 0);
   ASSERT_NE(cell, nullptr);
@@ -496,7 +496,7 @@ TEST(XlsbExternalReference, ExternalSupBookKeepsTheCachedValueAndReportsTheToken
 
   const std::vector<std::uint8_t> archive = BuildPackage(SheetBinFmlaNum(14.0, rgce), {{{1U, 1U, 1U}}});
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
 
   const Cell* cell = result.value().workbook.sheet(0).cell_at(0, 0);
   ASSERT_NE(cell, nullptr);
@@ -513,7 +513,7 @@ TEST(XlsbExternalReference, ExternalSupBookAppliesToAreaTokensToo) {
 
   const std::vector<std::uint8_t> archive = BuildPackage(SheetBinFmlaNum(3.0, rgce), {{{2U, 1U, 1U}}});
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
 
   const Cell* cell = result.value().workbook.sheet(0).cell_at(0, 0);
   ASSERT_NE(cell, nullptr);
@@ -645,7 +645,7 @@ TEST(XlsbRecordDisposition, TheFrameTheWriterReDerivesIsNotCounted) {
   const std::vector<std::uint8_t> archive = BuildPackage(SheetBinFramed(
       WsPropPayload(kDefaultWsPropFlags, /*color_type=*/0U, /*color_index=*/0x40U, /*argb=*/0U, /*code_name=*/"")));
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().dropped_record_count, 0U);
 }
 
@@ -656,7 +656,7 @@ TEST(XlsbRecordDisposition, APrefixRecordWithNoModelFieldIsCounted) {
   const std::vector<std::uint8_t> archive = BuildPackage(
       SheetBinFramed(WsPropPayload(kDefaultWsPropFlags, 0U, 0x40U, 0U, ""), {{kBrtPane, SplitPanePayload()}}));
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().dropped_record_count, 1U);
   EXPECT_EQ(result.value().workbook.sheet_count(), 2U) << "the load itself still succeeds";
 }
@@ -667,14 +667,14 @@ TEST(XlsbRecordDisposition, TheSameRecordInTheTailIsRetainedInsteadOfCounted) {
   const std::vector<std::uint8_t> archive = BuildPackage(
       SheetBinFramed(WsPropPayload(kDefaultWsPropFlags, 0U, 0x40U, 0U, ""), {}, {{kBrtPane, SplitPanePayload()}}));
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().dropped_record_count, 0U);
   EXPECT_FALSE(result.value().workbook.sheet(0).xlsb_tail().empty());
 
   auto written = io::xlsb::write_xlsb(result.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   auto reread = io::xlsb::read_xlsb(test::span_of(written.value()));
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
   EXPECT_EQ(reread.value().workbook.sheet(0).xlsb_tail().before_merges,
             result.value().workbook.sheet(0).xlsb_tail().before_merges);
 }
@@ -710,7 +710,7 @@ TEST(XlsbSheetView, AnOffGridScrollOriginIsIgnored) {
   const std::vector<std::uint8_t> archive =
       BuildPackage(SheetBinFramed(WsPropPayload(kDefaultWsPropFlags, 0U, 0x40U, 0U, ""), {}, {}, {}, &ws_view));
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().workbook.sheet(0).view().top_left_cell, "");
 }
 
@@ -731,7 +731,7 @@ TEST(XlsbSheetView, AnInconsistentOrOffGridSelectionIsCountedNotKept) {
                                    {152, SelPayload(4U, 1U, 1U, {{1U, 1U, 1U, 1U}})},
                                    {152, SelPayload(3U, 4U, 2U, {{4U, 6U, 0U, Sheet::kMaxCols - 1U}})}}));
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().dropped_record_count, 6U);
   const std::vector<SheetSelection>& selections = result.value().workbook.sheet(0).view().selections;
   ASSERT_EQ(selections.size(), 1U);
@@ -763,7 +763,7 @@ TEST(XlsbSheetView, ABadSplitIsSkippedAndAnEmptyFreezeIsNotAFrozenSplit) {
     const std::vector<std::uint8_t> archive = BuildPackage(
         SheetBinFramed(WsPropPayload(kDefaultWsPropFlags, 0U, 0x40U, 0U, ""), {}, {}, {{kBrtPane, *pane}}));
     auto result = io::xlsb::read_xlsb(test::span_of(archive));
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
     const SheetView& view = result.value().workbook.sheet(0).view();
     EXPECT_EQ(view.split_x, 0.0);
     EXPECT_FALSE(view.frozen_split);
@@ -780,7 +780,7 @@ TEST(XlsbSheetView, AViewOfWindowZeroAfterAnotherWindowsViewIsTheMainView) {
       WsPropPayload(kDefaultWsPropFlags, 0U, 0x40U, 0U, ""), {}, {},
       {{138, {}}, {137, WsViewPayload(5U, 5U)}, {152, SelPayload(3U, 6U, 6U, {{6U, 6U, 6U, 6U}})}}, &window_one));
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const SheetView& view = result.value().workbook.sheet(0).view();
   EXPECT_EQ(view.top_left_cell, "F6");
   ASSERT_EQ(view.selections.size(), 1U);
@@ -803,7 +803,7 @@ TEST(XlsbSheetView, ALaterMainWindowViewReplacesTheFirstAndTailPanesStayOut) {
                      {{kBrtPane, FrozenPanePayload(1.0, 4.0)}, {152, SelPayload(0U, 7U, 7U, {{7U, 7U, 7U, 7U}})}},
                      {{152, SelPayload(3U, 1U, 1U, {{1U, 1U, 1U, 1U}})}}));
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const SheetView& view = result.value().workbook.sheet(0).view();
   EXPECT_EQ(view.freeze_rows, 2U);
   EXPECT_EQ(view.freeze_cols, 1U);
@@ -821,7 +821,7 @@ TEST(XlsbRecordDisposition, RealWorkbookDropsNoRecords) {
   const std::vector<std::uint8_t> bytes = test::read_file_bytes(FixturePath("xlsb_fidelity_base.xlsb"));
   ASSERT_FALSE(bytes.empty());
   auto result = io::xlsb::read_xlsb(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   // Pinning the exact number is the point: a record type that starts being
   // dropped becomes visible here.
   EXPECT_EQ(result.value().dropped_record_count, 0U);
@@ -835,7 +835,7 @@ TEST(XlsbWorksheetProperties, TabColorAndCodeNameReachTheSheetPrFragment) {
   const std::vector<std::uint8_t> archive = BuildPackage(SheetBinFramed(
       WsPropPayload(kDefaultWsPropFlags, /*color_type=*/2U, /*color_index=*/0U, 0xFFFF0000U, "AlphaCode")));
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().workbook.sheet(0).print_settings().sheet_pr_xml,
             "<sheetPr codeName=\"AlphaCode\"><tabColor rgb=\"FFFF0000\"/></sheetPr>");
   EXPECT_EQ(result.value().dropped_record_count, 0U);
@@ -845,7 +845,7 @@ TEST(XlsbWorksheetProperties, TabColorFieldIsPopulatedAndAutomaticIsAbsent) {
   const std::vector<std::uint8_t> archive = BuildPackage(SheetBinFramed(
       WsPropPayload(kDefaultWsPropFlags, /*color_type=*/2U, /*color_index=*/0U, 0xFFFF0000U, "AlphaCode")));
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const ColorSpec& tab = result.value().workbook.sheet(0).print_settings().tab_color;
   EXPECT_EQ(tab.kind, ColorSpec::Kind::kRgb);
   EXPECT_EQ(tab.rgb, 0xFFFF0000U);
@@ -853,7 +853,7 @@ TEST(XlsbWorksheetProperties, TabColorFieldIsPopulatedAndAutomaticIsAbsent) {
   const std::vector<std::uint8_t> plain =
       BuildPackage(SheetBinFramed(WsPropPayload(kDefaultWsPropFlags, 0U, 0x40U, 0U, "Code")));
   auto plain_result = io::xlsb::read_xlsb(test::span_of(plain));
-  ASSERT_TRUE(static_cast<bool>(plain_result)) << plain_result.error().message;
+  ASSERT_TRUE(static_cast<bool>(plain_result)) << plain_result.error().message();
   EXPECT_EQ(plain_result.value().workbook.sheet(0).print_settings().tab_color.kind, ColorSpec::Kind::kNone);
 }
 
@@ -864,7 +864,7 @@ TEST(XlsbWorksheetProperties, AnAutomaticTabWithNoCodeNameLeavesNoFragment) {
   const std::vector<std::uint8_t> archive =
       BuildPackage(SheetBinFramed(WsPropPayload(kDefaultWsPropFlags, 0U, 0x40U, 0U, "")));
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_TRUE(result.value().workbook.sheet(0).print_settings().sheet_pr_xml.empty());
 }
 
@@ -872,14 +872,14 @@ TEST(XlsbWorksheetProperties, TabColorAndCodeNameSurviveAWriteReadCycle) {
   const std::vector<std::uint8_t> archive = BuildPackage(
       SheetBinFramed(WsPropPayload(kDefaultWsPropFlags, /*color_type=*/3U, /*color_index=*/4U, 0U, "AlphaCode")));
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const std::string original = result.value().workbook.sheet(0).print_settings().sheet_pr_xml;
   EXPECT_EQ(original, "<sheetPr codeName=\"AlphaCode\"><tabColor theme=\"4\"/></sheetPr>");
 
   auto written = io::xlsb::write_xlsb(result.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   auto reread = io::xlsb::read_xlsb(test::span_of(written.value()));
-  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
   EXPECT_EQ(reread.value().workbook.sheet(0).print_settings().sheet_pr_xml, original);
 }
 
@@ -891,7 +891,7 @@ TEST(XlsbWorksheetProperties, SheetFlagsWithNoModelFieldAreCounted) {
       BuildPackage(SheetBinFramed(WsPropPayload(static_cast<std::uint16_t>(kDefaultWsPropFlags | kDialogSheet),
                                                 /*color_type=*/2U, /*color_index=*/0U, 0xFF00FF00U, "AlphaCode")));
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().dropped_record_count, 1U);
   EXPECT_EQ(result.value().workbook.sheet(0).print_settings().sheet_pr_xml,
             "<sheetPr codeName=\"AlphaCode\"><tabColor rgb=\"FF00FF00\"/></sheetPr>");
@@ -912,7 +912,7 @@ TEST(XlsbArrayFormula, AShellCellIsNotAnUndecodedFormula) {
 
   const std::vector<std::uint8_t> archive = BuildPackage(SheetBinFmlaNum(42.0, shell));
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().undecoded_formula_count, 0U);
 
   // The cached result is still what the cell shows, exactly as on the
@@ -932,7 +932,7 @@ TEST(XlsbArrayFormula, AShellCellIsNotAnUndecodedFormula) {
 std::vector<std::string> ArchiveEntries(const std::vector<std::uint8_t>& bytes) {
   io::ZipReader zip;
   auto opened = zip.open(test::span_of(bytes));
-  EXPECT_TRUE(static_cast<bool>(opened)) << (opened ? "" : opened.error().message);
+  EXPECT_TRUE(static_cast<bool>(opened)) << (opened ? "" : opened.error().message());
   if (!opened) {
     return {};
   }
@@ -949,19 +949,19 @@ std::vector<std::string> ArchiveEntries(const std::vector<std::uint8_t>& bytes) 
   if (std::string_view(fixture).find(".xlsb") != std::string_view::npos) {
     auto loaded = io::xlsb::read_xlsb(test::span_of(bytes));
     if (!loaded) {
-      return ::testing::AssertionFailure() << "read_xlsb failed: " << loaded.error().message;
+      return ::testing::AssertionFailure() << "read_xlsb failed: " << loaded.error().message();
     }
     wb = std::move(loaded.value().workbook);
   } else {
     auto loaded = io::read_ooxml(test::span_of(bytes));
     if (!loaded) {
-      return ::testing::AssertionFailure() << "read_ooxml failed: " << loaded.error().message;
+      return ::testing::AssertionFailure() << "read_ooxml failed: " << loaded.error().message();
     }
     wb = std::move(loaded.value().workbook);
   }
   auto saved = io::write_ooxml(wb);
   if (!saved) {
-    return ::testing::AssertionFailure() << "write_ooxml failed: " << saved.error().message;
+    return ::testing::AssertionFailure() << "write_ooxml failed: " << saved.error().message();
   }
   *out = std::move(saved.value());
   return ::testing::AssertionSuccess();
@@ -1005,7 +1005,7 @@ TEST(XlsbToOoxml, DroppingBinaryPartsIsScopedToTheOoxmlPipeline) {
   const std::vector<std::uint8_t> source = test::read_file_bytes(FixturePath("xlsb_fidelity_base.xlsb"));
   ASSERT_FALSE(source.empty());
   auto loaded = io::xlsb::read_xlsb(test::span_of(source));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   // The source was saved by a ja-JP Excel; saving under that locale changes no style name.
   wb.set_excel_profile(mac_365_ja_jp_profile());
@@ -1015,13 +1015,13 @@ TEST(XlsbToOoxml, DroppingBinaryPartsIsScopedToTheOoxmlPipeline) {
   ASSERT_FALSE(source_styles.empty());
 
   auto as_xlsb = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message();
   std::string saved_styles;
   ASSERT_TRUE(test::extract_part(test::span_of(as_xlsb.value()), "xl/styles.bin", &saved_styles));
   EXPECT_EQ(saved_styles, source_styles) << "an .xlsb save must retain the original styles bytes";
 
   auto as_ooxml = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(as_ooxml)) << as_ooxml.error().message;
+  ASSERT_TRUE(static_cast<bool>(as_ooxml)) << as_ooxml.error().message();
   const std::vector<std::string> ooxml_entries = ArchiveEntries(as_ooxml.value());
   EXPECT_EQ(std::find(ooxml_entries.begin(), ooxml_entries.end(), "xl/styles.bin"), ooxml_entries.end());
   EXPECT_NE(std::find(ooxml_entries.begin(), ooxml_entries.end(), "xl/styles.xml"), ooxml_entries.end());
@@ -1068,7 +1068,7 @@ TEST(XlsbChartsheet, ExcelBookWithAChartsheetLoads) {
   const std::vector<std::uint8_t> bytes = test::read_file_bytes(FixturePath("chartsheet_empty.xlsb"));
   ASSERT_FALSE(bytes.empty());
   auto loaded = io::xlsb::read_xlsb(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& wb = loaded.value().workbook;
   ASSERT_EQ(wb.sheet_count(), 2U);
   EXPECT_EQ(wb.sheet(0).name(),
@@ -1094,9 +1094,9 @@ TEST(XlsbChartsheet, ExcelChartsheetSurvivesAnXlsbSave) {
   const std::vector<std::uint8_t> bytes = test::read_file_bytes(FixturePath("chartsheet_empty.xlsb"));
   ASSERT_FALSE(bytes.empty());
   auto loaded = io::xlsb::read_xlsb(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   auto saved = io::xlsb::write_xlsb(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
 
   std::string excel_part;
   std::string saved_part;
@@ -1115,7 +1115,7 @@ TEST(XlsbChartsheet, ExcelChartsheetSurvivesAnXlsbSave) {
   EXPECT_EQ(content_types.find("/xl/worksheets/sheet1.bin"), std::string::npos) << content_types;
 
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   const Workbook& again = reloaded.value().workbook;
   ASSERT_EQ(again.sheet_count(), 2U);
   EXPECT_TRUE(again.sheet(0).is_opaque_ooxml_sheet());
@@ -1129,9 +1129,9 @@ TEST(XlsbChartsheet, ExcelChartsheetConvertsOnAnXlsxSave) {
   const std::vector<std::uint8_t> bytes = test::read_file_bytes(FixturePath("chartsheet_empty.xlsb"));
   ASSERT_FALSE(bytes.empty());
   auto loaded = io::xlsb::read_xlsb(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   auto saved = io::write_ooxml_with_result(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.dropped_part_count, 0U);
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
 
@@ -1150,7 +1150,7 @@ TEST(XlsbChartsheet, ExcelChartsheetConvertsOnAnXlsxSave) {
   EXPECT_FALSE(test::extract_part(test::span_of(saved.value().bytes), "xl/chartsheets/sheet1.bin", &unused));
 
   auto reloaded = io::read_ooxml(test::span_of(saved.value().bytes));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   const Workbook& again = reloaded.value().workbook;
   ASSERT_EQ(again.sheet_count(), 2U);
   EXPECT_TRUE(again.sheet(0).is_opaque_ooxml_sheet());
@@ -1166,7 +1166,7 @@ std::vector<std::pair<std::uint16_t, std::string>> ChartsheetRecords(const std::
   while (cursor.size > 0U) {
     auto rec = io::xlsb::read_record(cursor);
     if (!rec) {
-      ADD_FAILURE() << rec.error().message;
+      ADD_FAILURE() << rec.error().message();
       break;
     }
     if (rec.value().type == 37U || rec.value().type == 38U || rec.value().type == 3072U) {
@@ -1186,9 +1186,9 @@ TEST(XlsbChartsheet, ExcelChartsheetConvertsOnAnXlsbSave) {
   ASSERT_FALSE(xlsx.empty());
   ASSERT_FALSE(xlsb.empty());
   auto loaded = io::read_ooxml(test::span_of(xlsx));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   auto result = io::xlsb::write_xlsb_with_result(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().diagnostics.deferred_feature_count, 0U);
   EXPECT_EQ(result.value().diagnostics.dropped_part_count, 0U);
   const std::vector<std::uint8_t>& saved_bytes = result.value().bytes;
@@ -1205,7 +1205,7 @@ TEST(XlsbChartsheet, ExcelChartsheetConvertsOnAnXlsbSave) {
   EXPECT_FALSE(test::extract_part(test::span_of(saved_bytes), "xl/chartsheets/sheet1.xml", &unused));
 
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved_bytes));
-  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message();
   const Workbook& again = reloaded.value().workbook;
   ASSERT_EQ(again.sheet_count(), 2U);
   EXPECT_TRUE(again.sheet(0).is_opaque_ooxml_sheet());
@@ -1236,18 +1236,18 @@ TEST(XlsbChartsheet, ExcelChartsheetSettingsConvertBothWays) {
     ASSERT_TRUE(test::extract_part(test::span_of(xlsb), "xl/chartsheets/sheet1.bin", &excel_bin));
 
     auto from_xlsb = io::xlsb::read_xlsb(test::span_of(xlsb));
-    ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
     auto as_xlsx = io::write_ooxml_with_result(from_xlsb.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message();
     EXPECT_EQ(as_xlsx.value().diagnostics.deferred_feature_count, 0U);
     std::string written_xml;
     ASSERT_TRUE(test::extract_part(test::span_of(as_xlsx.value().bytes), "xl/chartsheets/sheet1.xml", &written_xml));
     EXPECT_EQ(ChartsheetBody(written_xml), ChartsheetBody(excel_xml));
 
     auto from_xlsx = io::read_ooxml(test::span_of(xlsx));
-    ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
     auto as_xlsb = io::xlsb::write_xlsb_with_result(from_xlsx.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message();
     EXPECT_EQ(as_xlsb.value().diagnostics.deferred_feature_count, 0U);
     std::string written_bin;
     ASSERT_TRUE(test::extract_part(test::span_of(as_xlsb.value().bytes), "xl/chartsheets/sheet1.bin", &written_bin));
@@ -1312,7 +1312,7 @@ TEST(XlsbChartsheet, ExcelChartsheetRecordSettingsConvertBothWays) {
   for (const CsSettingTwin& twin : kCsSettingTwins) {
     SCOPED_TRACE(twin.name);
     auto bin = io::xlsb::chartsheet_records_from_xml(CsPart(twin.xml), default_theme());
-    ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+    ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message();
     EXPECT_EQ(bin.value().unconverted, 0U);
     EXPECT_EQ(CsRecord(bin.value().bytes, twin.record), HexBytes(twin.payload));
 
@@ -1321,7 +1321,7 @@ TEST(XlsbChartsheet, ExcelChartsheetRecordSettingsConvertBothWays) {
     io::xlsb::emit_record(part, twin.record, HexBytes(twin.payload));
     io::xlsb::emit_record(part, 130U, std::vector<std::uint8_t>{});
     auto xml = io::xlsb::chartsheet_xml_from_records(test::span_of(part));
-    ASSERT_TRUE(static_cast<bool>(xml)) << xml.error().message;
+    ASSERT_TRUE(static_cast<bool>(xml)) << xml.error().message();
     EXPECT_EQ(xml.value().unconverted, 0U);
     EXPECT_NE(xml.value().xml.find(twin.xml), std::string::npos) << xml.value().xml;
   }
@@ -1331,7 +1331,7 @@ TEST(XlsbChartsheet, ExcelChartsheetRecordSettingsConvertBothWays) {
 TEST(XlsbChartsheet, AutomaticTabColourWritesNone) {
   auto bin =
       io::xlsb::chartsheet_records_from_xml(CsPart(R"(<sheetPr><tabColor auto="1"/></sheetPr>)"), default_theme());
-  ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+  ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message();
   EXPECT_EQ(bin.value().unconverted, 0U);
   EXPECT_EQ(CsRecord(bin.value().bytes, kBrtCsProp), HexBytes(kNoTab));
 }
@@ -1394,9 +1394,9 @@ TEST(XlsbChartsheet, PrinterSettingsPartConvertsBothWays) {
   constexpr const char* kBinRels = "xl/chartsheets/_rels/sheet1.bin.rels";
 
   auto from_xlsx = io::read_ooxml(test::span_of(xlsx));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   auto as_xlsb = io::xlsb::write_xlsb_with_result(from_xlsx.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message();
   EXPECT_EQ(as_xlsb.value().diagnostics.dropped_part_count, 0U);
   EXPECT_EQ(as_xlsb.value().diagnostics.deferred_feature_count, 0U);
   ExpectSameCarry(PrinterSettingsIn(as_xlsb.value().bytes, kBinRels), PrinterSettingsIn(xlsb, kBinRels));
@@ -1407,9 +1407,9 @@ TEST(XlsbChartsheet, PrinterSettingsPartConvertsBothWays) {
   EXPECT_EQ(ChartsheetRecords(written_bin), ChartsheetRecords(excel_bin));
 
   auto from_xlsb = io::xlsb::read_xlsb(test::span_of(xlsb));
-  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message();
   auto as_xlsx = io::write_ooxml_with_result(from_xlsb.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message();
   EXPECT_EQ(as_xlsx.value().diagnostics.dropped_part_count, 0U);
   EXPECT_EQ(as_xlsx.value().diagnostics.deferred_feature_count, 0U);
   ExpectSameCarry(PrinterSettingsIn(as_xlsx.value().bytes, kXmlRels), PrinterSettingsIn(xlsx, kXmlRels));

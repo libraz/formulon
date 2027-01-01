@@ -126,7 +126,7 @@ io::ReadOptions Under(ExcelProfile profile) {
 
 Workbook LoadXlsx(const std::vector<std::uint8_t>& bytes, ExcelProfile profile) {
   auto loaded = io::read_ooxml(test::span_of(bytes), Under(profile));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
@@ -134,13 +134,13 @@ Workbook LoadXlsx(const std::vector<std::uint8_t>& bytes, ExcelProfile profile) 
 std::vector<std::uint8_t> AsXlsb(const std::vector<std::uint8_t>& xlsx, ExcelProfile unfolding) {
   const Workbook wb = LoadXlsx(xlsx, unfolding);
   auto saved = io::xlsb::write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? std::move(saved.value()) : std::vector<std::uint8_t>{};
 }
 
 Workbook LoadXlsb(const std::vector<std::uint8_t>& bytes, ExcelProfile profile) {
   auto loaded = io::xlsb::read_xlsb(test::span_of(bytes), Under(profile));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message());
   return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
 }
 
@@ -396,9 +396,9 @@ TEST(LoadedBuiltinNameFold, FoldedNameIsSavedAsTheBuiltin) {
       AuthorBook(DefinedNameXml("Druckbereich", "Sheet1!$A$1:$A$3", 0) + kControl, {{0, 1, "ROWS(Druckbereich)"}});
   const Workbook wb = LoadXlsx(book, kGerman);
   auto xlsx = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   auto xlsb = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   // An English load sees the saved built-in, not a spelling it would leave ordinary.
   std::vector<Workbook> reloaded;
   reloaded.push_back(LoadXlsx(xlsx.value(), kEnglish));

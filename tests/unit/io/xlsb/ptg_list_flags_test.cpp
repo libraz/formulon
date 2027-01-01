@@ -140,7 +140,7 @@ std::vector<std::uint16_t> PtgListFlags(const std::vector<std::uint8_t>& package
 
 std::vector<std::uint8_t> WriteXlsb(const Workbook& wb) {
   auto result = write_xlsb_with_result(wb);
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   return result ? std::move(result.value().bytes) : std::vector<std::uint8_t>{};
 }
 
@@ -264,9 +264,9 @@ TEST(XlsbPtgListFlags, ACutTokenIsTruncatedAndAWholeOneIsConsumed) {
       continue;
     }
     EXPECT_EQ(local.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
-    EXPECT_EQ(local.error().message, "PtgList payload truncated");
+    EXPECT_EQ(local.error().message(), "PtgList payload truncated");
     EXPECT_EQ(external.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
-    EXPECT_EQ(external.error().message, "PtgList payload truncated");
+    EXPECT_EQ(external.error().message(), "PtgList payload truncated");
   }
 }
 
@@ -361,7 +361,7 @@ TEST(XlsbPtgListFlags, LoneColumnPayloadReadsBackAsThatColumn) {
     ByteSpan cursor{token, sizeof(token)};
     Arena arena;
     auto node = decode_ptg_list(cursor, arena, &tables);
-    ASSERT_TRUE(static_cast<bool>(node)) << node.error().message;
+    ASSERT_TRUE(static_cast<bool>(node)) << node.error().message();
     const auto payload = parser::parse_structured_ref_payload_text(node.value()->as_structured_ref_column());
     ASSERT_TRUE(payload.has_value());
     EXPECT_EQ(payload->specifiers, 0U);

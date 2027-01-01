@@ -251,7 +251,7 @@ std::vector<std::uint8_t> BuildPackage(bool hide_south) {
 TEST(OoxmlPivotNames, ResolvesNamesAndGetPivotDataWorks) {
   const std::vector<std::uint8_t> bytes = BuildPackage(/*hide_south=*/false);
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   Workbook& wb = result_or.value().workbook;
 
   ASSERT_EQ(wb.pivot_caches().size(), 1U);
@@ -307,7 +307,7 @@ TEST(OoxmlPivotNames, ResolvesNamesAndGetPivotDataWorks) {
 TEST(OoxmlPivotNames, HiddenItemFiltersByResolvedName) {
   const std::vector<std::uint8_t> bytes = BuildPackage(/*hide_south=*/true);
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const Workbook& wb = result_or.value().workbook;
   const pivot::PivotCache* cache = wb.pivot_caches()[0].get();
   const pivot::PivotTable* table = wb.sheet(1).pivot_tables()[0].get();
@@ -321,7 +321,7 @@ TEST(OoxmlPivotNames, HiddenItemFiltersByResolvedName) {
   // The evaluator applies that visibility by name: only the North row
   // survives, and the grand total drops to North's contribution.
   auto eval_or = pivot::evaluate(*table, *cache);
-  ASSERT_TRUE(static_cast<bool>(eval_or)) << "pivot::evaluate: " << eval_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(eval_or)) << "pivot::evaluate: " << eval_or.error().message();
   const pivot::PivotResult& result = eval_or.value();
   ASSERT_EQ(result.rows.size(), 1U);
   EXPECT_EQ(result.rows[0].label, "North");

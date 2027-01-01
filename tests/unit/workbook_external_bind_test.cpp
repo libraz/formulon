@@ -888,7 +888,7 @@ TEST(WorkbookXtiOrder, SetReplacesTheWholeSequenceAndItsDedup) {
 TEST(WorkbookUnknownQualifierLoad, ANameInAnUnlocatedBookSavesExcelsLinkPart) {
   const std::string dir = std::string(FORMULON_FIXTURES_DIR) + "/excel/external_link_path_missing/";
   auto loaded = io::read_ooxml(test::span_of(test::read_file_bytes(dir + "book_name_input.xlsx")));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   EXPECT_EQ(wb.sheet(0).cell_at(0U, 0U)->cached_value, Value::error(ErrorCode::Name));
@@ -903,7 +903,7 @@ TEST(WorkbookUnknownQualifierLoad, ANameInAnUnlocatedBookSavesExcelsLinkPart) {
     return from == std::string::npos || to == std::string::npos ? xml : xml.substr(from, to - from);
   };
   auto xlsx = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
   EXPECT_EQ(link_body(xlsx.value()), link_body(test::read_file_bytes(dir + "book_name.xlsx")));
 }
 
@@ -1036,7 +1036,7 @@ TEST(WorkbookSpanPathLink, AMacBookLinksTheSpanInItsDocumentsFolder) {
     EXPECT_EQ(wb.sheet(0).cell_at(row, 0U)->cached_value, Value::error(ErrorCode::Name)) << row;
   }
   const auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(StoredFormulasAndLinks(saved.value()),
             (std::vector<std::string>{"f: SUM([1]!nm)", "f: SUM([1]!nm)", "f: SUM([2]!nm)", "name: Sheet1!$A$1",
                                       "name: [1]!nm", "link 1: Sheet2", "link 2: c"}));
@@ -1051,7 +1051,7 @@ TEST(WorkbookSpanPathLink, ABookBelowTheDocumentsFolderAddsARelativeUrl) {
   Workbook wb = SpanBookAt(mac_365_ja_jp_profile(), documents + "/ce_p13_sub");
   Enter(wb, 0, 0, "=SUM('Sheet1:Sheet2'!nm)");
   const auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(LinkPartSlice(saved.value(), 1, false),
             UnlocatedBook("Sheet2", "<xxl21:alternateUrls><xxl21:relativeUrl r:id=\"rId2\"/></xxl21:alternateUrls>"));
   EXPECT_EQ(LinkPartSlice(saved.value(), 1, true),
@@ -1062,9 +1062,9 @@ TEST(WorkbookSpanPathLink, TheLinkSurvivesAnXlsbRoundTrip) {
   Workbook wb = SpanBookAt(mac_365_ja_jp_profile(), kContainerData);
   Enter(wb, 0, 0, "=SUM('Sheet1:Sheet2'!nm)");
   const auto bytes = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message();
   auto read = io::xlsb::read_xlsb(test::span_of(bytes.value()));
-  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message();
   const Workbook& reloaded = read.value().workbook;
   ASSERT_EQ(reloaded.external_links().size(), 1U);
   const ExternalLinkRecord& link = reloaded.external_links()[0];
@@ -1264,7 +1264,7 @@ TEST(WorkbookRelativeLinkDisplay, AFileUrlHostReadsAsAPosixPath) {
   EXPECT_EQ(wb.spell_book_qualifiers(Enter(wb, 0, 0, shown)), shown);
   ASSERT_EQ(wb.external_links().size(), 1U);
   const auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(StoredFormulasAndLinks(saved.value()), (std::vector<std::string>{"f: [1]Sheet1!A1", "link 1: Sheet1"}));
 }
 
@@ -1333,7 +1333,7 @@ TEST(WorkbookRelativeLinkDisplay, TheShownFormReentersOntoTheSameLink) {
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Far", body)));
   ASSERT_EQ(wb.external_links().size(), 1U);
   const auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(StoredFormulasAndLinks(saved.value()),
             (std::vector<std::string>{"f: [1]Sheet1!A1", "f: [1]Sheet1!A1", "name: [1]Sheet1!A1", "link 1: Sheet1"}));
 }
@@ -1345,7 +1345,7 @@ TEST(WorkbookRelativeLinkDisplay, TheShownBookScopeNameReentersOntoTheSameLink) 
   EXPECT_EQ(wb.spell_book_qualifiers(Enter(wb, 0, 0, shown)), shown);
   ASSERT_EQ(wb.external_links().size(), 1U);
   const auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_EQ(StoredFormulasAndLinks(saved.value()), (std::vector<std::string>{"f: [1]!Rate", "link 1: Sheet1"}));
 }
 

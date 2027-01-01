@@ -42,7 +42,7 @@ Workbook MakeTwoSheetWorkbook(std::vector<DefinedName> names) {
 
 void ExpectNoPrintArea(const Workbook& wb) {
   auto result = resolve_print_area(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_TRUE(result.value().empty());
 }
 
@@ -57,14 +57,14 @@ DefinedName SheetScoped(std::string name, std::string formula, std::int32_t shee
 TEST(PrintAreaTest, AbsentDefinedNameYieldsEmptyVector) {
   Workbook wb = Workbook::create();
   auto result = resolve_print_area(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_TRUE(result.value().empty());
 }
 
 TEST(PrintAreaTest, SingleRangeResolution) {
   Workbook wb = MakeWorkbook({SheetScoped("_xlnm.Print_Area", "Sheet1!$A$1:$H$80", 0)});
   auto result = resolve_print_area(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_EQ(result.value().size(), 1U);
   const CellRange& r = result.value().front();
   EXPECT_EQ(r.first_row, 0U);
@@ -76,7 +76,7 @@ TEST(PrintAreaTest, SingleRangeResolution) {
 TEST(PrintAreaTest, BuiltInNameLookupIgnoresCase) {
   Workbook wb = MakeWorkbook({SheetScoped("_xlnm.print_area", "Sheet1!$A$1:$H$80", 0)});
   auto result = resolve_print_area(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_EQ(result.value().size(), 1U);
   EXPECT_EQ(result.value().front().last_col, 7U);
 }
@@ -85,7 +85,7 @@ TEST(PrintAreaTest, CaseDuplicateNamesPreferTheExactSpelling) {
   Workbook wb = MakeWorkbook({SheetScoped("_xlnm.print_area", "Sheet1!$A$1:$B$2", 0),
                               SheetScoped("_xlnm.Print_Area", "Sheet1!$A$1:$H$80", 0)});
   auto result = resolve_print_area(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_EQ(result.value().size(), 1U);
   EXPECT_EQ(result.value().front().last_col, 7U);
 }
@@ -93,7 +93,7 @@ TEST(PrintAreaTest, CaseDuplicateNamesPreferTheExactSpelling) {
 TEST(PrintAreaTest, MultiAreaCommaSeparated) {
   Workbook wb = MakeWorkbook({SheetScoped("_xlnm.Print_Area", "Sheet1!$A$1:$D$20,Sheet1!$F$1:$H$20", 0)});
   auto result = resolve_print_area(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_EQ(result.value().size(), 2U);
   EXPECT_EQ(result.value()[0].last_col, 3U);
   EXPECT_EQ(result.value()[1].first_col, 5U);
@@ -107,7 +107,7 @@ TEST(PrintAreaTest, QuotedSheetNameWithEmbeddedCommaSplitsCorrectly) {
   Workbook wb =
       MakeWorkbook({SheetScoped("_xlnm.Print_Area", "'Sheet,1'!$A$1:$B$2,'Sheet,1'!$C$3:$D$4", 0)}, "Sheet,1");
   auto result = resolve_print_area(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_EQ(result.value().size(), 2U);
   EXPECT_EQ(result.value()[0].first_col, 0U);
   EXPECT_EQ(result.value()[0].last_col, 1U);
@@ -118,7 +118,7 @@ TEST(PrintAreaTest, QuotedSheetNameWithEmbeddedCommaSplitsCorrectly) {
 TEST(PrintAreaTest, AnchorFreeAndUnqualifiedRangeAccepted) {
   Workbook wb = MakeWorkbook({SheetScoped("_xlnm.Print_Area", "A1:C3", 0)});
   auto result = resolve_print_area(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_EQ(result.value().size(), 1U);
   EXPECT_EQ(result.value().front().last_row, 2U);
   EXPECT_EQ(result.value().front().last_col, 2U);
@@ -129,7 +129,7 @@ TEST(PrintAreaTest, WorkbookScopedNameIsIgnored) {
   // sheet-scoped print-area lookup.
   Workbook wb = MakeWorkbook({SheetScoped("_xlnm.Print_Area", "Sheet1!$A$1:$B$2", -1)});
   auto result = resolve_print_area(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_TRUE(result.value().empty());
 }
 
@@ -139,7 +139,7 @@ TEST(PrintAreaTest, WholeColumnSpanResolvesToFullRowExtent) {
   // malformed.
   Workbook wb = MakeWorkbook({SheetScoped("_xlnm.Print_Area", "Sheet1!$A:$C", 0)});
   auto result = resolve_print_area(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_EQ(result.value().size(), 1U);
   const CellRange& r = result.value().front();
   EXPECT_EQ(r.first_col, 0U);
@@ -151,7 +151,7 @@ TEST(PrintAreaTest, WholeColumnSpanResolvesToFullRowExtent) {
 TEST(PrintAreaTest, WholeRowSpanResolvesToFullColumnExtent) {
   Workbook wb = MakeWorkbook({SheetScoped("_xlnm.Print_Area", "Sheet1!$1:$50", 0)});
   auto result = resolve_print_area(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_EQ(result.value().size(), 1U);
   const CellRange& r = result.value().front();
   EXPECT_EQ(r.first_row, 0U);
@@ -173,7 +173,7 @@ TEST(PrintAreaTest, BodyExcelRefusesIsNoPrintArea) {
 TEST(PrintTitlesTest, AbsentDefinedNameYieldsEmptyTitles) {
   Workbook wb = Workbook::create();
   auto result = resolve_print_titles(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_FALSE(result.value().repeat_rows.has_value());
   EXPECT_FALSE(result.value().repeat_cols.has_value());
 }
@@ -181,7 +181,7 @@ TEST(PrintTitlesTest, AbsentDefinedNameYieldsEmptyTitles) {
 TEST(PrintTitlesTest, RepeatRowsResolution) {
   Workbook wb = MakeWorkbook({SheetScoped("_xlnm.Print_Titles", "Sheet1!$1:$2", 0)});
   auto result = resolve_print_titles(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_TRUE(result.value().repeat_rows.has_value());
   EXPECT_EQ(result.value().repeat_rows->first, 0U);
   EXPECT_EQ(result.value().repeat_rows->second, 1U);
@@ -191,7 +191,7 @@ TEST(PrintTitlesTest, RepeatRowsResolution) {
 TEST(PrintTitlesTest, RepeatColsResolution) {
   Workbook wb = MakeWorkbook({SheetScoped("_xlnm.Print_Titles", "Sheet1!$A:$A", 0)});
   auto result = resolve_print_titles(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_TRUE(result.value().repeat_cols.has_value());
   EXPECT_EQ(result.value().repeat_cols->first, 0U);
   EXPECT_EQ(result.value().repeat_cols->second, 0U);
@@ -201,7 +201,7 @@ TEST(PrintTitlesTest, RepeatColsResolution) {
 TEST(PrintTitlesTest, BothRowsAndColsResolution) {
   Workbook wb = MakeWorkbook({SheetScoped("_xlnm.Print_Titles", "Sheet1!$A:$B,Sheet1!$1:$1", 0)});
   auto result = resolve_print_titles(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_TRUE(result.value().repeat_cols.has_value());
   ASSERT_TRUE(result.value().repeat_rows.has_value());
   EXPECT_EQ(result.value().repeat_cols->second, 1U);
@@ -211,7 +211,7 @@ TEST(PrintTitlesTest, BothRowsAndColsResolution) {
 TEST(PrintTitlesTest, QuotedSheetNameWithEmbeddedCommaSplitsCorrectly) {
   Workbook wb = MakeWorkbook({SheetScoped("_xlnm.Print_Titles", "'Sheet,1'!$A:$B,'Sheet,1'!$1:$1", 0)}, "Sheet,1");
   auto result = resolve_print_titles(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   ASSERT_TRUE(result.value().repeat_cols.has_value());
   ASSERT_TRUE(result.value().repeat_rows.has_value());
   EXPECT_EQ(result.value().repeat_cols->second, 1U);
@@ -223,7 +223,7 @@ TEST(PrintTitlesTest, BodyExcelRefusesIsNoTitles) {
   for (const char* body : {"A!$1$1", "", "A!$1:$4294967295", "A!$1:$1048577", "A!$A:$XFE"}) {
     SCOPED_TRACE(body);
     auto result = resolve_print_titles(MakeTwoSheetWorkbook({SheetScoped("_xlnm.Print_Titles", body, 0)}), 0);
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
     EXPECT_FALSE(result.value().repeat_rows.has_value());
     EXPECT_FALSE(result.value().repeat_cols.has_value());
   }
@@ -234,7 +234,7 @@ TEST(PrintTitlesTest, BodyExcelRefusesIsNoTitles) {
 TEST(PrintAreaTest, ReferenceValuedBodiesResolve) {
   Workbook wb = MakeWorkbook({SheetScoped("_xlnm.Print_Area", "OFFSET(Sheet1!$A$1,1,1,2,3)", 0)});
   auto offset = resolve_print_area(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(offset)) << offset.error().message;
+  ASSERT_TRUE(static_cast<bool>(offset)) << offset.error().message();
   ASSERT_EQ(offset.value().size(), 1U);
   EXPECT_EQ(offset.value()[0].first_row, 1U);
   EXPECT_EQ(offset.value()[0].first_col, 1U);
@@ -246,13 +246,13 @@ TEST(PrintAreaTest, ReferenceValuedBodiesResolve) {
   book_name.formula = "Sheet1!$A$1:$C$3";
   Workbook named = MakeWorkbook({SheetScoped("_xlnm.Print_Area", "PAsrc", 0), book_name});
   auto via_name = resolve_print_area(named, 0);
-  ASSERT_TRUE(static_cast<bool>(via_name)) << via_name.error().message;
+  ASSERT_TRUE(static_cast<bool>(via_name)) << via_name.error().message();
   ASSERT_EQ(via_name.value().size(), 1U);
   EXPECT_EQ(via_name.value()[0].last_col, 2U);
 
   Workbook index = MakeWorkbook({SheetScoped("_xlnm.Print_Area", "Sheet1!$A$1:INDEX(Sheet1!$A$1:$F$10,3,2)", 0)});
   auto via_index = resolve_print_area(index, 0);
-  ASSERT_TRUE(static_cast<bool>(via_index)) << via_index.error().message;
+  ASSERT_TRUE(static_cast<bool>(via_index)) << via_index.error().message();
   ASSERT_EQ(via_index.value().size(), 1U);
   EXPECT_EQ(via_index.value()[0].last_row, 2U);
   EXPECT_EQ(via_index.value()[0].last_col, 1U);
@@ -285,7 +285,7 @@ TEST(PrintTitlesTest, MeasuredAreaShapes) {
   for (const Case& c : cases) {
     SCOPED_TRACE(c.body);
     auto result = resolve_print_titles(MakeTwoSheetWorkbook({SheetScoped("_xlnm.Print_Titles", c.body, 0)}), 0);
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
     EXPECT_EQ(result.value().repeat_rows, c.rows);
     EXPECT_EQ(result.value().repeat_cols, c.cols);
   }
@@ -294,7 +294,7 @@ TEST(PrintTitlesTest, MeasuredAreaShapes) {
 TEST(PrintTitlesTest, BodyOnAnotherSheetIsNoTitles) {
   Workbook wb = MakeTwoSheetWorkbook({SheetScoped("_xlnm.Print_Titles", "B!$1:$1", 0)});
   auto result = resolve_print_titles(wb, 0);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_FALSE(result.value().repeat_rows.has_value());
   EXPECT_FALSE(result.value().repeat_cols.has_value());
 }

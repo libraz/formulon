@@ -67,7 +67,7 @@ Bytes ReadFile(const std::string& path) {
 
 Workbook ReadBytes(const Bytes& bytes) {
   auto read = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create_empty();
 }
 
@@ -87,7 +87,7 @@ Workbook LoadCopyFixture(const std::string& name) {
 
 Workbook Reload(const Workbook& wb) {
   auto saved = wb.save();
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? ReadBytes(saved.value()) : Workbook::create_empty();
 }
 
@@ -219,7 +219,7 @@ bool IsError(const Value& value, ErrorCode code) {
 TEST(WorkbookCopySheet, MeasuredFormulas) {
   Workbook wb = LoadCopyFixture("main.xlsx");
   auto copy = wb.copy_sheet(kSrc, kSrc + 1U, std::nullopt);
-  ASSERT_TRUE(static_cast<bool>(copy)) << copy.error().message;
+  ASSERT_TRUE(static_cast<bool>(copy)) << copy.error().message();
   ASSERT_EQ(copy.value(), 2U);
   EXPECT_EQ(wb.sheet(2).name(), "Src (2)");
   Recalc(wb);
@@ -311,7 +311,7 @@ TEST(CycleStructural, CopySheetCarriesSourceValues) {
     ExpectFrozenSpillReaderValues(wb, 0U);
 
     const auto copied = wb.copy_sheet(0U, 1U, std::nullopt);
-    ASSERT_TRUE(static_cast<bool>(copied)) << copied.error().message;
+    ASSERT_TRUE(static_cast<bool>(copied)) << copied.error().message();
     ASSERT_EQ(wb.sheet_count(), 2U);
     const std::size_t copy_sheet = copied.value();
     ExpectFrozenSpillReaderValues(wb, 0U);
@@ -338,7 +338,7 @@ TEST(WorkbookCopySheet, CopyShowsWhatItsSourceShowsUntilRecalculated) {
       Recalc(wb);
 
       const auto copied = wb.copy_sheet(0U, insert_before, std::nullopt);
-      ASSERT_TRUE(static_cast<bool>(copied)) << copied.error().message;
+      ASSERT_TRUE(static_cast<bool>(copied)) << copied.error().message();
       const std::size_t copy_sheet = copied.value();
       const std::size_t source_sheet = copy_sheet == 0U ? 1U : 0U;
       EXPECT_EQ(wb.sheet(copy_sheet).spill_region_at_anchor(0U, 0U) == nullptr,
@@ -366,7 +366,7 @@ TEST(CycleStructural, CopySheetBeforeItsSourceMovesTheSourceState) {
     ExpectFrozenSpillReaderValues(wb, 0U);
 
     const auto copied = wb.copy_sheet(0U, 0U, std::nullopt);
-    ASSERT_TRUE(static_cast<bool>(copied)) << copied.error().message;
+    ASSERT_TRUE(static_cast<bool>(copied)) << copied.error().message();
     ASSERT_EQ(copied.value(), 0U);
     ASSERT_EQ(wb.sheet(1U).name(), "Sheet1");
     ExpectFrozenSpillReaderValues(wb, 0U);
@@ -526,7 +526,7 @@ TEST(WorkbookCopySheet, PivotSharesCache) {
   const std::string cache_sheet = wb.pivot_caches().front()->worksheet_source().sheet;
 
   auto copy = wb.copy_sheet(0, 1, std::nullopt);
-  ASSERT_TRUE(static_cast<bool>(copy)) << copy.error().message;
+  ASSERT_TRUE(static_cast<bool>(copy)) << copy.error().message();
   ASSERT_EQ(copy.value(), 1U);
   EXPECT_EQ(wb.sheet(1).name(), "Sheet2 (2)");
   ASSERT_EQ(wb.sheet(1).pivot_tables().size(), wb.sheet(0).pivot_tables().size());
@@ -573,8 +573,8 @@ void ExpectRefused(Workbook& wb, std::size_t sheet, const char* what) {
   const std::size_t count = wb.sheet_count();
   auto copy = wb.copy_sheet(sheet, sheet + 1U, std::nullopt);
   ASSERT_FALSE(static_cast<bool>(copy)) << what;
-  EXPECT_EQ(copy.error().code, FormulonErrorCode::kNotImplemented) << what << ": " << copy.error().message;
-  EXPECT_EQ(copy.error().context, what);
+  EXPECT_EQ(copy.error().code, FormulonErrorCode::kNotImplemented) << what << ": " << copy.error().message();
+  EXPECT_EQ(copy.error().context(), what);
   EXPECT_EQ(wb.sheet_count(), count) << what;
   auto after = wb.save();
   ASSERT_TRUE(static_cast<bool>(after)) << what;
@@ -668,7 +668,7 @@ TEST(WorkbookCopySheet, XlsbBinaryIndexDropped) {
   Workbook wb = Load("excel", "xlsb_fidelity_base.xlsb");
   ASSERT_TRUE(HasBinaryIndex(wb.sheet(0)));
   auto copy = wb.copy_sheet(0, 1, std::nullopt);
-  ASSERT_TRUE(static_cast<bool>(copy)) << copy.error().message << " " << copy.error().context;
+  ASSERT_TRUE(static_cast<bool>(copy)) << copy.error().message() << " " << copy.error().context();
   EXPECT_TRUE(HasBinaryIndex(wb.sheet(0)));
   EXPECT_FALSE(HasBinaryIndex(wb.sheet(1)));
   EXPECT_TRUE(wb.sheet(1).unknown_relationships().empty());

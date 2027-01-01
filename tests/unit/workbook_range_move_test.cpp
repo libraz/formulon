@@ -119,12 +119,12 @@ std::string Fingerprint(const Workbook& wb) {
 }
 
 void ExpectOk(const Expected<void, Error>& result) {
-  ASSERT_TRUE(result.has_value()) << result.error().message;
+  ASSERT_TRUE(result.has_value()) << result.error().message();
 }
 
 void ExpectCode(const Expected<void, Error>& result, FormulonErrorCode code) {
   ASSERT_FALSE(result.has_value());
-  EXPECT_EQ(result.error().code, code) << result.error().message;
+  EXPECT_EQ(result.error().code, code) << result.error().message();
 }
 
 // A move or copy refused as unsupported, with every cell as it was.
@@ -656,13 +656,13 @@ TEST(RangeMove, AnArrayFormulaBlockReachingTheSourceOrDestinationIsNamedInTheRef
     const auto moved = wb.move_cells(0U, Rect(c.src), to.row, to.col);
     ASSERT_FALSE(moved.has_value());
     EXPECT_EQ(moved.error().code, FormulonErrorCode::kNotImplemented);
-    EXPECT_EQ(moved.error().message, "moving cells touching an array formula is not supported");
+    EXPECT_EQ(moved.error().message(), "moving cells touching an array formula is not supported");
   }
   Workbook wb = Workbook::create();
   ASSERT_TRUE(wb.set_array_formula(0U, 5U, 0U, 2U, 1U, "=1").has_value());  // A6:A7 under the destination A5:B6
   const auto copied = wb.copy_cells(0U, Rect("A1:B2"), 4U, 0U);
   ASSERT_FALSE(copied.has_value());
-  EXPECT_EQ(copied.error().message, "copying cells touching an array formula is not supported");
+  EXPECT_EQ(copied.error().message(), "copying cells touching an array formula is not supported");
 }
 
 // ---------------------------------------------------------------------------

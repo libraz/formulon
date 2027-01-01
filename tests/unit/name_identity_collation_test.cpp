@@ -272,7 +272,7 @@ TEST(NameIdentityCollation, SingleSheetResolvesThroughCollationEquality) {
 
 TEST(NameIdentityCollation, LoadedWidthVariantSheetsStaySeparateAndResolveExactly) {
   auto loaded = LoadSheets({"Sheet1", kFullWidthSheet1});
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   ASSERT_EQ(wb.sheet_count(), 2U);
   EXPECT_EQ(wb.sheet_index_by_name("Sheet1"), 0U);
@@ -295,7 +295,7 @@ TEST(NameIdentityCollation, LoadedWidthVariantSheetsStaySeparateAndResolveExactl
 
 TEST(NameIdentityCollation, LoadedProlongedMarkVariantSheetsStaySeparateAndResolveExactly) {
   auto loaded = LoadSheets({kHalfWidthData, kFullWidthData});
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   ASSERT_EQ(wb.sheet_count(), 2U);
   EXPECT_EQ(wb.sheet_index_by_name(kHalfWidthData), 0U);

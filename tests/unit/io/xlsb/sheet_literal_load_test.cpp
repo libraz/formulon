@@ -116,7 +116,7 @@ TEST(XlsbSheetLiteralLoad, LiteralCellsKeepColumnOrderStylesAndDuplicates) {
   auto decoded = DecodeSheetBin(body, 0, wb, {}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded,
                                 /*rich_errors=*/nullptr, /*deferred=*/nullptr,
                                 /*verbatim_value_entries=*/std::nullopt);
-  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message();
   EXPECT_EQ(decoded.value().cells_decoded, 13U);
 
   const Sheet& sheet = wb.sheet(0);
@@ -169,7 +169,7 @@ TEST(XlsbSheetLiteralLoad, CellMetaAheadOfALiteralMarksNoLaterFormula) {
   auto decoded = DecodeSheetBin(body, 0, wb, {}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded,
                                 /*rich_errors=*/nullptr, /*deferred=*/nullptr,
                                 /*verbatim_value_entries=*/std::nullopt);
-  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message();
   using Marked = std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>;
   EXPECT_EQ(decoded.value().cell_metadata, (std::vector<Marked>{Marked{0U, 3U, 1U}}));
 }
@@ -192,7 +192,7 @@ TEST(XlsbSheetLiteralLoad, CellMetaAheadOfADroppedFormulaMarksNoLaterFormula) {
   auto decoded = DecodeSheetBin(body, 0, wb, {}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded,
                                 /*rich_errors=*/nullptr, /*deferred=*/nullptr,
                                 /*verbatim_value_entries=*/std::nullopt);
-  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message();
   EXPECT_TRUE(decoded.value().cell_metadata.empty());
 }
 

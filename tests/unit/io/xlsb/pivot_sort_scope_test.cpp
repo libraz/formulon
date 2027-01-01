@@ -50,11 +50,11 @@ Workbook Load(const std::string& name) {
   const tc::Bytes bytes = Fixture(name);
   if (name.size() > 5U && name.compare(name.size() - 5U, 5U, ".xlsb") == 0) {
     auto read = read_xlsb(SpanOf(bytes));
-    EXPECT_TRUE(read.has_value()) << name << ": " << read.error().message;
+    EXPECT_TRUE(read.has_value()) << name << ": " << read.error().message();
     return read.has_value() ? std::move(read.value().workbook) : Workbook::create();
   }
   auto read = read_ooxml(SpanOf(bytes));
-  EXPECT_TRUE(read.has_value()) << name << ": " << read.error().message;
+  EXPECT_TRUE(read.has_value()) << name << ": " << read.error().message();
   return read.has_value() ? std::move(read.value().workbook) : Workbook::create();
 }
 
@@ -65,7 +65,7 @@ const pivot::PivotTable& Table(const Workbook& wb) {
 void Refresh(Workbook& wb) {
   ASSERT_FALSE(wb.pivot_caches().empty());
   const auto refreshed = wb.refresh_pivot_cache(wb.pivot_caches()[0]->cache_id(), eval::default_registry());
-  ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message;
+  ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message();
 }
 
 /// The labels at `count` cells from (row, col), along a column or a row.
@@ -175,7 +175,7 @@ TEST(PivotSortScope, AnXlsxSaveWritesExcelsScope) {
     SCOPED_TRACE(c.name);
     const Workbook wb = Load(std::string(c.name) + ".xlsx");
     auto saved = write_ooxml(wb);
-    ASSERT_TRUE(saved.has_value()) << saved.error().message;
+    ASSERT_TRUE(saved.has_value()) << saved.error().message();
     EXPECT_EQ(Scope(saved.value()), Scope(Fixture(std::string(c.name) + ".xlsx")));
   }
 }
@@ -185,9 +185,9 @@ TEST(PivotSortScope, AnXlsbSaveKeepsTheValueSort) {
     SCOPED_TRACE(c.name);
     const Workbook wb = Load(std::string(c.name) + ".xlsb");
     auto saved = write_xlsb(wb);
-    ASSERT_TRUE(saved.has_value()) << saved.error().message;
+    ASSERT_TRUE(saved.has_value()) << saved.error().message();
     auto back = read_xlsb(SpanOf(saved.value()));
-    ASSERT_TRUE(back.has_value()) << back.error().message;
+    ASSERT_TRUE(back.has_value()) << back.error().message();
     EXPECT_EQ(Table(back.value().workbook).fields().at(c.field).sort.by_field, c.by_field);
   }
 }
@@ -203,12 +203,12 @@ TEST(PivotSortScope, AValueSortSetThroughThePatchIsSaved) {
     pivot::PivotTable& table = *wb.sheet(kPv).mutable_pivot_tables().at(0);
     ASSERT_TRUE(static_cast<bool>(pivot::apply_field_patch(wb, table, 0, patch)));
     auto xlsx = write_ooxml(wb);
-    ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+    ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message();
     EXPECT_EQ(Scope(xlsx.value()), Scope(Fixture("as1.xlsx")));
     auto xlsb = write_xlsb(wb);
-    ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+    ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message();
     auto back = read_xlsb(SpanOf(xlsb.value()));
-    ASSERT_TRUE(back.has_value()) << back.error().message;
+    ASSERT_TRUE(back.has_value()) << back.error().message();
     EXPECT_EQ(Table(back.value().workbook).fields().at(0).sort.by_field, "Sum of Amount");
   }
 }
@@ -268,7 +268,7 @@ TEST(PivotSortScope, AnXlsbSaveOfTheXlsxWritesExcelsSortRecords) {
     Workbook wb = Load(std::string(c.name) + ".xlsx");
     wb.set_excel_profile(win_365_ja_jp_profile());
     auto saved = write_xlsb(wb);
-    ASSERT_TRUE(saved.has_value()) << saved.error().message;
+    ASSERT_TRUE(saved.has_value()) << saved.error().message();
     const FieldSort ours = SortRecords(saved.value(), c.field);
     const FieldSort excel = SortRecords(Fixture(std::string(c.name) + ".xlsb"), c.field);
     EXPECT_EQ(ours.bits, excel.bits);

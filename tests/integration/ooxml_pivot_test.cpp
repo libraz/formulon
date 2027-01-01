@@ -251,7 +251,7 @@ TEST(OoxmlPivot, PackageWithPivotCacheAndPivotTableLoads) {
   });
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message();
   const Workbook& wb = result_or.value().workbook;
 
   // ---------- Workbook-level: pivot cache landed --------------------------
@@ -294,7 +294,7 @@ TEST(OoxmlPivot, PackageWithPivotCacheAndPivotTableLoads) {
 
   // ---------- End-to-end: evaluator produces the expected aggregates -----
   auto eval_or = pivot::evaluate(*table, *cache);
-  ASSERT_TRUE(static_cast<bool>(eval_or)) << "pivot::evaluate: " << eval_or.error().message;
+  ASSERT_TRUE(static_cast<bool>(eval_or)) << "pivot::evaluate: " << eval_or.error().message();
   const pivot::PivotResult& result = eval_or.value();
 
   // North = 100 + 300 = 400, South = 200, grand total = 600.

@@ -512,7 +512,7 @@ TEST(BuiltinsSheet, ExcelSavedTableReferencesGiveTheirSheets) {
       FORMULON_FIXTURES_DIR "/../oracle/external/ironcalc/fixtures/calc_test_no_export/tables.xlsx");
   ASSERT_FALSE(bytes.empty());
   auto loaded = io::read_ooxml(test::span_of(bytes));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   ASSERT_TRUE(static_cast<bool>(wb.recalc_full(default_registry())));
   const Sheet& s = wb.sheet(wb.sheet_index_by_name("Sheet1"));

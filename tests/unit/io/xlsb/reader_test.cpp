@@ -44,7 +44,7 @@ TEST(XlsbReader, ReadsTwoSheetsWithRealAndIsstCells) {
 
   const std::vector<std::uint8_t> archive = BuildZip(parts);
   auto result = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
 
   const Workbook& wb = result.value().workbook;
   ASSERT_EQ(wb.sheet_count(), 2U);
@@ -113,14 +113,14 @@ TEST(XlsbReader, SharedStringIndexPastTheTableReadsBlank) {
   ASSERT_TRUE(wb.set_cell_value(0U, 1U, 0U, Value::text("b")).has_value());
   ASSERT_TRUE(wb.set_cell_xf_index(0U, 1U, 0U, intern_cell_xf(wb.mutable_styles(), xf)).has_value());
   auto saved = write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   const std::vector<std::uint8_t> one_entry = SharedStringsBin("a");
   const std::vector<std::uint8_t> short_table = test::replace_part(SpanOf(saved.value()), "xl/sharedStrings.bin",
                                                                    std::string(one_entry.begin(), one_entry.end()));
   const std::vector<std::uint8_t> no_table = WithoutEntry(saved.value(), "xl/sharedStrings.bin");
   for (const bool has_sst : {true, false}) {
     auto result = read_xlsb(SpanOf(has_sst ? short_table : no_table));
-    ASSERT_TRUE(static_cast<bool>(result)) << has_sst << ": " << result.error().message;
+    ASSERT_TRUE(static_cast<bool>(result)) << has_sst << ": " << result.error().message();
     const Workbook& back = result.value().workbook;
     EXPECT_EQ(back.sheet(0).resolve_cell_value(0U, 0U), has_sst ? Value::text("a") : Value::blank()) << has_sst;
     EXPECT_TRUE(back.sheet(0).resolve_cell_value(1U, 0U).is_blank()) << has_sst;
@@ -157,7 +157,7 @@ TEST(XlsbReader, RichStringCellReadsAsItsText) {
   parts.push_back({"xl/worksheets/sheet1.bin", sheet});
   parts.push_back({"xl/worksheets/sheet2.bin", SheetBinReal(1.0)});
   auto result = read_xlsb(SpanOf(BuildZip(parts)));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
   const Cell* c = result.value().workbook.sheet(0).cell_at(0, 1);
   ASSERT_NE(c, nullptr);
   ASSERT_TRUE(c->cached_value.is_text());
@@ -217,7 +217,7 @@ TEST(XlsbReader, ReversedMergeCornersLoadNormalised) {
   AppendRecord(sheet, 130, {});                            // BrtEndSheet
 
   auto result = ReadWithSheet1(sheet);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
   const auto& merges = result.value().workbook.sheet(0).merges();
   ASSERT_EQ(merges.size(), 1U);
   EXPECT_EQ(merges[0].first_row, 1U);
@@ -235,7 +235,7 @@ TEST(XlsbReader, ReversedHyperlinkCornersLoadNormalised) {
   AppendRecord(sheet, 130, {});
 
   auto result = ReadWithSheet1(sheet);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
   const auto& links = result.value().workbook.sheet(0).hyperlinks();
   ASSERT_EQ(links.size(), 1U);
   EXPECT_EQ(links[0].row, 1U);
@@ -254,7 +254,7 @@ TEST(XlsbReader, NullRelationshipIdHyperlinkLoadsWithoutARelationship) {
   AppendRecord(sheet, 130, {});
 
   auto result = ReadWithSheet1(sheet);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
   const auto& links = result.value().workbook.sheet(0).hyperlinks();
   ASSERT_EQ(links.size(), 2U);
   EXPECT_TRUE(links[0].rid.empty());
@@ -279,7 +279,7 @@ TEST(XlsbReader, OffGridColumnMergeAndHyperlinkRangesAreDroppedAndCounted) {
   AppendRecord(sheet, 130, {});
 
   auto result = ReadWithSheet1(sheet);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
   const Sheet& loaded = result.value().workbook.sheet(0);
   ASSERT_EQ(loaded.layout().columns.size(), 1U);
   EXPECT_EQ(loaded.layout().columns[0].first, 7U);
@@ -301,7 +301,7 @@ TEST(XlsbReader, HyperlinkWithTrailingBytesIsSkippedAndCounted) {
   AppendRecord(sheet, 130, {});
 
   auto result = ReadWithSheet1(sheet);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
   EXPECT_TRUE(result.value().workbook.sheet(0).hyperlinks().empty());
   EXPECT_EQ(result.value().skipped_feature_count, 1U);
 }
@@ -318,7 +318,7 @@ TEST(XlsbReader, ReversedColumnSpanIsDroppedAndCounted) {
   AppendRecord(sheet, 130, {});
 
   auto result = ReadWithSheet1(sheet);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
   const auto& columns = result.value().workbook.sheet(0).layout().columns;
   ASSERT_EQ(columns.size(), 1U);
   EXPECT_EQ(columns[0].first, 7U);
@@ -339,7 +339,7 @@ TEST(XlsbReader, OffGridEmptyRowHeaderIsSkippedAndCounted) {
   AppendRecord(sheet, 130, {});
 
   auto result = ReadWithSheet1(sheet);
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
   const Cell* c = result.value().workbook.sheet(0).cell_at(2, 0);
   ASSERT_NE(c, nullptr);
   EXPECT_EQ(c->cached_value.as_number(), 4.0);
@@ -356,7 +356,7 @@ TEST(XlsbReader, DecodesWorksheetFormatDefaults) {
   parts.push_back({"xl/worksheets/sheet2.bin", SheetBinReal(1.0)});
 
   auto result = read_xlsb(SpanOf(BuildZip(parts)));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
   const SheetFormatDefaults& defaults = result.value().workbook.sheet(0).format_defaults();
   EXPECT_EQ(defaults.base_col_width, 10.0);
   EXPECT_TRUE(defaults.has_default_col_width);
@@ -374,7 +374,7 @@ TEST(XlsbReader, KeepsVisibleRowsWhenWorksheetFormatFollowsRows) {
   parts.push_back({"xl/worksheets/sheet2.bin", SheetBinReal(1.0)});
 
   auto result = read_xlsb(SpanOf(BuildZip(parts)));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
   const Sheet& sheet = result.value().workbook.sheet(0);
   ASSERT_TRUE(sheet.format_defaults().zero_height);
   ASSERT_EQ(sheet.layout().row_overrides.size(), 1U);
@@ -394,7 +394,7 @@ TEST(XlsbReader, DecodesAbsentAndExcelCompatibleWorksheetFormatDefaults) {
   };
 
   auto absent = read_defaults(WorksheetFormatPayload(0xFFFFFFFFU, 8U, 300U, 0U));
-  ASSERT_TRUE(static_cast<bool>(absent)) << absent.error().message << " | " << absent.error().context;
+  ASSERT_TRUE(static_cast<bool>(absent)) << absent.error().message() << " | " << absent.error().context();
   const SheetFormatDefaults& absent_defaults = absent.value().workbook.sheet(0).format_defaults();
   EXPECT_EQ(absent_defaults.base_col_width, 8.0);
   EXPECT_FALSE(absent_defaults.has_default_col_width);
@@ -405,7 +405,7 @@ TEST(XlsbReader, DecodesAbsentAndExcelCompatibleWorksheetFormatDefaults) {
   EXPECT_FALSE(absent_defaults.custom_height);
 
   auto excel = read_defaults(WorksheetFormatPayload(0xFFFFFFFFU, 10U, 400U, 0U));
-  ASSERT_TRUE(static_cast<bool>(excel)) << excel.error().message << " | " << excel.error().context;
+  ASSERT_TRUE(static_cast<bool>(excel)) << excel.error().message() << " | " << excel.error().context();
   const SheetFormatDefaults& excel_defaults = excel.value().workbook.sheet(0).format_defaults();
   EXPECT_EQ(excel_defaults.base_col_width, 10.0);
   EXPECT_FALSE(excel_defaults.has_default_col_width);
@@ -413,7 +413,7 @@ TEST(XlsbReader, DecodesAbsentAndExcelCompatibleWorksheetFormatDefaults) {
   EXPECT_EQ(excel_defaults.default_row_height, 20.0);
 
   auto zero = read_defaults(WorksheetFormatPayload(0U, 8U, 0U, 2U));
-  ASSERT_TRUE(static_cast<bool>(zero)) << zero.error().message << " | " << zero.error().context;
+  ASSERT_TRUE(static_cast<bool>(zero)) << zero.error().message() << " | " << zero.error().context();
   const SheetFormatDefaults& zero_defaults = zero.value().workbook.sheet(0).format_defaults();
   EXPECT_TRUE(zero_defaults.has_default_col_width);
   EXPECT_EQ(zero_defaults.default_col_width, 0.0);
@@ -431,7 +431,7 @@ TEST(XlsbReader, RowStylePresenceUsesFGhostDirtyFlag) {
 
   const std::vector<std::uint8_t> archive = BuildZip(parts);
   auto result = read_xlsb(SpanOf(archive));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message() << " | " << result.error().context();
   const auto& rows = result.value().workbook.sheet(0).layout().row_overrides;
   ASSERT_EQ(rows.size(), 2U);
   const auto find_row = [&rows](std::uint32_t row) -> const RowLayout* {
@@ -513,7 +513,7 @@ Workbook ReadWithLinks(const std::vector<std::vector<std::uint8_t>>& books,
   }
   const std::vector<std::uint8_t> archive = BuildZip(parts);
   auto result = read_xlsb(SpanOf(archive));
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   return result ? std::move(result.value().workbook) : Workbook::create_empty();
 }
 

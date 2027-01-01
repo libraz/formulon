@@ -431,7 +431,7 @@ Workbook LoadBook(char book) {
   }
   const std::vector<std::uint8_t> bytes = test::BuildOoxmlPackage(types, bodies[0], workbook, rels, extra);
   auto read = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()}, io::ReadOptions{});
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return read ? std::move(read.value().workbook) : Workbook::create_empty();
 }
 
@@ -503,7 +503,7 @@ std::vector<std::string_view> KeptPairs() {
 
 void Recalc(Workbook& wb) {
   const auto done = wb.recalc(eval::default_registry());
-  EXPECT_TRUE(static_cast<bool>(done)) << (done ? "" : done.error().message);
+  EXPECT_TRUE(static_cast<bool>(done)) << (done ? "" : done.error().message());
 }
 
 TEST(StructuralEditRecalcScope, OpenKeepsEveryPlantedCache) {

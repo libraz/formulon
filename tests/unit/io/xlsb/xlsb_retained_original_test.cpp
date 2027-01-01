@@ -44,15 +44,15 @@ const char kBook[] = "/excel/xlsb_parity/pivot/formats_areas.xlsb";
 TEST(XlsbRetainedOriginal, ARefreshedGroupAndItsStylesReplaceTheirOriginals) {
   const tc::Bytes source = tc::ReadBytes(std::string(FORMULON_FIXTURES_DIR) + kBook);
   auto read = read_xlsb(SpanOf(source));
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   Workbook& wb = read.value().workbook;
   ASSERT_FALSE(wb.pivot_caches().empty());
   for (const auto& cache : wb.pivot_caches()) {
     const auto refreshed = wb.refresh_pivot_cache(cache->cache_id(), eval::default_registry());
-    ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message;
+    ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message();
   }
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
   EXPECT_EQ(saved.value().diagnostics.dropped_part_count, 0U);
   EXPECT_EQ(PivotAndStyleParts(saved.value().bytes), PivotAndStyleParts(source));
@@ -62,9 +62,9 @@ TEST(XlsbRetainedOriginal, ARefreshedGroupAndItsStylesReplaceTheirOriginals) {
 TEST(XlsbRetainedOriginal, AnXlsxSaveDoesNotCountTheRetainedOriginals) {
   const tc::Bytes source = tc::ReadBytes(std::string(FORMULON_FIXTURES_DIR) + kBook);
   auto read = read_xlsb(SpanOf(source));
-  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_TRUE(read.has_value()) << read.error().message();
   auto saved = write_ooxml_with_result(read.value().workbook);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
   EXPECT_EQ(saved.value().diagnostics.dropped_part_count, 0U);
 }
@@ -75,7 +75,7 @@ TEST(XlsbRetainedOriginal, AnUnmodelledPartUnderAGeneratedPathIsCounted) {
   wb.set_passthrough_parts({PassthroughPart(
       "xl/workbook.bin", "application/vnd.ms-excel.sheet.binary.macroEnabled.main", std::vector<std::uint8_t>{0U})});
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ASSERT_TRUE(saved.has_value()) << saved.error().message();
   EXPECT_EQ(saved.value().diagnostics.dropped_part_count, 1U);
 }
 

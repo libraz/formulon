@@ -64,25 +64,25 @@ std::size_t Count(const std::string& text, const std::string& needle) {
 
 Workbook LoadXlsx(const Bytes& bytes) {
   auto read = read_ooxml(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return std::move(read.value().workbook);
 }
 
 Workbook LoadXlsb(const Bytes& bytes) {
   auto read = xlsb::read_xlsb(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message());
   return std::move(read.value().workbook);
 }
 
 Bytes SaveXlsx(const Workbook& wb) {
   auto saved = write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? saved.value() : Bytes{};
 }
 
 Bytes SaveXlsb(const Workbook& wb) {
   auto saved = xlsb::write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message());
   return saved ? saved.value() : Bytes{};
 }
 

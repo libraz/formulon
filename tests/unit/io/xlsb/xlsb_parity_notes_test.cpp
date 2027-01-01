@@ -163,7 +163,7 @@ const Case kNoteCases[] = {{"notes/base_src.xlsx", "notes/base.xlsb"},
 
 Workbook LoadSource(const char* source) {
   auto loaded = read_ooxml(SpanOf(ReadFile(Fixture(source))));
-  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook wb = loaded ? std::move(loaded.value().workbook) : Workbook::create();
   // The sources were saved by Mac Excel in Japanese, which words the thread stubs.
   wb.set_excel_profile(mac_365_ja_jp_profile());
@@ -176,7 +176,7 @@ void ExpectCommentsPartMatchesExcel(const Case& c) {
     const Workbook wb = LoadSource(c.source);
     const DeferredRecords deferred;
     auto saved = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     const Bytes excel = ReadFile(Fixture(c.excel));
     for (std::size_t s = 1; s <= wb.sheet_count(); ++s) {
       SCOPED_TRACE(s);
@@ -207,13 +207,13 @@ TEST(XlsbParityNotesEdit, ExcelSaveWritesBackUnchanged) {
     SCOPED_TRACE(c.excel);
     const Bytes excel = ReadFile(Fixture(c.excel));
     auto loaded = read_xlsb(SpanOf(excel));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     Workbook& wb = loaded.value().workbook;
     wb.set_excel_profile(mac_365_ja_jp_profile());
     EXPECT_FALSE(wb.sheet(0).comments().empty());
     const DeferredRecords deferred;
     auto saved = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     for (std::size_t s = 1; s <= wb.sheet_count(); ++s) {
       SCOPED_TRACE(s);
       EXPECT_EQ(RecordLines(RelatedPart(saved.value().bytes, s, "comments")),
@@ -227,7 +227,7 @@ TEST(XlsbParityNotesEdit, ExcelSaveWritesBackUnchanged) {
 
 TEST(XlsbParityNotesEdit, RunsAndFontsReadFromExcelsSave) {
   auto loaded = read_xlsb(SpanOf(ReadFile(Fixture("notes/runs_fonts.xlsb"))));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const CellComment& note = loaded.value().workbook.sheet(0).comments().at(0);
   EXPECT_EQ(note.text, "Alice: red italic note");
   ASSERT_EQ(note.runs.size(), 2U);
@@ -259,26 +259,26 @@ TEST(XlsbParityNotesEdit, UidlessNotesTakeExcelsUidOnEverySheet) {
     const Workbook wb = LoadSource((std::string("notes/") + name + "_src.xlsx").c_str());
     const DeferredRecords deferred;
     auto saved = write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     EXPECT_EQ(deferred.text().find("comments"), std::string::npos) << deferred.text();
     auto ours = read_xlsb(SpanOf(saved.value().bytes));
-    ASSERT_TRUE(static_cast<bool>(ours)) << ours.error().message;
+    ASSERT_TRUE(static_cast<bool>(ours)) << ours.error().message();
     auto excel = read_xlsb(SpanOf(ReadFile(Fixture(std::string("notes/") + name + ".xlsb"))));
-    ASSERT_TRUE(static_cast<bool>(excel)) << excel.error().message;
+    ASSERT_TRUE(static_cast<bool>(excel)) << excel.error().message();
     EXPECT_EQ(NoteUids(ours.value().workbook), NoteUids(excel.value().workbook));
   }
 }
 
 TEST(XlsbParityThreadsEdit, ThreadsAndPersonsReadFromExcelsSave) {
   auto loaded = read_xlsb(SpanOf(ReadFile(Fixture("threads/base.xlsb"))));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   const Workbook& wb = loaded.value().workbook;
   EXPECT_EQ(wb.sheet(0).comments().size(), 3U);
   EXPECT_FALSE(wb.sheet(0).threaded_comments().empty());
   EXPECT_FALSE(wb.persons().empty());
   const DeferredRecords deferred;
   auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   EXPECT_FALSE(RelatedPart(saved.value().bytes, 1, "threadedComment").empty());
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(saved.value().bytes))));

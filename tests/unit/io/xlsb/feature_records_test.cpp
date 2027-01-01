@@ -123,14 +123,14 @@ io::ByteSpan SpanOf(const std::vector<std::uint8_t>& bytes) {
 
 Workbook ReadXlsbBytes(const std::vector<std::uint8_t>& bytes) {
   auto result = io::xlsb::read_xlsb(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   return result ? std::move(result.value().workbook) : Workbook::create_empty();
 }
 
 Workbook ReadXlsx(const std::string& name) {
   const std::vector<std::uint8_t> bytes = ReadFileBytes(FixturePath(name, "xlsx"));
   auto result = io::read_ooxml(SpanOf(bytes));
-  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message());
   return result ? std::move(result.value().workbook) : Workbook::create_empty();
 }
 
@@ -364,7 +364,7 @@ TEST_P(XlsbFeatureFixture, RoundTripsThroughTheModel) {
   const std::string name = GetParam();
   const Workbook wb = ReadXlsbBytes(ReadFileBytes(FixturePath(name, "xlsb")));
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   EXPECT_EQ(DescribeFeatures(ReadXlsbBytes(written.value())), DescribeFeatures(wb));
 }
 
@@ -379,7 +379,7 @@ TEST_P(XlsbFeatureWriterBytes, MatchExcel) {
   const std::vector<std::uint8_t> source = ReadFileBytes(FixturePath(name, "xlsb"));
   const Workbook wb = ReadXlsbBytes(source);
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
     const std::string part = "xl/worksheets/sheet" + std::to_string(i + 1) + ".bin";
     auto expected = FeatureRecords(source, part);
@@ -444,7 +444,7 @@ TEST(XlsbFeatureRecords, RetainedX14SheetReferencesKeepTheirIndices) {
   for (const char* name : {"iconbits", "rel"}) {
     const std::vector<std::uint8_t> source = ReadFileBytes(FixturePath(name, "xlsb"));
     auto written = io::xlsb::write_xlsb(ReadXlsbBytes(source));
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     EXPECT_EQ(RecordPayload(written.value(), "xl/workbook.bin", 362), RecordPayload(source, "xl/workbook.bin", 362))
         << name;
   }
@@ -481,7 +481,7 @@ TEST(XlsbFeatureRecords, EditedX14DataBarsReachTheSavedFile) {
   bar.max_length_pct = 80;
   formats.erase(formats.begin() + 1);
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const Workbook back = ReadXlsbBytes(written.value());
   EXPECT_EQ(DescribeFeatures(back), DescribeFeatures(wb));
   EXPECT_EQ(CountRecords(written.value(), "xl/worksheets/sheet1.bin", 1048), 4U);
@@ -501,7 +501,7 @@ TEST(XlsbFeatureRecords, SelfSheetQualifierIsDroppedOnLoad) {
   format.rules.push_back(std::move(rule));
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const Workbook back = ReadXlsbBytes(written.value());
   EXPECT_EQ(back.sheet(0).conditional_formats().at(0).rules.at(0).formula1.value(), "$A$1>0");
 }
@@ -519,7 +519,7 @@ TEST(XlsbFeatureRecords, PivotScopedBlockLoadsAsItsRules) {
   format.rules.push_back(std::move(rule));
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const Workbook back = ReadXlsbBytes(written.value());
   ASSERT_EQ(back.sheet(0).conditional_formats().size(), 1U);
   const cf::ConditionalFormat& read = back.sheet(0).conditional_formats()[0];
@@ -527,7 +527,7 @@ TEST(XlsbFeatureRecords, PivotScopedBlockLoadsAsItsRules) {
   ASSERT_EQ(read.rules.size(), 1U);
   EXPECT_EQ(read.rules[0].formula1.value_or(""), "$A$2>0");
   auto resaved = io::xlsb::write_xlsb(back);
-  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message;
+  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message();
   EXPECT_EQ(CountRecords(resaved.value(), "xl/worksheets/sheet1.bin", io::xlsb::kBrtBeginConditionalFormatting), 1U);
 }
 
@@ -544,7 +544,7 @@ TEST(XlsbFeatureRecords, SecondFormulaWithoutAFirstKeepsItsSlot) {
   format.rules.push_back(std::move(rule));
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const Workbook back = ReadXlsbBytes(written.value());
   const cf::CFRule& read = back.sheet(0).conditional_formats().at(0).rules.at(0);
   EXPECT_FALSE(read.formula1.has_value());
@@ -594,7 +594,7 @@ std::vector<std::uint8_t> RuleWithEmptyFormula(cf::CFRule rule, bool x14, std::s
   format.rules.push_back(std::move(rule));
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
   auto written = io::xlsb::write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message());
   io::ZipReader zip;
   if (!written || !zip.open(SpanOf(written.value()))) {
     return {};
@@ -646,7 +646,7 @@ std::vector<std::uint8_t> ScaleWithCounts(int add_stops, int add_colors) {
   format.rules = {std::move(scale), std::move(expression)};
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
   auto written = io::xlsb::write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message());
   io::ZipReader zip;
   if (!written || !zip.open(SpanOf(written.value()))) {
     return {};
@@ -768,7 +768,7 @@ TEST(XlsbFeatureRecords, RuleWithAnEmptyFormulaSavesTheShapeExcelSaves) {
     const std::vector<std::uint8_t> package = RuleWithEmptyFormula(shape.rule, shape.x14, shape.slot);
     ASSERT_FALSE(package.empty()) << s;
     auto saved = io::xlsb::write_xlsb(ReadXlsbBytes(package));
-    ASSERT_TRUE(static_cast<bool>(saved)) << s << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << s << saved.error().message();
     io::ZipReader zip;
     ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(saved.value())))) << s;
     auto part = zip.read_entry("xl/worksheets/sheet1.bin");
@@ -804,7 +804,7 @@ TEST(XlsbFeatureRecords, RuleWithAnEmptyFormulaSavesTheShapeExcelSaves) {
 TEST(XlsbFeatureRecords, X14DataBarsFromAnXlsxSourceAreWritten) {
   const Workbook from_xlsx = ReadXlsx("x14bars");
   auto written = io::xlsb::write_xlsb(from_xlsx);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   EXPECT_EQ(DescribeCf(ReadXlsbBytes(written.value()).sheet(0)), DescribeCf(from_xlsx.sheet(0)));
 }
 
@@ -830,7 +830,7 @@ TEST(XlsbFeatureRecords, DataBarAxisFollowsTheX14Half) {
   }
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   EXPECT_EQ(CountRecords(written.value(), "xl/worksheets/sheet1.bin", 1048), 1U);
   const Workbook back = ReadXlsbBytes(written.value());
   const std::vector<cf::CFRule>& rules = back.sheet(0).conditional_formats().at(0).rules;
@@ -858,7 +858,7 @@ TEST(XlsbFeatureRecords, X14DataBarWithAFormulaThresholdIsWritten) {
   format.rules.push_back(std::move(rule));
   wb.sheet(1).mutable_conditional_formats().push_back(std::move(format));
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const Workbook back = ReadXlsbBytes(written.value());
   const cf::DataBarSpec& read_bar = *back.sheet(1).conditional_formats().at(0).rules.at(0).data_bar;
   EXPECT_EQ(read_bar.min.type, cf::CfvoType::Formula);
@@ -894,7 +894,7 @@ TEST(XlsbFeatureRecords, VisualRuleWithAThresholdNamingAnotherSheetIsWrittenAsAS
     format.rules.push_back(rule);
     wb.sheet(1).mutable_conditional_formats().push_back(std::move(format));
     auto written = io::xlsb::write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     EXPECT_EQ(CountRecords(written.value(), "xl/worksheets/sheet2.bin", 1048), 1U);
     EXPECT_EQ(CountRecords(written.value(), "xl/worksheets/sheet2.bin", 463), 0U);
     const Workbook back = ReadXlsbBytes(written.value());
@@ -910,9 +910,9 @@ TEST(XlsbFeatureRecords, EditedX14DataBarsReachASavedXlsx) {
   bar.negative_fill = cf::Color{0x12, 0x34, 0x56, 255};
   bar.axis_position = cf::DataBarAxisPosition::None;
   auto saved = io::write_ooxml(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   auto back = io::read_ooxml(SpanOf(saved.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   // A bar without an axis keeps no axis colour, as Excel saves it.
   bar.axis_color = cf::DataBarSpec{}.axis_color;
   EXPECT_EQ(DescribeCf(back.value().workbook.sheet(0)), DescribeCf(wb.sheet(0)));
@@ -1047,13 +1047,13 @@ TEST(XlsbFeatureRecords, DxfsSurviveXlsbSaveAndLoad) {
     const Workbook from_xlsb = ReadXlsbBytes(ReadFileBytes(FixturePath(name, "xlsb")));
     const std::vector<std::uint8_t> first = io::xlsb::write_styles_bin(from_xlsb.styles()).value();
     auto reread = io::xlsb::read_styles_bin(SpanOf(first));
-    ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+    ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message();
     EXPECT_EQ(DescribeDxfs(reread.value()), DescribeDxfs(from_xlsb.styles())) << name;
     const std::vector<std::uint8_t> second = io::xlsb::write_styles_bin(reread.value()).value();
     EXPECT_EQ(Joined(DxfRecords(SpanOf(second))), Joined(DxfRecords(SpanOf(first)))) << name;
 
     auto saved = io::xlsb::write_xlsb(from_xlsb);
-    ASSERT_TRUE(static_cast<bool>(saved)) << name << ": " << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << name << ": " << saved.error().message();
     const Workbook back = ReadXlsbBytes(saved.value());
     EXPECT_EQ(DescribeDxfs(back.styles()), DescribeDxfs(from_xlsb.styles())) << name;
   }
@@ -1076,7 +1076,7 @@ TEST(XlsbFeatureRecords, UneditedSaveKeepsStylesBinVerbatim) {
   Workbook loaded = ReadXlsbBytes(source);
   loaded.set_excel_profile(mac_365_ja_jp_profile());
   auto written = io::xlsb::write_xlsb(loaded);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const std::vector<std::uint8_t> original = PartBytes(source, "xl/styles.bin");
   ASSERT_FALSE(original.empty());
   EXPECT_EQ(PartBytes(written.value(), "xl/styles.bin"), original);
@@ -1097,7 +1097,7 @@ TEST(XlsbFeatureRecords, AddingADxfAfterLoadRegeneratesStylesBin) {
   wb.mutable_styles().dxfs.push_back(added);
 
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const Workbook back = ReadXlsbBytes(written.value());
   ASSERT_EQ(back.styles().dxfs.size(), original_count);
   EXPECT_EQ(wb.styles().dxfs.size(), original_count + 1U);
@@ -1199,18 +1199,18 @@ void ExpectStoredFeatureFormulas(const std::vector<std::uint8_t>& xlsx, const ch
 
 TEST(XlsbFeatureRecords, CfAndDvFormulasAreCanonicalInTheModel) {
   auto first = io::write_ooxml(FeatureFormulaWorkbook());
-  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
   ExpectStoredFeatureFormulas(first.value(), "xlsx");
   auto loaded = io::read_ooxml(SpanOf(first.value()));
-  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   ExpectCanonicalFeatureFormulas(loaded.value().workbook, "xlsx -> model");
 
   auto xlsb = io::xlsb::write_xlsb(loaded.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   const Workbook from_xlsb = ReadXlsbBytes(xlsb.value());
   ExpectCanonicalFeatureFormulas(from_xlsb, "xlsx -> xlsb -> model");
   auto again = io::write_ooxml(from_xlsb);
-  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
   ExpectStoredFeatureFormulas(again.value(), "xlsx -> xlsb -> xlsx");
 }
 
@@ -1249,7 +1249,7 @@ void ExpectNoCallStubs(const std::vector<std::uint8_t>& package, const char* whe
 
 bool ValidationAccepts(const Workbook& wb, const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
   const auto outcome = validate_value(wb, sheet, row, col, Value::number(7.0));
-  EXPECT_TRUE(outcome.has_value()) << outcome.error().message;
+  EXPECT_TRUE(outcome.has_value()) << outcome.error().message();
   EXPECT_TRUE(outcome.has_value() && outcome.value().has_rule);
   return outcome.has_value() && outcome.value().valid;
 }
@@ -1299,7 +1299,7 @@ TEST(XlsbFeatureRecords, RuleFormulasWithFutureFunctionsReadBackAsTheirCalls) {
   sheet.mutable_conditional_formats().push_back(format);
 
   auto xlsb = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   const Workbook loaded = ReadXlsbBytes(xlsb.value());
   const Sheet& back = loaded.sheet(0);
   ASSERT_EQ(back.validations().size(), std::size(kValidations));
@@ -1317,7 +1317,7 @@ TEST(XlsbFeatureRecords, RuleFormulasWithFutureFunctionsReadBackAsTheirCalls) {
   EXPECT_FALSE(ConditionalFormatMatches(loaded, back, 1U, col));
 
   auto again = io::xlsb::write_xlsb(loaded);
-  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
   ExpectNoCallStubs(again.value(), "xlsb -> model -> xlsb");
 }
 
@@ -1340,7 +1340,7 @@ TEST(XlsbFeatureRecords, ExcelSavedValidationLetReadsBackAsItsCall) {
   EXPECT_FALSE(ValidationAccepts(wb, wb.sheet(index), 2U, 4U));
 
   auto saved = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
   ExpectNoCallStubs(saved.value(), "Excel xlsb -> model -> xlsb");
 }
 
@@ -1406,7 +1406,7 @@ TEST(XlsbFeatureRecords, ValidationLetTokensMatchExcel) {
     dv.formula1 = formula;
     sheet.mutable_validations().push_back(dv);
     auto xlsb = io::xlsb::write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
     EXPECT_EQ(ValidationFormulaTokens(xlsb.value()), std::vector<std::string>{tokens});
   }
 }
@@ -1435,7 +1435,7 @@ TEST(XlsbFeatureRecords, SpacesOfARuleFormulaAreKept) {
   sheet.mutable_validations() = {custom, whole};
 
   auto xlsb = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
   const std::string cf_rule = RecordPayload(xlsb.value(), "xl/worksheets/sheet1.bin", io::xlsb::kBrtBeginCFRule);
   EXPECT_NE(cf_rule.find("1c 00 00 00 00 00 00 00 00 00 00 00 ff ff ff ff 1a 00 00 00 1e 01 00 2c 00 00 00 00 ff ff "
                          "1e 01 00 19 40 00 01 42 02 04 00 03 1e 02 00 0d "),
@@ -1472,7 +1472,7 @@ TEST(XlsbFeatureRecords, WhitespaceAheadOfARuleOperandMatchesExcel) {
     format.rules.push_back(std::move(rule));
     sheet.mutable_conditional_formats().push_back(std::move(format));
     auto xlsb = io::xlsb::write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
     const std::string record = RecordPayload(xlsb.value(), "xl/worksheets/sheet1.bin", io::xlsb::kBrtBeginCFRule);
     EXPECT_NE(record.find(tokens), std::string::npos) << record;
     EXPECT_EQ(ReadXlsbBytes(xlsb.value()).sheet(0).conditional_formats().at(0).rules.at(0).formula1.value(), formula);
@@ -1493,7 +1493,7 @@ TEST(XlsbFeatureRecords, CustomValidationClassesFollowHowTheRuleCame) {
     dv.loaded = loaded;
     sheet.mutable_validations().push_back(dv);
     auto xlsb = io::xlsb::write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
     const std::string area = loaded ? "45" : "65";
     EXPECT_EQ(ValidationFormulaTokens(xlsb.value()),
               std::vector<std::string>{area + "0000000002000000000000001e020005191000001e05000d"});
@@ -1514,12 +1514,12 @@ TEST(XlsbFeatureRecords, CustomValidationReadFromXlsbKeepsItsClasses) {
     dv.loaded = loaded;
     sheet.mutable_validations().push_back(dv);
     auto first = io::xlsb::write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+    ASSERT_TRUE(static_cast<bool>(first)) << first.error().message();
     const Workbook reread = ReadXlsbBytes(first.value());
     ASSERT_EQ(reread.sheet(0).validations().size(), 1U);
     EXPECT_FALSE(reread.sheet(0).validations().front().read_classes.empty());
     auto second = io::xlsb::write_xlsb(reread);
-    ASSERT_TRUE(static_cast<bool>(second)) << second.error().message;
+    ASSERT_TRUE(static_cast<bool>(second)) << second.error().message();
     EXPECT_EQ(ValidationFormulaTokens(second.value()), ValidationFormulaTokens(first.value()));
   }
 }
@@ -1549,7 +1549,7 @@ TEST(XlsbFeatureRecords, ListValidationRootTakesReferenceClass) {
     dv.formula1 = formula;
     sheet.mutable_validations().push_back(dv);
     auto xlsb = io::xlsb::write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message();
     const std::vector<std::string> written = ValidationFormulaTokens(xlsb.value());
     ASSERT_EQ(written.size(), 1U);
     const std::string& got = written.front();
@@ -1580,7 +1580,7 @@ TEST(XlsbFeatureRecords, ModelEditsReachTheSavedFile) {
   sheet.mutable_protection().sheet = true;
   sheet.mutable_protection().legacy_password = "CC1A";
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   Workbook back = ReadXlsbBytes(written.value());
   // A saved block lists its rules by priority, so the re-prioritised rule moves last.
   auto& edited_rules = sheet.mutable_conditional_formats().front().rules;
@@ -1618,7 +1618,7 @@ TEST(XlsbFeatureRecords, ModelEditsReachTheSavedFile) {
 TEST(XlsbFeatureRecords, XlsxSourcedFeaturesAreWrittenToXlsb) {
   const Workbook from_xlsx = ReadXlsx("base");
   auto written = io::xlsb::write_xlsb_with_result(from_xlsx);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const Workbook back = ReadXlsbBytes(written.value().bytes);
   EXPECT_EQ(DescribeCf(back.sheet(0)), DescribeCf(from_xlsx.sheet(0)));
   EXPECT_EQ(DescribeDv(back.sheet(0)), DescribeDv(from_xlsx.sheet(0)));
@@ -1632,7 +1632,7 @@ TEST(XlsbFeatureRecords, XlsxSourcedFeaturesAreWrittenToXlsb) {
 /// The `<sheetProtection>` element of the first sheet of an `.xlsx` save of `wb`, empty when there is none.
 std::string XlsxSheetProtection(const Workbook& wb) {
   auto written = io::write_ooxml(wb);
-  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message());
   if (!written) {
     return std::string();
   }
@@ -1665,7 +1665,7 @@ TEST(XlsbFeatureRecords, UnlockedSheetProtectionSurvivesAnXlsbRoundTrip) {
   const std::string expected = XlsxSheetProtection(wb);
   ASSERT_FALSE(expected.empty());
   auto written = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   EXPECT_EQ(written.value().diagnostics.deferred_feature_count, 0U);
   const Workbook back = ReadXlsbBytes(written.value().bytes);
   const SheetProtection& q = back.sheet(0).protection();
@@ -1717,7 +1717,7 @@ TEST(XlsbFeatureRecords, LegacyPasswordSavesAsItsLeadingHexValue) {
                              " lockStructure=\"1\"/>";
 
     auto as_xlsb = io::xlsb::write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message();
     const Workbook from_xlsb = ReadXlsbBytes(as_xlsb.value().bytes);
     EXPECT_TRUE(from_xlsb.sheet(0).protection().enabled);
     EXPECT_TRUE(from_xlsb.sheet(0).protection().sheet);
@@ -1728,9 +1728,9 @@ TEST(XlsbFeatureRecords, LegacyPasswordSavesAsItsLeadingHexValue) {
     EXPECT_EQ(xlsb_ranges[0].password, row.saved);
 
     auto as_xlsx = io::write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message();
     auto from_xlsx = io::read_ooxml(SpanOf(as_xlsx.value()));
-    ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
     const Workbook& back = from_xlsx.value().workbook;
     EXPECT_EQ(back.sheet(0).protection().legacy_password, row.saved);
     EXPECT_EQ(back.workbook_protection_xml(), book);
@@ -1764,12 +1764,12 @@ TEST(XlsbFeatureRecords, FileSharingUserNameIsSavedOnlyWithAReservation) {
     Workbook wb = Workbook::create();
     wb.set_file_sharing_xml(row.set);
     auto as_xlsb = io::xlsb::write_xlsb_with_result(wb);
-    ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message;
+    ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message();
     EXPECT_EQ(ReadXlsbBytes(as_xlsb.value().bytes).file_sharing_xml(), row.saved);
     auto as_xlsx = io::write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message();
     auto from_xlsx = io::read_ooxml(SpanOf(as_xlsx.value()));
-    ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+    ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
     EXPECT_EQ(from_xlsx.value().workbook.file_sharing_xml(), row.saved);
     EXPECT_EQ(wb.file_sharing_xml(), row.set);
   }
@@ -1780,7 +1780,7 @@ TEST(XlsbFeatureRecords, BareSheetProtectionIsCountedAsDeferred) {
   Workbook wb = Workbook::create();
   wb.sheet(0).mutable_protection().enabled = true;
   auto written = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   EXPECT_EQ(written.value().diagnostics.deferred_feature_count, 1U);
   EXPECT_FALSE(ReadXlsbBytes(written.value().bytes).sheet(0).protection().enabled);
 }
@@ -1844,7 +1844,7 @@ TEST(XlsbFeatureRecords, TheX14HalfOfAPivotDataBarIsPivotScoped) {
       format.pivot_scope = pivot;
     }
     auto written = io::xlsb::write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     const std::vector<std::string> heads = RecordPayloads(written.value(), "xl/worksheets/sheet1.bin", 1046);
     ASSERT_FALSE(heads.empty());
     for (const std::string& head : heads) {
@@ -1864,7 +1864,7 @@ TEST(XlsbFeatureRecords, EditedDataBarThresholdsAndShowValueReachTheX14Half) {
   formats[2].rules[0].data_bar->max = {cf::CfvoType::Formula, "$K$1", true};
   formats[3].rules[0].data_bar->show_value = !formats[3].rules[0].data_bar->show_value;
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const Workbook back = ReadXlsbBytes(written.value());
   EXPECT_EQ(DescribeFeatures(back), DescribeFeatures(wb));
   const std::vector<cf::ConditionalFormat>& read = back.sheet(0).conditional_formats();
@@ -1886,13 +1886,13 @@ TEST(XlsbFeatureRecords, MovedDataBarsOfOneBlockShareAnX14Block) {
   formats[0].rules.push_back(formats[1].rules.at(0));
   formats.erase(formats.begin() + 1);
   auto joined = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(joined)) << joined.error().message;
+  ASSERT_TRUE(static_cast<bool>(joined)) << joined.error().message();
   Workbook back = ReadXlsbBytes(joined.value());
   std::vector<cf::ConditionalFormat>& loaded = back.sheet(0).mutable_conditional_formats();
   std::rotate(loaded.begin(), loaded.begin() + 1, loaded.end());
   loaded.back().sqref = {{{20, 7}, {24, 7}}};
   auto moved = io::xlsb::write_xlsb(back);
-  ASSERT_TRUE(static_cast<bool>(moved)) << moved.error().message;
+  ASSERT_TRUE(static_cast<bool>(moved)) << moved.error().message();
   EXPECT_EQ(CountRecords(moved.value(), kPart, 1048), 5U);
   EXPECT_EQ(CountRecords(moved.value(), kPart, 1046), 4U);
   EXPECT_EQ(DescribeFeatures(ReadXlsbBytes(moved.value())), DescribeFeatures(back));
@@ -1908,7 +1908,7 @@ TEST(XlsbFeatureRecords, AMovedDataBarTakesItsX14HalfAlong) {
   std::rotate(formats.begin() + 1, formats.begin() + 2, formats.end());
   formats.back().sqref = {{{20, 7}, {24, 7}}};
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   EXPECT_EQ(CountRecords(written.value(), kPart, 1048), 5U);
   EXPECT_EQ(CountRecords(written.value(), kPart, 1046), 5U);
   const Workbook back = ReadXlsbBytes(written.value());
@@ -1935,7 +1935,7 @@ TEST(XlsbDv14, LoadsToTheModelOfExcelsXlsx) {
   const Workbook from_xlsb = ReadXlsbBytes(ReadFileBytes(M7Path("xlsb")));
   const std::vector<std::uint8_t> xlsx = ReadFileBytes(M7Path("xlsx"));
   auto from_xlsx = io::read_ooxml(SpanOf(xlsx));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   EXPECT_EQ(DescribeFeatures(from_xlsb), DescribeFeatures(from_xlsx.value().workbook));
 
   const std::vector<DataValidation>& dvs = from_xlsb.sheet(1).validations();
@@ -1960,7 +1960,7 @@ TEST(XlsbDv14, EngineSaveRoutesCrossSheetValidationsToDv14) {
   const std::vector<std::uint8_t> source = ReadFileBytes(M7Path("xlsb"));
   const Workbook wb = ReadXlsbBytes(source);
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const auto records = ValidationRecords(written.value(), kM7Sheet3);
   EXPECT_EQ(records, ValidationRecords(source, kM7Sheet3));
   EXPECT_EQ(records[1].size(), 3U);
@@ -1969,7 +1969,7 @@ TEST(XlsbDv14, EngineSaveRoutesCrossSheetValidationsToDv14) {
   const Workbook back = ReadXlsbBytes(written.value());
   EXPECT_EQ(DescribeFeatures(back), DescribeFeatures(wb));
   auto again = io::xlsb::write_xlsb(back);
-  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
   EXPECT_EQ(ValidationRecords(again.value(), kM7Sheet3), records);
 }
 
@@ -2046,7 +2046,7 @@ TEST(XlsbDv14, ValidationWithAnEmptyFormulaSavesTheShapeExcelSaves) {
   for (const Shape& shape : {Shape{"Data!$B$1", "Data!$B$2", 0, kSlot2}, Shape{"Data!$B$1", "Data!$B$2", 1, kSlot1},
                              Shape{"Data!$B$1>0", "", 0, 0U}}) {
     auto written = io::xlsb::write_xlsb(ValidationBook(shape.f1, shape.f2));
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     ASSERT_EQ(RecordPayloads(written.value(), part, kDVal).size(), 0U) << shape.slot << shape.f2;
     io::ZipReader zip;
     ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(written.value()))));
@@ -2074,7 +2074,7 @@ TEST(XlsbDv14, ValidationWithAnEmptyFormulaSavesTheShapeExcelSaves) {
     }
     ASSERT_EQ(seen, 1U);
     auto saved = io::xlsb::write_xlsb(ReadXlsbBytes(io::xlsb::RepackWithEntries(written.value(), {{part, stream}})));
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     const std::vector<std::string> dv14 = RecordPayloads(saved.value(), part, kDVal14);
     const std::vector<std::string> dv = RecordPayloads(saved.value(), part, kDVal);
     if (shape.bits == 0U) {
@@ -2104,7 +2104,7 @@ TEST(XlsbDv14, XlsxValidationWithAnEmptyFirstFormulaSavesFormula2Alone) {
                                                        {"Data!$B$1", "<xm:f>Data!$B$1</xm:f>"}};
   for (const auto& [first, element] : books) {
     auto written = io::write_ooxml(ValidationBook(first, "10"));
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     io::ZipReader zip;
     ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(written.value()))));
     auto body = zip.read_entry(part);
@@ -2116,9 +2116,9 @@ TEST(XlsbDv14, XlsxValidationWithAnEmptyFirstFormulaSavesFormula2Alone) {
     const std::vector<std::uint8_t> patched =
         io::xlsb::RepackWithEntries(written.value(), {{part, std::vector<std::uint8_t>(xml.begin(), xml.end())}});
     auto loaded = io::read_ooxml(SpanOf(patched));
-    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
     auto saved = io::write_ooxml(loaded.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message();
     io::ZipReader saved_zip;
     ASSERT_TRUE(static_cast<bool>(saved_zip.open(SpanOf(saved.value()))));
     auto saved_body = saved_zip.read_entry(part);
@@ -2135,10 +2135,10 @@ TEST(XlsbDv14, XlsxValidationWithAnEmptyFirstFormulaSavesFormula2Alone) {
 TEST(XlsbDv14, XlsxSourcedCrossSheetValidationsAreWrittenAsDv14) {
   const std::vector<std::uint8_t> xlsx = ReadFileBytes(M7Path("xlsx"));
   auto from_xlsx = io::read_ooxml(SpanOf(xlsx));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message();
   const Workbook& wb = from_xlsx.value().workbook;
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const auto records = ValidationRecords(written.value(), kM7Sheet3);
   const auto excel = ValidationRecords(ReadFileBytes(M7Path("xlsb")), kM7Sheet3);
   EXPECT_EQ(records[0], excel[0]);
@@ -2175,7 +2175,7 @@ TEST(XlsbDv14, UnadoptableRecordSurvivesASave) {
   const std::vector<std::string> excel = RecordPayloads(ReadFileBytes(M7Path("xlsb")), kM7Sheet3, kDVal14);
   ASSERT_EQ(excel.size(), 2U);
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   EXPECT_EQ(RecordPayloads(written.value(), kM7Sheet3, kDVal14), (std::vector<std::string>{excel[0], patched}));
   EXPECT_EQ(RecordPayloads(written.value(), kM7Sheet3, kBeginDVals14),
             RecordPayloads(ReadFileBytes(M7Path("xlsb")), kM7Sheet3, kBeginDVals14));
@@ -2183,7 +2183,7 @@ TEST(XlsbDv14, UnadoptableRecordSurvivesASave) {
   const Workbook back = ReadXlsbBytes(written.value());
   EXPECT_EQ(back.sheet(1).validations().size(), 4U);
   auto again = io::xlsb::write_xlsb(back);
-  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
   EXPECT_EQ(RecordPayloads(again.value(), kM7Sheet3, kDVal14), (std::vector<std::string>{excel[0], patched}));
 }
 
@@ -2198,7 +2198,7 @@ TEST(XlsbFeatureRecords, ValidationWithAnEmptySqrefSurvivesASave) {
   dv.formula2 = "10";
   sheet.mutable_validations().push_back(dv);
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
 
   const char* const part = "xl/worksheets/sheet1.bin";
   io::ZipReader zip;
@@ -2225,7 +2225,7 @@ TEST(XlsbFeatureRecords, ValidationWithAnEmptySqrefSurvivesASave) {
   const Workbook back = ReadXlsbBytes(io::xlsb::RepackWithEntries(written.value(), {{part, patched}}));
   EXPECT_TRUE(back.sheet(0).validations().empty());
   auto again = io::xlsb::write_xlsb(back);
-  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
   EXPECT_EQ(RecordPayloads(again.value(), part, kDVal), std::vector<std::string>{patched_payload});
   EXPECT_EQ(RecordPayloads(again.value(), part, kBeginDVals), RecordPayloads(written.value(), part, kBeginDVals));
 }
@@ -2256,7 +2256,7 @@ UnreadValidationBook BookWithMiddleValidationFlags(std::uint32_t mask) {
   UnreadValidationBook out;
   auto written = io::xlsb::write_xlsb(wb);
   if (!written) {
-    ADD_FAILURE() << written.error().message;
+    ADD_FAILURE() << written.error().message();
     return out;
   }
   const char* const part = "xl/worksheets/sheet1.bin";
@@ -2307,7 +2307,7 @@ std::uint32_t ListedValidationCount(const std::vector<std::uint8_t>& xlsb) {
 TEST(XlsbFeatureRecords, UnreadValidationIsSkippedAndItsNeighboursLoad) {
   const UnreadValidationBook book = BookWithAnUnreadValidation();
   auto result = io::xlsb::read_xlsb(SpanOf(book.bytes));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   const std::vector<DataValidation>& dvs = result.value().workbook.sheet(0).validations();
   ASSERT_EQ(dvs.size(), 2U);
   EXPECT_EQ(dvs[0].ranges.at(0).first_col, 2U);
@@ -2321,7 +2321,7 @@ TEST(XlsbFeatureRecords, UnreadValidationIsSkippedAndItsNeighboursLoad) {
 TEST(XlsbFeatureRecords, UnreadValidationKeepsItsPlaceOnSave) {
   const UnreadValidationBook book = BookWithAnUnreadValidation();
   auto written = io::xlsb::write_xlsb(ReadXlsbBytes(book.bytes));
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   EXPECT_EQ(RecordPayloads(written.value(), "xl/worksheets/sheet1.bin", kDVal), book.payloads);
   EXPECT_EQ(ListedValidationCount(written.value()), 3U);
 }
@@ -2332,13 +2332,13 @@ TEST(XlsbFeatureRecords, ValidationAddedBesideAnUnreadOneSaves) {
   Workbook wb = ReadXlsbBytes(book.bytes);
   wb.sheet(0).mutable_validations().push_back(WholeValidation(5, "4", "40"));
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const std::vector<std::string> payloads = RecordPayloads(written.value(), "xl/worksheets/sheet1.bin", kDVal);
   ASSERT_EQ(payloads.size(), 4U);
   EXPECT_EQ(std::vector<std::string>(payloads.begin(), payloads.begin() + 3), book.payloads);
   EXPECT_EQ(ListedValidationCount(written.value()), 4U);
   auto back = io::xlsb::read_xlsb(SpanOf(written.value()));
-  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
   const std::vector<DataValidation>& dvs = back.value().workbook.sheet(0).validations();
   ASSERT_EQ(dvs.size(), 3U);
   EXPECT_EQ(dvs[2].ranges.at(0).first_col, 5U);
@@ -2354,7 +2354,7 @@ TEST(XlsbFeatureRecords, DeletedValidationBesideAnUnreadOneDropsItsSlot) {
   ASSERT_EQ(dvs.size(), 2U);
   dvs.erase(dvs.begin());
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   EXPECT_EQ(RecordPayloads(written.value(), "xl/worksheets/sheet1.bin", kDVal),
             (std::vector<std::string>{book.payloads[2], book.payloads[1]}));
   EXPECT_EQ(ListedValidationCount(written.value()), 2U);
@@ -2400,7 +2400,7 @@ TEST(XlsbFeatureRecords, StrayUidWrapperInTheValidationContainerIsDropped) {
   bytes = WithUidWrapper(bytes, kS1, kDVal, 2, 0x22);
   bytes = WithUidWrapper(bytes, kS1, kEndDVals, 1, 0x33);
   auto result = io::xlsb::read_xlsb(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().workbook.sheet(0).validations().size(), 3U);
   EXPECT_EQ(result.value().skipped_feature_count, 0U);
 }
@@ -2413,11 +2413,11 @@ TEST(XlsbFeatureRecords, KeptValidationRecordKeepsOnlyItsOwnUidWrapper) {
   bytes = WithUidWrapper(bytes, kS1, kDVal, 2, 0x22);
   bytes = WithUidWrapper(bytes, kS1, kEndDVals, 1, 0x33);
   auto result = io::xlsb::read_xlsb(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().workbook.sheet(0).validations().size(), 2U);
   EXPECT_EQ(result.value().skipped_feature_count, 1U);
   auto written = io::xlsb::write_xlsb(result.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   // The sheet's own closing wrapper also carries a uid.
   const std::vector<std::string> uids = RecordPayloads(written.value(), kS1, io::xlsb::kUid);
   for (const int id : {0x11, 0x22, 0x33}) {
@@ -2463,7 +2463,7 @@ TEST(XlsbDv14, StrayUidWrapperInTheX14ContainerIsDropped) {
   bytes = WithUidWrapper(bytes, kM7Sheet3, kDVal14, 2, 0x22);
   bytes = WithUidWrapper(bytes, kM7Sheet3, kEndDVals14, 1, 0x33);
   auto result = io::xlsb::read_xlsb(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().workbook.sheet(1).validations().size(), 5U);
   EXPECT_EQ(result.value().skipped_feature_count, 0U);
 }
@@ -2477,11 +2477,11 @@ TEST(XlsbDv14, KeptX14ValidationRecordKeepsOnlyItsOwnUidWrapper) {
   bytes = WithUidWrapper(bytes, kM7Sheet3, kDVal14, 2, 0x22);
   bytes = WithUidWrapper(bytes, kM7Sheet3, kEndDVals14, 1, 0x33);
   auto result = io::xlsb::read_xlsb(SpanOf(bytes));
-  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
   EXPECT_EQ(result.value().workbook.sheet(1).validations().size(), 4U);
   EXPECT_EQ(result.value().skipped_feature_count, 1U);
   auto written = io::xlsb::write_xlsb(result.value().workbook);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const std::vector<std::string> uids = RecordPayloads(written.value(), kM7Sheet3, io::xlsb::kUid);
   for (const int id : {0x22, 0x33}) {
     const std::string uid = Hex(SpanOf(std::vector<std::uint8_t>(16, static_cast<std::uint8_t>(id))));
@@ -2497,7 +2497,7 @@ TEST(XlsbFeatureRecords, ValidationFlagBitsExcelIgnoresLoadAndSaveClear) {
     SCOPED_TRACE(mask);
     const UnreadValidationBook book = BookWithMiddleValidationFlags(mask);
     auto result = io::xlsb::read_xlsb(SpanOf(book.bytes));
-    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message();
     const std::vector<DataValidation>& dvs = result.value().workbook.sheet(0).validations();
     ASSERT_EQ(dvs.size(), 3U);
     EXPECT_EQ(dvs[1].type, 1U);
@@ -2506,7 +2506,7 @@ TEST(XlsbFeatureRecords, ValidationFlagBitsExcelIgnoresLoadAndSaveClear) {
     EXPECT_EQ(dvs[1].formula2, "20");
     EXPECT_EQ(result.value().skipped_feature_count, 0U);
     auto written = io::xlsb::write_xlsb(result.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     const std::vector<std::string> payloads = RecordPayloads(written.value(), "xl/worksheets/sheet1.bin", kDVal);
     ASSERT_EQ(payloads.size(), 3U);
     EXPECT_EQ(LoadU32(payloads[1], 0U), LoadU32(payloads[0], 0U));
@@ -2537,7 +2537,7 @@ TEST(XlsbFeatureRecords, ListSourceOpeningWithATextMatchesExcel) {
     list.formula1 = c.source;
     sheet.mutable_validations().push_back(list);
     auto written = io::xlsb::write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     const std::string part = "xl/worksheets/sheet1.bin";
     const std::vector<std::string> payloads = RecordPayloads(written.value(), part, kDVal);
     ASSERT_EQ(payloads.size(), 1U);
@@ -2561,14 +2561,14 @@ TEST(XlsbFeatureRecords, ListSourceOpeningWithATextMatchesExcel) {
     for (const std::vector<std::uint8_t>& bytes :
          {written.value(), io::xlsb::RepackWithEntries(written.value(), {{part, flipped}})}) {
       auto back = io::xlsb::read_xlsb(SpanOf(bytes));
-      ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+      ASSERT_TRUE(static_cast<bool>(back)) << back.error().message();
       EXPECT_EQ(back.value().skipped_feature_count, 0U);
       ASSERT_EQ(back.value().workbook.sheet(0).validations().size(), 1U);
       EXPECT_EQ(back.value().workbook.sheet(0).validations()[0].formula1, c.read);
       auto xlsx = io::write_ooxml(back.value().workbook);
-      ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+      ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message();
       auto again = io::read_ooxml(SpanOf(xlsx.value()));
-      ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+      ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
       EXPECT_EQ(again.value().workbook.sheet(0).validations().size(), 1U);
     }
   }
@@ -2599,7 +2599,7 @@ TEST(XlsbFeatureRecords, EmptyRuleFormulaIsWrittenAndReadAsAbsent) {
   format.rules.push_back(one_bound);
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const Workbook back = ReadXlsbBytes(written.value());
   const auto& rules = back.sheet(0).conditional_formats().at(0).rules;
   ASSERT_EQ(rules.size(), 3U);
@@ -2617,7 +2617,7 @@ std::vector<std::string> PayloadsAfterEdit(const std::vector<std::uint8_t>& xlsb
   Workbook wb = ReadXlsbBytes(xlsb);
   EXPECT_TRUE(edit(wb));
   auto written = io::xlsb::write_xlsb(wb);
-  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message());
   return written ? RecordPayloads(written.value(), part, type) : std::vector<std::string>{};
 }
 
@@ -2658,7 +2658,7 @@ TEST(XlsbFeatureRecords, KeptValidationRecordMovesWithARowInsert) {
   sheet.mutable_validations().push_back(WholeValidation(3, "$A$5", "A6"));
   sheet.mutable_validations().push_back(WholeValidation(4, "3", "30"));
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   ExpectKeptRecordMovesWithTheModel(written.value(), kS1, kDVal, 2, 0, 0x0FU, InsertTwoTopRows);
 }
 
@@ -2681,7 +2681,7 @@ TEST(XlsbFeatureRecords, KeptLegacyFormatBlockMovesWithARowInsert) {
   format.rules.push_back(BetweenRule("$A$5", "A6"));
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   // An unknown iType in the rule keeps the whole block.
   ExpectKeptRecordMovesWithTheModel(written.value(), kS1, io::xlsb::kBrtBeginCFRule, 1, 0, 0x40U, InsertTwoTopRows);
   const std::vector<std::uint8_t> unread =
@@ -2719,7 +2719,7 @@ TEST(XlsbFeatureRecords, KeptValidationRangesFollowEveryEdit) {
     dv.ranges = {c.range};
     sheet.mutable_validations().push_back(dv);
     auto written = io::xlsb::write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     ExpectKeptRecordMovesWithTheModel(written.value(), kS1, kDVal, 1, 0, 0x0FU, c.edit);
   }
 }
@@ -2735,7 +2735,7 @@ TEST(XlsbFeatureRecords, KeptValidationOnDeletedRowsGoes) {
     sheet.mutable_validations().push_back(dv);
   }
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   std::vector<std::uint8_t> bytes = written.value();
   for (const std::size_t ordinal : {std::size_t{1}, std::size_t{2}, std::size_t{3}}) {
     bytes = WithPayloadBits(bytes, kS1, kDVal, ordinal, 0, 0x0FU);
@@ -2791,7 +2791,7 @@ TEST(XlsbFeatureRecords, KeptLegacyFormatBlockFollowsACellShiftAsItsRulesDo) {
     format.rules.push_back(rule);
     wb.sheet(0).mutable_conditional_formats().push_back(format);
     auto written = io::xlsb::write_xlsb(wb);
-    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
     // A set reserved field keeps the block and leaves its rule kind readable.
     const std::vector<std::uint8_t> unread =
         WithPayloadBits(written.value(), kS1, io::xlsb::kBrtBeginCFRule, 1, 20, 0x01U);
@@ -2814,7 +2814,7 @@ TEST(XlsbFeatureRecords, KeptValidationWithAnUnknownTokenMovesItsRangeOnly) {
   Sheet& sheet = wb.sheet(wb.add_sheet("S1"));
   sheet.mutable_validations().push_back(WholeValidation(2, "$A$5", "A6"));
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   // The first token of formula1 is at payload offset 44.
   const std::vector<std::uint8_t> bytes = WithPayloadBits(written.value(), kS1, kDVal, 1, 44, 0x3FU);
   const std::string before = RecordPayloads(bytes, kS1, kDVal).at(0);
@@ -2857,7 +2857,7 @@ TEST(XlsbFeatureRecords, KeptRecordsFollowARowATableResizeMoves) {
   format.rules.push_back(BetweenRule("1", "5"));
   wb.sheet(0).mutable_conditional_formats().push_back(format);
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const auto shrink = [](Workbook& book) { return static_cast<bool>(book.resize_table(0, MergeRange{0, 0, 4, 1})); };
   ExpectKeptRecordMovesWithTheModel(written.value(), kS1, kDVal, 1, 0, 0x0FU, shrink);
   const std::vector<std::uint8_t> unread =
@@ -2881,7 +2881,7 @@ TEST(XlsbFeatureRecords, KeptRuleFormulasReadTheirOwnRowAfterATableResize) {
   format.rules.push_back(BetweenRule("A5", "$B5"));
   wb.sheet(0).mutable_conditional_formats().push_back(format);
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const auto shrink = [](Workbook& book) { return static_cast<bool>(book.resize_table(0, MergeRange{0, 0, 4, 1})); };
   const auto untouched = [](Workbook&) { return true; };
   ExpectKeptRecordMovesWithTheModel(written.value(), kS1, kDVal, 1, 0, 0x0FU, shrink);
@@ -2909,7 +2909,7 @@ TEST(XlsbFeatureRecords, AboveAverageDeviationsRoundTrip) {
   }
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const Workbook back = ReadXlsbBytes(written.value());
   const auto& rules = back.sheet(0).conditional_formats().at(0).rules;
   ASSERT_EQ(rules.size(), 4U);
@@ -2920,7 +2920,7 @@ TEST(XlsbFeatureRecords, AboveAverageDeviationsRoundTrip) {
     EXPECT_EQ(rules[i].above_average, expected[i] != 4.0);
   }
   auto again = io::xlsb::write_xlsb(back);
-  EXPECT_TRUE(static_cast<bool>(again)) << again.error().message;
+  EXPECT_TRUE(static_cast<bool>(again)) << again.error().message();
 }
 
 // A deviation of 0 is written as none, and equalAverage beside a deviation is left out, as neither changes the rule.
@@ -2941,7 +2941,7 @@ TEST(XlsbFeatureRecords, AboveAverageSettingsWithoutEffectAreLeftOut) {
   format.rules.push_back(both);
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const Workbook back = ReadXlsbBytes(written.value());
   const auto& rules = back.sheet(0).conditional_formats().at(0).rules;
   ASSERT_EQ(rules.size(), 2U);
@@ -2957,7 +2957,7 @@ TEST(XlsbDv14, ContainerAttributesStayOnAKeptMainContainer) {
   Workbook wb = ReadXlsbBytes(ReadFileBytes(M7Path("xlsb")));
   wb.sheet(1).set_validations_extra_attrs(" disablePrompts=\"1\"");
   auto written = io::xlsb::write_xlsb(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message();
   const std::vector<std::string> heads14 = RecordPayloads(written.value(), kM7Sheet3, kBeginDVals14);
   ASSERT_EQ(heads14.size(), 1U);
 
@@ -2984,7 +2984,7 @@ TEST(XlsbDv14, ContainerAttributesStayOnAKeptMainContainer) {
   EXPECT_EQ(back.sheet(1).validations().size(), 2U);
   EXPECT_EQ(back.sheet(1).validations_extra_attrs(), " disablePrompts=\"1\"");
   auto again = io::xlsb::write_xlsb(back);
-  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message();
   EXPECT_EQ(RecordPayloads(again.value(), kM7Sheet3, kBeginDVals),
             RecordPayloads(written.value(), kM7Sheet3, kBeginDVals));
   EXPECT_EQ(RecordPayloads(again.value(), kM7Sheet3, kBeginDVals14), heads14);

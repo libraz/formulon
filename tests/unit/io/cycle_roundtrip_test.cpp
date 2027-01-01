@@ -619,7 +619,7 @@ TEST(CycleLoad, IndirectReaderIsObservedBeforeFirstEvaluation) {
 
   const eval::SheetCellRange viewport{0U, 0U, 0U, 1U, 1U};
   auto stats = wb.partial_recalc(eval::default_registry(), viewport);
-  ASSERT_TRUE(static_cast<bool>(stats)) << (stats ? "" : stats.error().message);
+  ASSERT_TRUE(static_cast<bool>(stats)) << (stats ? "" : stats.error().message());
   EXPECT_GT(stats.value().observed_cells, 0U);
   EXPECT_EQ(Number(wb, 0U, 0U, 1U), 41.0);
   EXPECT_EQ(CycleMembers(wb), (CellSet{Node(0U, 0U, 0U)}));
