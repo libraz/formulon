@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -44,6 +45,7 @@
 #include "styles.h"
 #include "tests/oracle/json_reader.h"
 #include "utils/a1_ref.h"
+#include "utils/date_time.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/status_macros.h"
@@ -1329,10 +1331,15 @@ Expected<Workbook, Error> load_workbook_file(const std::string& path) {
   return read_workbook_bytes(bytes, ends_with(path, ".xlsb"));
 }
 
-/// Builds Formulon's workbook for one case spec (see the chart track in tests/oracle/README.md).
-Expected<Workbook, Error> build_chart_case(const JsonValue& spec, const std::string& fixtures_dir) {
+/// Builds Formulon's workbook for one case spec (see the chart track in tests/oracle/README.md); `now`, when given,
+/// pins its clock.
+Expected<Workbook, Error> build_chart_case(const JsonValue& spec, const std::string& fixtures_dir,
+                                           std::optional<date_time::CivilTime> now) {
   if (const std::string fixture = str_or(spec, "fixture", ""); !fixture.empty()) {
     ASSIGN_OR_RETURN(Workbook wb, load_workbook_file(fixtures_dir + "/" + fixture));
+    if (now.has_value()) {
+      wb.set_pinned_now(*now);
+    }
     const JsonValue* target = member(spec, "target");
     if (target == nullptr) {
       return invalid("an edit case needs a 'target'");
@@ -1349,6 +1356,9 @@ Expected<Workbook, Error> build_chart_case(const JsonValue& spec, const std::str
 
   Workbook wb = Workbook::create_empty();
   wb.set_excel_profile(mac_365_ja_jp_profile());
+  if (now.has_value()) {
+    wb.set_pinned_now(*now);
+  }
   bool wrote_formula = false;
   RETURN_IF_ERROR(build_sheets(wb, spec, &wrote_formula));
   RETURN_IF_ERROR(define_names(wb, spec));
@@ -1520,7 +1530,7 @@ int main(int argc, char** argv) {
       if (id == nullptr || !id->is_string() || id->as_string() != case_id || spec == nullptr) {
         continue;
       }
-      auto wb = co::build_chart_case(*spec, fixtures);
+      auto wb = co::build_chart_case(*spec, fixtures, std::nullopt);
       if (!wb) {
         return fail(wb.error());
       }

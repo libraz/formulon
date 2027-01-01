@@ -15,12 +15,15 @@
 #include <cstdlib>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "tests/oracle/capture_clock.h"
 #include "tests/oracle/json_reader.h"
+#include "utils/date_time.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "workbook.h"
@@ -32,7 +35,8 @@ namespace chart_oracle {
 
 // Defined in chart_model_dump.cpp.
 Expected<Workbook, Error> read_workbook_bytes(const std::vector<std::uint8_t>& bytes, bool xlsb);
-Expected<Workbook, Error> build_chart_case(const JsonValue& spec, const std::string& fixtures_dir);
+Expected<Workbook, Error> build_chart_case(const JsonValue& spec, const std::string& fixtures_dir,
+                                           std::optional<date_time::CivilTime> now);
 Expected<std::string, Error> dump_charts_json(const Workbook& wb, const std::vector<std::string>& views);
 
 namespace {
@@ -43,7 +47,8 @@ struct ChartCase {
   std::vector<std::string> views;
   JsonValue spec;
   JsonValue expect;
-  std::string skipped;  ///< Reason the golden recorded in place of `expect`.
+  JsonValue environment;  ///< The suite's environment record; states the capture time.
+  std::string skipped;    ///< Reason the golden recorded in place of `expect`.
 };
 
 /// `{case_id: reason}` from the divergence projection CMake emits, so an entry
@@ -97,6 +102,7 @@ std::vector<ChartCase> LoadCases() {
     const JsonValue* name = root.find("name");
     const JsonValue* views = root.find("views");
     const JsonValue* cases = root.find("cases");
+    const JsonValue* environment = root.find("environment");
     if (name == nullptr || views == nullptr || cases == nullptr) {
       ADD_FAILURE() << path << ": golden needs name, views and cases";
       continue;
@@ -116,6 +122,7 @@ std::vector<ChartCase> LoadCases() {
       }
       out.push_back(ChartCase{name->as_string(), id->as_string(), view_names, *spec,
                               expect != nullptr ? *expect : JsonValue(),
+                              environment != nullptr ? *environment : JsonValue(),
                               skipped != nullptr && skipped->is_string() ? skipped->as_string() : std::string()});
     }
   }
@@ -199,7 +206,9 @@ TEST_P(ChartOracleTest, MatchesExcel) {
   if (!c.skipped.empty()) {
     GTEST_SKIP() << "divergence.yaml skip-oracle: " << c.skipped;
   }
-  auto built = build_chart_case(c.spec, FORMULON_CHART_FIXTURES_DIR);
+  const auto captured = capture_clock(c.environment);
+  ASSERT_TRUE(static_cast<bool>(captured)) << c.suite << ": " << captured.error().message;
+  auto built = build_chart_case(c.spec, FORMULON_CHART_FIXTURES_DIR, captured.value());
   ASSERT_TRUE(static_cast<bool>(built)) << built.error().message;
   auto bytes = built.value().save();
   ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;

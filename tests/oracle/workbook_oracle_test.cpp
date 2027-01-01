@@ -39,6 +39,7 @@
 #include "pivot/pivot_locale.h"
 #include "print/pagination.h"
 #include "print/print_area.h"
+#include "tests/oracle/capture_clock.h"
 #include "tests/oracle/json_reader.h"
 #include "tests/oracle/roundtrip_authoring.h"
 #include "tests/oracle/workbook_builder.h"
@@ -448,6 +449,9 @@ TEST_P(WorkbookOracleTest, Matches) {
         << "invalid workbook oracle variant profile: " << param.variant;
   }
 
+  const auto captured = capture_clock(param.environment);
+  ASSERT_TRUE(static_cast<bool>(captured)) << param.source_file << ": " << captured.error().message;
+
   // --- round-trip path -----------------------------------------------------
   // Author the same fixture the capture authored, save it, read those bytes
   // back, and diff what Formulon resolved them to against what Excel
@@ -471,7 +475,7 @@ TEST_P(WorkbookOracleTest, Matches) {
   // Rebuild the workbook from the declarative spec, paginate the named
   // sheet, and diff the `PaginationResult` against `expect.print`.
   if (has_print) {
-    auto built_or = build_print_from_spec(param.spec, profile);
+    auto built_or = build_print_from_spec(param.spec, profile, captured.value());
     ASSERT_TRUE(static_cast<bool>(built_or)) << "build_print_from_spec failed: " << built_or.error().message;
     const BuiltPrint& built = built_or.value();
 
@@ -506,7 +510,7 @@ TEST_P(WorkbookOracleTest, Matches) {
   // --- pivot path ----------------------------------------------------------
   // Rebuild the pivot from the declarative spec, evaluate + layout it, and
   // diff the rendered grid (anchor-relative) against `expect.pivot.grid`.
-  auto built_or = build_pivot_from_spec(param.spec, profile);
+  auto built_or = build_pivot_from_spec(param.spec, profile, captured.value());
   ASSERT_TRUE(static_cast<bool>(built_or)) << "build_pivot_from_spec failed: " << built_or.error().message;
   BuiltPivot built = std::move(built_or.value());
 
@@ -517,7 +521,8 @@ TEST_P(WorkbookOracleTest, Matches) {
   // (getpivotdata_lazy.cpp, c_api/parts/pivot_layout.cpp) pass them here.
   const pivot::PivotLayoutOptions layout_options =
       pivot::pivot_layout_options_for(built.workbook->excel_profile(), built.workbook->text_index_unit());
-  auto result_or = pivot::evaluate(built.table, built.cache, layout_options);
+  auto result_or =
+      pivot::evaluate(built.table, built.cache, layout_options, pivot::PivotFilterEnv{built.workbook->pinned_now()});
   ASSERT_TRUE(static_cast<bool>(result_or)) << "pivot::evaluate failed: " << result_or.error().message;
 
   auto cells_or = pivot::layout(built.table, result_or.value(), layout_options);

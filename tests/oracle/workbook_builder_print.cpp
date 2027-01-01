@@ -250,7 +250,8 @@ Expected<std::vector<std::uint32_t>, Error> uint_list(const JsonValue& block, co
 
 }  // namespace
 
-Expected<BuiltPrint, Error> build_print_from_spec(const JsonValue& spec, ExcelProfile profile) {
+Expected<BuiltPrint, Error> build_print_from_spec(const JsonValue& spec, ExcelProfile profile,
+                                                  std::optional<date_time::CivilTime> now) {
   if (!spec.is_object()) {
     return invalid("workbook spec must be an object");
   }
@@ -260,7 +261,7 @@ Expected<BuiltPrint, Error> build_print_from_spec(const JsonValue& spec, ExcelPr
   }
   const JsonValue& print = *print_v;
 
-  ASSIGN_OR_RETURN(std::unique_ptr<Workbook> workbook, build_workbook(spec, profile));
+  ASSIGN_OR_RETURN(std::unique_ptr<Workbook> workbook, build_workbook(spec, profile, now));
 
   // --- target sheet --------------------------------------------------------
   const JsonValue* sheet_v = print.find("sheet");

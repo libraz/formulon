@@ -1021,6 +1021,23 @@ TEST(WorkbookBuilder, SheetIndicesFollowDeclarationOrderNotSheetName) {
   EXPECT_EQ(built.sheet_index, 1U);
 }
 
+// The workbook keeps the clock it is given, so its formulas date from the capture and not from the run.
+TEST(WorkbookBuilder, TheGivenClockDatesTheFormulas) {
+  auto spec = parse_json(R"json({
+    "sheets": {"Data": {"A1": {"kind": "formula", "formula": "=TODAY()"}}},
+    "print": {"sheet": "Data"}
+  })json");
+  ASSERT_TRUE(spec.has_value()) << spec.error().message;
+
+  auto built =
+      build_print_from_spec(spec.value(), win_365_ja_jp_profile(), date_time::CivilTime{{2020, 1U, 1U}, {12U, 0U, 0U}});
+  ASSERT_TRUE(static_cast<bool>(built)) << built.error().message;
+  const Cell* cell = built.value().workbook->sheet(0).cell_at(0U, 0U);
+  ASSERT_NE(cell, nullptr);
+  ASSERT_TRUE(cell->cached_value.is_number());
+  EXPECT_EQ(cell->cached_value.as_number(), 43831.0);
+}
+
 TEST(CaptureClock, ReadsTheTimeAGoldenStates) {
   auto record = parse_json(R"json({"generated_at": "2026-10-09T13:23:35Z"})json");
   ASSERT_TRUE(record.has_value()) << record.error().message;

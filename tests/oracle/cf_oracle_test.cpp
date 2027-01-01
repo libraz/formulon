@@ -36,8 +36,10 @@
 #include "eval/function_registry.h"
 #include "gtest/gtest.h"
 #include "sheet.h"
+#include "tests/oracle/capture_clock.h"
 #include "tests/oracle/json_reader.h"
 #include "utils/arena.h"
+#include "utils/date_time.h"
 #include "value.h"
 
 #ifndef FORMULON_CF_GOLDEN_DIR
@@ -87,6 +89,22 @@ const std::vector<JsonValue>* GoldenCellsFor(std::string_view case_id, std::stri
     }
   }
   return nullptr;
+}
+
+// The capture time of the CF goldens, which their provenance record states for all suites.
+date_time::CivilTime CfCaptureClock() {
+  const std::string path = std::string(FORMULON_CF_GOLDEN_DIR) + "/PROVENANCE.json";
+  auto parsed = ::formulon::tests::oracle::parse_json_file(path);
+  if (!parsed.has_value()) {
+    ADD_FAILURE() << "failed to load " << path << ": " << parsed.error().message;
+    return {};
+  }
+  const auto captured = ::formulon::tests::oracle::capture_clock(parsed.value());
+  if (!captured.has_value()) {
+    ADD_FAILURE() << path << ": " << captured.error().message;
+    return {};
+  }
+  return captured.value();
 }
 
 std::optional<CFMatchKind> CFMatchKindFromString(const std::string& s) {
@@ -155,7 +173,7 @@ constexpr int kColorChannelTolerance = 0;
 struct CFOracleHarness {
   Sheet sheet{"Sheet1"};
   Arena arena;
-  eval::EvalContext eval_ctx{sheet};
+  eval::EvalContext eval_ctx = eval::EvalContext(sheet).with_pinned_now(CfCaptureClock());
 
   CFHost MakeHost() {
     CFHost host;

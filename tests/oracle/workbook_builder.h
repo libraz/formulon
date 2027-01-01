@@ -113,6 +113,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -120,6 +121,7 @@
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "tests/oracle/json_reader.h"
+#include "utils/date_time.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "workbook.h"
@@ -152,8 +154,9 @@ struct FormulaProbeResult {
 /// `spec` must be a JSON object carrying a `sheets` block (sheet-name ->
 /// {A1 -> value}) and a `pivot` block (shape documented at the top of
 /// this header). `profile` is applied to the workbook before any formula
-/// cells are recalculated. The returned `BuiltPivot` is ready to feed into
-/// `pivot::evaluate` and `pivot::layout`.
+/// cells are recalculated, and `now`, when given, pins its clock. The
+/// returned `BuiltPivot` is ready to feed into `pivot::evaluate` and
+/// `pivot::layout`.
 ///
 /// Errors (all `FormulonErrorCode::kInvalidArgument`):
 ///   * `spec` is not an object, or has no `pivot` block.
@@ -161,7 +164,8 @@ struct FormulaProbeResult {
 ///   * a `source` / `anchor` address fails to parse.
 ///   * a declared row / col / data field name is not a source header.
 ///   * an `agg` string is not one of the recognised aggregation names.
-Expected<BuiltPivot, Error> build_pivot_from_spec(const JsonValue& spec, ExcelProfile profile);
+Expected<BuiltPivot, Error> build_pivot_from_spec(const JsonValue& spec, ExcelProfile profile,
+                                                  std::optional<date_time::CivilTime> now = std::nullopt);
 
 /// Attaches the built pivot to its workbook, evaluates every
 /// `pivot.formula_probes` entry, and returns the resulting cell values.
@@ -194,8 +198,8 @@ struct BuiltPrint {
 /// `_xlnm.Print_Area` / `_xlnm.Print_Titles` defined names; its
 /// `page_setup` / `manual_breaks` are written into the sheet's
 /// `SheetPrintSettings`. `profile` is applied to the workbook before any
-/// formula cells are recalculated. The returned `BuiltPrint` is ready to
-/// feed into `print::paginate`.
+/// formula cells are recalculated, and `now`, when given, pins its clock.
+/// The returned `BuiltPrint` is ready to feed into `print::paginate`.
 ///
 /// Errors (all `FormulonErrorCode::kInvalidArgument`):
 ///   * `spec` is not an object, or has no `print` block.
@@ -204,7 +208,8 @@ struct BuiltPrint {
 ///   * a `print_area` / `print_titles` / `manual_breaks` token fails to
 ///     parse.
 ///   * a `page_setup` field has the wrong JSON type.
-Expected<BuiltPrint, Error> build_print_from_spec(const JsonValue& spec, ExcelProfile profile);
+Expected<BuiltPrint, Error> build_print_from_spec(const JsonValue& spec, ExcelProfile profile,
+                                                  std::optional<date_time::CivilTime> now = std::nullopt);
 
 }  // namespace oracle
 }  // namespace tests

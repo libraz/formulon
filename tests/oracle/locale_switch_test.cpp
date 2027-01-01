@@ -19,7 +19,9 @@
 
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
+#include "tests/oracle/capture_clock.h"
 #include "tests/oracle/oracle_test_support.h"
+#include "utils/date_time.h"
 
 #ifndef FORMULON_ORACLE_SWITCH_TARGETS
 #define FORMULON_ORACLE_SWITCH_TARGETS ""
@@ -42,6 +44,7 @@ constexpr std::uint32_t kCaseCol = 25U;
 struct SwitchTarget {
   std::string id;
   ExcelProfile profile;
+  date_time::CivilTime captured;                           // when the golden was captured
   std::map<std::string, const JsonValue*> expect_by_case;  // absent = skipped there
   std::vector<OracleCase> cases;                           // owns the JSON the map points into
 };
@@ -83,6 +86,12 @@ std::vector<SwitchTarget> load_targets() {
         load_skip_file(bar == std::string::npos ? std::string() : entry.substr(bar + 1));
     t.cases = load_oracle_cases(std::string(FORMULON_ORACLE_TARGETS_DIR) + "/" + t.id + "/golden", "",
                                 [](const std::string& suite) { return suite == kSuite; });
+    const auto captured = capture_clock(t.cases.empty() ? JsonValue() : t.cases.front().environment);
+    if (!captured) {
+      ADD_FAILURE() << t.id << ": " << captured.error().message;
+      continue;
+    }
+    t.captured = captured.value();
     for (const OracleCase& c : t.cases) {
       if (c.suite != kSuite || !c.skipped_reason.empty() || skips.count(c.case_id) != 0U) {
         continue;
@@ -166,6 +175,7 @@ TEST(OracleLocaleSwitch, EveryLocaleTransitionMatchesTheTargetGolden) {
     for (std::size_t i = 0U; i < sequence.size(); ++i) {
       const SwitchTarget& t = targets[sequence[i]];
       wb.set_excel_profile(t.profile);
+      wb.set_pinned_now(t.captured);
       ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
       const auto expect = t.expect_by_case.find(c.case_id);
       if (expect == t.expect_by_case.end()) {
