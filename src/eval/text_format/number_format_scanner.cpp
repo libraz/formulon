@@ -191,6 +191,27 @@ void append_raw(std::string& out, std::string_view fmt, std::size_t begin, std::
 
 }  // namespace
 
+bool keyword_at(std::string_view s, std::size_t i, std::string_view word) noexcept {
+  if (word.empty() || !strings::case_insensitive_starts_with(s.substr(i), word)) {
+    return false;
+  }
+  const std::size_t end = i + word.size();
+  return !strings::is_ascii_alpha(word.back()) || end >= s.size() || !strings::is_ascii_alpha(s[end]);
+}
+
+char letter_run(std::string_view body) noexcept {
+  if (body.empty() || !strings::is_ascii_alpha(body.front())) {
+    return '\0';
+  }
+  const char unit = strings::ascii_to_lower(body.front());
+  for (const char c : body) {
+    if (strings::ascii_to_lower(c) != unit) {
+      return '\0';
+    }
+  }
+  return unit;
+}
+
 std::size_t utf8_scalar_width(std::string_view fmt, std::size_t i) noexcept {
   return decode_utf8(fmt, i).width;
 }

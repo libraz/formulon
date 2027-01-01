@@ -21,29 +21,6 @@ bool is_digit_placeholder(char c) noexcept {
   return c == '0' || c == '#' || c == '?';
 }
 
-// `word` at `s[i]`, not followed by an ASCII letter when it ends in one.
-bool keyword_at(std::string_view s, std::size_t i, std::string_view word) noexcept {
-  if (word.empty() || !strings::case_insensitive_starts_with(s.substr(i), word)) {
-    return false;
-  }
-  const std::size_t end = i + word.size();
-  return !strings::is_ascii_alpha(word.back()) || end >= s.size() || !strings::is_ascii_alpha(s[end]);
-}
-
-// Lower-cased letter of a body made of one repeated ASCII letter; '\0' otherwise.
-char letter_run(std::string_view body) noexcept {
-  if (body.empty() || !strings::is_ascii_alpha(body.front())) {
-    return '\0';
-  }
-  const char unit = strings::ascii_to_lower(body.front());
-  for (const char c : body) {
-    if (strings::ascii_to_lower(c) != unit) {
-      return '\0';
-    }
-  }
-  return unit;
-}
-
 // Format letter an alias spelling at `s[i]` stands for, with its byte length; '\0' when none starts there.
 char alias_at(std::string_view s, std::size_t i, const LocaleFacts& facts, std::size_t* len) noexcept {
   for (const FormatLetterAlias& alias : facts.format_letter_aliases) {

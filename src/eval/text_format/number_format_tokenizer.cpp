@@ -119,35 +119,18 @@ struct BracketState {
 // Anything else (`[>100]`, unknown qualifiers) still trips the invalid-bracket flag and surfaces as #VALUE!.
 bool tokenize_bracket(std::string_view fmt, std::size_t& i, Section& out, BracketState& st) {
   const std::size_t body_begin = i + 1;
-  std::size_t j = i + 1;
-  while (j < fmt.size() && fmt[j] != ']') {
-    ++j;
-  }
-  if (j == fmt.size()) {
+  const std::size_t j = fmt.find(']', body_begin);
+  if (j == std::string_view::npos) {
     out.has_invalid_bracket = true;
     return false;
   }
   const std::string_view body = fmt.substr(body_begin, j - body_begin);
   i = j + 1;
   // Elapsed time markers: any run of `h`, `m`, or `s` (case-insensitive).
-  bool all_h = !body.empty();
-  bool all_m = !body.empty();
-  bool all_s = !body.empty();
-  for (char ch : body) {
-    const char lo = strings::ascii_to_lower(ch);
-    if (lo != 'h') {
-      all_h = false;
-    }
-    if (lo != 'm') {
-      all_m = false;
-    }
-    if (lo != 's') {
-      all_s = false;
-    }
-  }
-  if (all_h) {
+  const char unit = letter_run(body);
+  if (unit == 'h') {
     push_plain_token(out.tokens, Tok::DateElapsedH, body.size());
-  } else if (all_m) {
+  } else if (unit == 'm') {
     push_plain_token(out.tokens, Tok::DateElapsedM, body.size());
   } else if (!body.empty() && body.front() == '$') {
     // Locale-currency marker. Form: `[$<symbol>-<lcid>]` or `[$<symbol>]`
@@ -160,13 +143,8 @@ bool tokenize_bracket(std::string_view fmt, std::size_t& i, Section& out, Bracke
     // `body_begin` points at the `$` in `fmt`; the symbol bytes start
     // at `body_begin + 1` and run until either `-` or the end of body.
     const std::size_t sym_begin = body_begin + 1;
-    std::size_t sym_end = sym_begin + (body.size() - 1);
-    for (std::size_t k = 1; k < body.size(); ++k) {
-      if (body[k] == '-') {
-        sym_end = body_begin + k;
-        break;
-      }
-    }
+    const std::size_t dash = body.find('-');
+    const std::size_t sym_end = body_begin + (dash == std::string_view::npos ? body.size() : dash);
     push_literal_token(out.tokens, sym_begin, sym_end);
     // One tag per section (locale_tokens.lcid_parse_variants).
     if (st.saw_tag) {
@@ -179,7 +157,7 @@ bool tokenize_bracket(std::string_view fmt, std::size_t& i, Section& out, Bracke
         out.has_invalid_bracket = true;
       }
     }
-  } else if (all_s) {
+  } else if (unit == 's') {
     push_plain_token(out.tokens, Tok::DateElapsedS, body.size());
   } else if (is_color_specifier(body)) {
     // Named colour (`[Red]`) or indexed colour (`[Color12]`). Excel discards
@@ -222,23 +200,18 @@ void flag_invalid_numeric_text(Section& out, bool bare_digit, std::size_t after_
   // A colon before a digit placeholder outside a date section is #VALUE! (locale_tokens.text_colon_before_digit).
   bool colon_before_digit = false;
   bool date_section = false;
+  bool has_at = false;
   for (std::size_t k = 0; k < toks.size(); ++k) {
     const Tok kind = toks[k].kind;
     date_section = date_section || is_date_tok(kind);
-    colon_before_digit =
-        colon_before_digit ||
-        (k >= after_colon && (kind == Tok::DigitZero || kind == Tok::DigitOpt || kind == Tok::DigitPad));
+    has_at = has_at || kind == Tok::At;
+    colon_before_digit = colon_before_digit || (k >= after_colon && is_digit_placeholder(kind));
   }
   if (colon_before_digit && !date_section) {
     out.has_invalid_bracket = true;
   }
-  if (bare_digit) {
-    for (const Token& tk : toks) {
-      if (tk.kind == Tok::At) {
-        out.has_invalid_bracket = true;
-        break;
-      }
-    }
+  if (bare_digit && has_at) {
+    out.has_invalid_bracket = true;
   }
 }
 
@@ -300,11 +273,8 @@ TokenStep rule_quoted_literal(TokenizeCursor& cur, char c) {
   Section& out = cur.out;
   // Quoted literal `"..."`.
   if (c == '"') {
-    std::size_t j = i + 1;
-    while (j < fmt.size() && fmt[j] != '"') {
-      ++j;
-    }
-    if (j == fmt.size()) {
+    const std::size_t j = fmt.find('"', i + 1);
+    if (j == std::string_view::npos) {
       out.has_invalid_bracket = true;
       return TokenStep::kStop;
     }
@@ -334,7 +304,7 @@ TokenStep rule_escape(TokenizeCursor& cur, char c) {
   std::vector<Token>& toks = cur.out.tokens;
   const LocaleFacts& facts = cur.facts;
   // Escape `\x` or `!x` -> next UTF-8 scalar is a literal.
-  if ((c == '\\' || (c == '!' && facts.bang_escape)) && i + 1 < fmt.size()) {
+  if (c == '\\' || (c == '!' && facts.bang_escape)) {
     const std::size_t payload_width = utf8_scalar_width(fmt, i + 1);
     push_literal_token(toks, i + 1, i + 1 + payload_width, true);
     i += 1 + payload_width;
@@ -364,7 +334,7 @@ TokenStep rule_underscore_skip(TokenizeCursor& cur, char c) {
   // Underscore-skip `_X`: Excel reserves the width of character `X` and
   // emits a matching amount of whitespace. TEXT's output uses a single
   // space regardless of `X`.
-  if (c == '_' && i + 1 < fmt.size()) {
+  if (c == '_') {
     push_plain_token(toks, Tok::Space);
     i += 1 + utf8_scalar_width(fmt, i + 1);
     return TokenStep::kTaken;
@@ -379,7 +349,7 @@ TokenStep rule_asterisk_fill(TokenizeCursor& cur, char c) {
   // Asterisk-fill `*X`: in cell formats this pads the cell with `X` to
   // fill the column width. TEXT() has no column width, so Mac Excel 365
   // emits this as a no-op (both `*` and the fill char are skipped).
-  if (c == '*' && i + 1 < fmt.size()) {
+  if (c == '*') {
     out.has_wide_fill = out.has_wide_fill || is_wide_fill_scalar(fmt, i + 1);
     i += 1 + utf8_scalar_width(fmt, i + 1);
     return TokenStep::kTaken;
@@ -408,17 +378,7 @@ TokenStep rule_am_pm(TokenizeCursor& cur, char c) {
   // AM/PM (case-insensitive). Match the longest valid prefix. We treat
   // `AM/PM`, `am/pm`, `A/P`, `a/p` as indivisible markers.
   if (c == 'A' || c == 'a' || c == 'P' || c == 'p') {
-    auto match_ci = [&](std::size_t start, const char* a) -> bool {
-      std::size_t n = 0;
-      while (a[n] != '\0') {
-        ++n;
-      }
-      if (start + n > fmt.size()) {
-        return false;
-      }
-      return strings::case_insensitive_starts_with(fmt.substr(start), std::string_view(a, n));
-    };
-    if (match_ci(i, "AM/PM")) {
+    if (strings::case_insensitive_starts_with(fmt.substr(i), "AM/PM")) {
       // The width notes which of the letters `A`, `M`, `P`, `M` are typed in lower case, one bit each.
       std::size_t lower = 0;
       for (std::size_t bit = 0; bit < 4U; ++bit) {
@@ -429,7 +389,7 @@ TokenStep rule_am_pm(TokenizeCursor& cur, char c) {
       i += 5;
       return TokenStep::kTaken;
     }
-    if ((invariant_letters || facts.short_meridiem) && match_ci(i, "A/P")) {
+    if ((invariant_letters || facts.short_meridiem) && strings::case_insensitive_starts_with(fmt.substr(i), "A/P")) {
       // The width notes which letter is typed in lower case: 1 the `a`, 2 the `p`.
       push_plain_token(toks, Tok::AP, (c == 'a' ? 1U : 0U) | (fmt[i + 2U] == 'p' ? 2U : 0U));
       i += 3;
@@ -698,50 +658,22 @@ TokenStep rule_fullwidth_percent(TokenizeCursor& cur, char /*c*/) {
 TokenStep rule_numeric_specifier(TokenizeCursor& cur, char c) {
   std::size_t& i = cur.i;
   std::vector<Token>& toks = cur.out.tokens;
-  // Numeric specifiers.
-  switch (c) {
-    case '0': {
-      push_plain_token(toks, Tok::DigitZero);
-      ++i;
-      return TokenStep::kTaken;
-    }
-    case '#': {
-      push_plain_token(toks, Tok::DigitOpt);
-      ++i;
-      return TokenStep::kTaken;
-    }
-    case '?': {
-      push_plain_token(toks, Tok::DigitPad);
-      ++i;
-      return TokenStep::kTaken;
-    }
-    case '.': {
-      push_plain_token(toks, Tok::Point);
-      ++i;
-      return TokenStep::kTaken;
-    }
-    case ',': {
-      // The span lets `classify` turn a literal comma into a literal token.
-      push_plain_token(toks, Tok::Comma);
-      toks.back().lit_begin = i;
-      toks.back().lit_end = i + 1;
-      ++i;
-      return TokenStep::kTaken;
-    }
-    case '%': {
-      push_plain_token(toks, Tok::Percent);
-      ++i;
-      return TokenStep::kTaken;
-    }
-    case '@': {
-      push_plain_token(toks, Tok::At);
-      ++i;
-      return TokenStep::kTaken;
-    }
-    default:
-      break;
+  // Numeric specifiers; `kSpecifiers` and `kKinds` correspond by position.
+  constexpr std::string_view kSpecifiers = "0#?.,%@";
+  constexpr Tok kKinds[] = {Tok::DigitZero, Tok::DigitOpt, Tok::DigitPad, Tok::Point,
+                            Tok::Comma,     Tok::Percent,  Tok::At};
+  const std::size_t at = kSpecifiers.find(c);
+  if (at == std::string_view::npos) {
+    return TokenStep::kNext;
   }
-  return TokenStep::kNext;
+  push_plain_token(toks, kKinds[at]);
+  if (c == ',') {
+    // The span lets `classify` turn a literal comma into a literal token.
+    toks.back().lit_begin = i;
+    toks.back().lit_end = i + 1;
+  }
+  ++i;
+  return TokenStep::kTaken;
 }
 
 TokenStep rule_slash(TokenizeCursor& cur, char c) {
@@ -840,11 +772,7 @@ void tokenize_section(std::string_view fmt, Section& out, const FormatLetters& l
 }
 
 bool general_keyword_at(std::string_view fmt, std::size_t i) noexcept {
-  if (!strings::case_insensitive_starts_with(fmt.substr(i), "general")) {
-    return false;
-  }
-  const std::size_t end = i + kGeneralKeywordLength;
-  return end >= fmt.size() || !strings::is_ascii_alpha(fmt[end]);
+  return keyword_at(fmt, i, "General");
 }
 
 }  // namespace number_format_detail

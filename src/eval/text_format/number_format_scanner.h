@@ -37,6 +37,12 @@ inline std::size_t past_closer(std::string_view fmt, std::size_t open, char clos
   return close == std::string_view::npos ? fmt.size() : close + 1;
 }
 
+// Whether `word` stands at `s[i]` in any ASCII case, not followed by an ASCII letter when it ends in one.
+bool keyword_at(std::string_view s, std::size_t i, std::string_view word) noexcept;
+
+// Lower-cased letter of a body made of one repeated ASCII letter; '\0' otherwise.
+char letter_run(std::string_view body) noexcept;
+
 // Returns the byte width of the UTF-8 scalar beginning at `i`, or one byte for
 // malformed/truncated input. Callers use this for payload consumption so a
 // multibyte literal is never split into independent escape tokens.
