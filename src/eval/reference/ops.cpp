@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <optional>
 #include <vector>
 
@@ -22,8 +23,6 @@ namespace formulon {
 namespace eval {
 
 namespace {
-
-enum class Operator : std::uint8_t { kRange, kIntersect, kUnion };
 
 RefOrigin origin_of(const RefArea& a) noexcept {
   return static_cast<RefOrigin>(a.origin);
@@ -56,40 +55,31 @@ std::uint16_t home_sheet_index(const EvalContext& ctx) noexcept {
   return RefArea::kHomeSheet;
 }
 
-// The first error operand, left to right, as a plain error of its code; Excel returns it before checking either
-// operand's kind (`5:NA()` is #N/A) and saves no detail for it (`ROW(A1:INDIRECT(x))`, `(A1,INDIRECT(x))`).
-std::optional<Value> first_error(const Value& lhs, const Value& rhs) noexcept {
-  if (lhs.is_error()) {
-    return Value::error(lhs.as_error());
-  }
-  if (rhs.is_error()) {
-    return Value::error(rhs.as_error());
-  }
-  return std::nullopt;
+bool spans_sheets(const Value& v) noexcept {
+  return v.is_ref() && v.ref_form() == RefForm::kSpan3D;
 }
 
-// Checks that `v` is a `Ref` of a form the operator takes. On failure `*out`
-// is the error to return: an error operand as it is, `#NAME?` for a 3-D span
-// under `,`, `#VALUE!` otherwise.
-bool take_operand(const Value& v, Operator op, RefView* view, Value* out) {
-  if (!v.is_ref()) {
-    *out = v.is_error() ? v : Value::error(ErrorCode::Value);
-    return false;
+// Reads both operands as area lists of one book, or gives the error to return. The first error operand, left to right,
+// comes before either operand's kind (`5:NA()` is #N/A), as a plain error of its code: Excel saves no detail for it
+// (`ROW(A1:INDIRECT(x))`, `(A1,INDIRECT(x))`). A 3-D operand, `span_error`, outranks a grid one on either side.
+std::optional<Value> take_operands(const Value& lhs, const Value& rhs, ErrorCode span_error, RefView* a, RefView* b) {
+  for (const Value* v : {&lhs, &rhs}) {
+    if (v->is_error()) {
+      return Value::error(v->as_error());
+    }
   }
-  *view = v.as_ref();
-  switch (view->form) {
-    case RefForm::kArea:
-      return true;
-    case RefForm::kUnion:
-      return true;
-    case RefForm::kSpan3D:
-      *out = Value::error(op == Operator::kUnion ? ErrorCode::Name : ErrorCode::Value);
-      return false;
-    case RefForm::kGrid:
-      break;
+  if (spans_sheets(lhs) || spans_sheets(rhs)) {
+    return Value::error(span_error);
   }
-  *out = Value::error(ErrorCode::Value);
-  return false;
+  if (!lhs.is_ref() || !rhs.is_ref() || lhs.ref_form() == RefForm::kGrid || rhs.ref_form() == RefForm::kGrid) {
+    return Value::error(ErrorCode::Value);
+  }
+  *a = lhs.as_ref();
+  *b = rhs.as_ref();
+  if (a->book != b->book) {
+    return Value::error(ErrorCode::Value);
+  }
+  return std::nullopt;
 }
 
 // The sheet a `:` box over `a` and `b` lies on; false when they name two different sheets. Only a spelled left
@@ -145,17 +135,10 @@ Value finish(Arena& arena, RefForm form, std::uint16_t book, const RefArea* area
 }  // namespace
 
 Value ref_range(const Value& lhs, const Value& rhs, Arena& arena, const EvalContext& ctx) {
-  if (const std::optional<Value> err = first_error(lhs, rhs)) {
-    return *err;
-  }
   RefView a{};
   RefView b{};
-  Value err = Value::blank();
-  if (!take_operand(lhs, Operator::kRange, &a, &err) || !take_operand(rhs, Operator::kRange, &b, &err)) {
-    return err;
-  }
-  if (a.book != b.book) {
-    return Value::error(ErrorCode::Value);
+  if (const std::optional<Value> err = take_operands(lhs, rhs, ErrorCode::Value, &a, &b)) {
+    return *err;
   }
   // The box bounds every area of both operands, a union's areas included: `(A1,B1):C1` is A1:C1.
   RefArea box = a.areas[0];
@@ -192,18 +175,11 @@ Value ref_range(const Value& lhs, const Value& rhs, Arena& arena, const EvalCont
 }
 
 Value ref_intersect(const Value& lhs, const Value& rhs, Arena& arena, const EvalContext& ctx) {
-  if (const std::optional<Value> err = first_error(lhs, rhs)) {
-    return *err;
-  }
   (void)ctx;
   RefView a{};
   RefView b{};
-  Value err = Value::blank();
-  if (!take_operand(lhs, Operator::kIntersect, &a, &err) || !take_operand(rhs, Operator::kIntersect, &b, &err)) {
-    return err;
-  }
-  if (a.book != b.book) {
-    return Value::error(ErrorCode::Value);
+  if (const std::optional<Value> err = take_operands(lhs, rhs, ErrorCode::Value, &a, &b)) {
+    return *err;
   }
   std::vector<RefArea> cells;
   for (std::uint32_t i = 0; i < a.area_count; ++i) {
@@ -241,24 +217,11 @@ Value ref_intersect(const Value& lhs, const Value& rhs, Arena& arena, const Eval
 }
 
 Value ref_union(const Value& lhs, const Value& rhs, Arena& arena, const EvalContext& ctx) {
-  if (const std::optional<Value> err = first_error(lhs, rhs)) {
-    return *err;
-  }
   (void)ctx;
   RefView a{};
   RefView b{};
-  Value err = Value::blank();
-  // A 3-D operand outranks a grid one, whichever side each is on.
-  const bool lhs_span = lhs.is_ref() && lhs.ref_form() == RefForm::kSpan3D;
-  const bool rhs_span = rhs.is_ref() && rhs.ref_form() == RefForm::kSpan3D;
-  if (lhs_span || rhs_span) {
-    return Value::error(ErrorCode::Name);
-  }
-  if (!take_operand(lhs, Operator::kUnion, &a, &err) || !take_operand(rhs, Operator::kUnion, &b, &err)) {
-    return err;
-  }
-  if (a.book != b.book) {
-    return Value::error(ErrorCode::Value);
+  if (const std::optional<Value> err = take_operands(lhs, rhs, ErrorCode::Name, &a, &b)) {
+    return *err;
   }
   for (std::uint32_t i = 0; i < a.area_count; ++i) {
     for (std::uint32_t j = 0; j < b.area_count; ++j) {
