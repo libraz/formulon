@@ -150,13 +150,11 @@ class UnionAreas {
 Expected<RangeResult, ErrorCode> resolve_range_arg_na(const parser::AstNode& arg_node, Arena& arena,
                                                       const FunctionRegistry& registry, const EvalContext& ctx);
 
-/// `resolve_range_arg` flattened row-major into `*out_cells`. On failure
-/// writes the Excel error into `*out_err` and returns false.
-bool resolve_flat_cells(const parser::AstNode& arg_node, Arena& arena, const FunctionRegistry& registry,
-                        const EvalContext& ctx, std::vector<Value>* out_cells, Value* out_err);
-
 /// The first Error cell of `cells` in order, or nullptr when there is none.
 const Value* first_error(const std::vector<Value>& cells);
+
+/// Appends the Number cells of `cells` to `*out` in order; cells of any other kind are not samples.
+void append_numbers(const std::vector<Value>& cells, std::vector<double>* out);
 
 /// Evaluates `call`, a call returning a reference (`evaluates_to_reference`)
 /// or a literal holding one, and reads its cells into `*out` (a union or a 3-D span as one column).

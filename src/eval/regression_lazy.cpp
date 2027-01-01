@@ -364,12 +364,7 @@ Value eval_frequency_lazy(const parser::AstNode& call, Arena& arena, const Funct
   // Distil bins_array into a flat numeric vector, kept in its given order.
   // Non-numeric cells (including Bool) drop out; Excel does not coerce here.
   std::vector<double> bins;
-  bins.reserve(bins_arr.cells.size());
-  for (const Value& v : bins_arr.cells) {
-    if (v.is_number()) {
-      bins.push_back(v.as_number());
-    }
-  }
+  append_numbers(bins_arr.cells, &bins);
   const std::size_t n_bins = bins.size();
   // Bin positions by ascending value; equal bins keep their given order.
   std::vector<std::uint32_t> by_value;

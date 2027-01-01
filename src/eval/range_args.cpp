@@ -601,17 +601,6 @@ Expected<RangeResult, ErrorCode> resolve_range_arg_na(const parser::AstNode& arg
   return resolved;
 }
 
-bool resolve_flat_cells(const parser::AstNode& arg_node, Arena& arena, const FunctionRegistry& registry,
-                        const EvalContext& ctx, std::vector<Value>* out_cells, Value* out_err) {
-  auto resolved = resolve_range_arg(arg_node, arena, registry, ctx);
-  if (!resolved) {
-    *out_err = Value::error(resolved.error());
-    return false;
-  }
-  *out_cells = std::move(resolved.value().cells);
-  return true;
-}
-
 const Value* first_error(const std::vector<Value>& cells) {
   for (const Value& v : cells) {
     if (v.is_error()) {
@@ -619,6 +608,15 @@ const Value* first_error(const std::vector<Value>& cells) {
     }
   }
   return nullptr;
+}
+
+void append_numbers(const std::vector<Value>& cells, std::vector<double>* out) {
+  out->reserve(out->size() + cells.size());
+  for (const Value& v : cells) {
+    if (v.is_number()) {
+      out->push_back(v.as_number());
+    }
+  }
 }
 
 bool resolve_array_value(const parser::AstNode& arg, Arena& arena, const FunctionRegistry& registry,

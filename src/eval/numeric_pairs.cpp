@@ -136,15 +136,8 @@ std::variant<Value, NumericSamples> collect_numeric_samples(const parser::AstNod
     return PlainError(*error);
   }
   NumericSamples samples;
-  std::vector<double>* outs[2] = {&samples.first, &samples.second};
-  for (std::size_t a = 0; a < 2U; ++a) {
-    outs[a]->reserve(args[a].cells.size());
-    for (const Value& cell : args[a].cells) {
-      if (cell.is_number()) {
-        outs[a]->push_back(cell.as_number());
-      }
-    }
-  }
+  append_numbers(args[0].cells, &samples.first);
+  append_numbers(args[1].cells, &samples.second);
   return samples;
 }
 

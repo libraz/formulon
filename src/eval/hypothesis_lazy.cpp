@@ -68,12 +68,7 @@ bool collect_single_array_numeric(const parser::AstNode& arg_node, Arena& arena,
     return false;
   }
   out->clear();
-  out->reserve(r.cells.size());
-  for (const Value& v : r.cells) {
-    if (v.is_number()) {
-      out->push_back(v.as_number());
-    }
-  }
+  append_numbers(r.cells, out);
   return true;
 }
 

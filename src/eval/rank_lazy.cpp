@@ -10,7 +10,7 @@
 // (Text / Bool / Blank are skipped, matching MEDIAN / LARGE / SMALL
 // semantics in `src/eval/builtins/stats.cpp`). The scalar arguments
 // split by slot:
-//   * RANK's `number` slot goes through `coerce_scalar_number` so Mac
+//   * RANK's `number` slot goes through `eval_number_arg` so Mac
 //     Excel 365's lenient coercion applies (Number passes through;
 //     Bool -> 1 / 0; Blank -> 0; text-numeric parsed; non-numeric
 //     text -> `#VALUE!`).
@@ -57,23 +57,13 @@ namespace {
 // variant, otherwise the numeric samples on the right.
 std::variant<Value, std::vector<double>> collect_rank_array(const parser::AstNode& arg_node, Arena& arena,
                                                             const FunctionRegistry& registry, const EvalContext& ctx) {
-  std::vector<Value> cells;
-  Value err = Value::blank();
-  if (!resolve_flat_cells(arg_node, arena, registry, ctx, &cells, &err)) {
-    return err;
-  }
-  if (const Value* error_cell = first_error(cells)) {
+  ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(arg_node, arena, registry, ctx), Value::error);
+  if (const Value* error_cell = first_error(resolved.cells)) {
     return *error_cell;
   }
+  // Text / Bool / Blank are skipped, as MEDIAN / LARGE / SMALL skip them on mixed ranges.
   std::vector<double> nums;
-  nums.reserve(cells.size());
-  for (const Value& v : cells) {
-    // Skip Text / Bool / Blank silently — matches MEDIAN / LARGE /
-    // SMALL semantics on mixed ranges.
-    if (v.is_number()) {
-      nums.push_back(v.as_number());
-    }
-  }
+  append_numbers(resolved.cells, &nums);
   return nums;
 }
 
@@ -108,23 +98,6 @@ std::variant<Value, std::vector<double>> collect_percentrank_array(const parser:
   return nums;
 }
 
-/// Evaluates one AST arg as a scalar number using Excel's lenient
-/// coercion rules: Number passes through; Bool -> 1.0 / 0.0; Blank ->
-/// 0.0; text-numeric is parsed; non-numeric text yields `#VALUE!`;
-/// non-finite numbers yield `#NUM!`. Errors propagate. Used by the
-/// RANK `number` and `order` slots so probes like
-/// `=RANK(TRUE, A1:A3, 1)` and `=RANK("20", A1:A3, 0)` match Mac
-/// Excel 365 ja-JP behaviour.
-std::variant<Value, double> coerce_scalar_number(const parser::AstNode& arg, Arena& arena,
-                                                 const FunctionRegistry& registry, const EvalContext& ctx) {
-  double n = 0.0;
-  Value err = Value::blank();
-  if (!eval_number_arg(arg, arena, registry, ctx, n, err)) {
-    return err;
-  }
-  return n;
-}
-
 // Truncates `raw` to `significance` fractional digits (>= 1). Excel
 // truncates toward zero rather than rounding; implemented as
 // `trunc(raw * 10^sig) / 10^sig`.
@@ -155,9 +128,10 @@ std::variant<Value, RankInputs> prepare_rank(const parser::AstNode& call, Arena&
   // `rank_number_text_numeric`, `rank_number_bool_true`, and
   // `rank_number_blank_arg` probes in
   // `tests/oracle/cases/comparison_rank_probes.yaml`.
-  auto number = coerce_scalar_number(call.as_call_arg(0), arena, registry, ctx);
-  if (std::holds_alternative<Value>(number)) {
-    return std::get<Value>(number);
+  double number = 0.0;
+  Value number_err = Value::blank();
+  if (!eval_number_arg(call.as_call_arg(0), arena, registry, ctx, number, number_err)) {
+    return number_err;
   }
   // Argument 2 (optional): `order`. Mac Excel 365 accepts Number / Bool
   // / Blank here but rejects ANY text (numeric or not) with `#VALUE!`.
@@ -196,7 +170,7 @@ std::variant<Value, RankInputs> prepare_rank(const parser::AstNode& call, Arena&
   if (std::holds_alternative<Value>(arr)) {
     return std::get<Value>(arr);
   }
-  return RankInputs{std::get<double>(number), descending, std::move(std::get<std::vector<double>>(arr))};
+  return RankInputs{number, descending, std::move(std::get<std::vector<double>>(arr))};
 }
 
 // Counts strictly-better and equal values for `number` within `values`
