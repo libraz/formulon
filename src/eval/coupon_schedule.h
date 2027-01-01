@@ -53,12 +53,7 @@ struct CouponDates {
 ///
 /// `settlement` and `maturity` are whole 1900-system serials, and so are
 /// the dates in `out`.
-///
-/// Returns `false` on an unrecoverable internal error (e.g. date
-/// decomposition failure). Given valid pre-validated inputs this path
-/// is not reachable in practice; callers translate a `false` return
-/// into `#NUM!` defensively.
-bool compute_coupon_dates(double settlement, double maturity, int frequency, int basis, CouponDates* out) noexcept;
+void compute_coupon_dates(double settlement, double maturity, int frequency, int basis, CouponDates* out) noexcept;
 
 }  // namespace eval
 }  // namespace formulon

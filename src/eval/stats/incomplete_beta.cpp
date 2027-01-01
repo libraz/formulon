@@ -149,9 +149,6 @@ SeriesResult power_series(double a, double b, double x, double y) noexcept {
 
 // I_x(a, b) - I_x(a + n, b) by the forward recurrence on a, 1 <= n <= 39.
 double upward_difference(double a, double b, double x, double y, int n) noexcept {
-  if (n < 1 || n > 39) {
-    return kNaN;
-  }
   double r = div(mul(x, y), a);
   r = mul(r, x > 0.99 ? beta_density_excel(b, a, y) : beta_density_excel(a, b, x));
   if (n == 1) {
@@ -173,7 +170,7 @@ double upward_difference(double a, double b, double x, double y, int n) noexcept
     double t = mul(b - 1.0, x);
     t = div(t, y) - a;
     const std::uint32_t k = to_uint32(t);
-    if (static_cast<std::int64_t>(k) + 1 < n && k <= 0x7ffffffeU) {
+    if (static_cast<std::int64_t>(k) + 1 < n) {
       m = static_cast<int>(k) + 1;
     }
   }

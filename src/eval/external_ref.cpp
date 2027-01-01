@@ -149,17 +149,12 @@ bool WholeAxisTail(const parser::AstNode& node, Arena& arena, const EvalContext&
     return true;
   }
   std::size_t k = 0;
-  if (by_rows) {
-    for (std::uint32_t r = 0; r < head; ++r) {
-      for (std::uint32_t c = rect.col_first; c <= rect.col_last; ++c) {
-        cells[k++] = adopt_text_into(arena, book->cached_cell(sheet, r, c));
-      }
-    }
-  } else {
-    for (std::uint32_t r = rect.row_first; r <= rect.row_last; ++r) {
-      for (std::uint32_t c = 0; c < head; ++c) {
-        cells[k++] = adopt_text_into(arena, book->cached_cell(sheet, r, c));
-      }
+  // The tailed axis starts at 0 and stops after its `head` lines.
+  const std::uint32_t row_end = by_rows ? head : rect.row_last + 1U;
+  const std::uint32_t col_end = by_rows ? rect.col_last + 1U : head;
+  for (std::uint32_t r = rect.row_first; r < row_end; ++r) {
+    for (std::uint32_t c = rect.col_first; c < col_end; ++c) {
+      cells[k++] = adopt_text_into(arena, book->cached_cell(sheet, r, c));
     }
   }
   *out = make_reference_tail(arena, rect.rows(), rect.cols(), head, by_rows ? TailAxis::kRows : TailAxis::kCols, cells);

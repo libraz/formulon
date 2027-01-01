@@ -177,10 +177,6 @@ std::size_t CollatedWildcard::find(std::string_view text, std::size_t start_byte
   return std::string_view::npos;
 }
 
-bool collated_wildcard_match(std::string_view pattern, std::string_view text, ExcelProfile profile) {
-  return CollatedWildcard(pattern, profile).match(text);
-}
-
 std::size_t collated_wildcard_find(std::string_view pattern, std::string_view text, std::size_t start_byte,
                                    ExcelProfile profile, DbcsCodepage question_in) {
   return CollatedWildcard(pattern, profile).find(text, start_byte, question_in);

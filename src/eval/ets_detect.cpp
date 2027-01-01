@@ -764,9 +764,6 @@ std::uint32_t detect_seasonality(const std::vector<double>& y) {
     }
     n = p;
   }
-  if (n < 2U) {
-    return 1U;
-  }
   const std::vector<double> window(y.end() - static_cast<std::ptrdiff_t>(n), y.end());
   const std::uint32_t period = Detector(window).run();
   return (period >= kMaxDetectedPeriod || period <= 1U) ? 1U : period;

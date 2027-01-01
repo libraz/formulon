@@ -32,7 +32,7 @@ class CollatedWildcard {
   CollatedWildcard(const CollatedWildcard&) = delete;
   CollatedWildcard& operator=(const CollatedWildcard&) = delete;
 
-  /// Same contract as `collated_wildcard_match`.
+  /// Whether the pattern matches the whole of `text`.
   bool match(std::string_view text) const;
 
   /// Same contract as `collated_wildcard_find`.
@@ -42,9 +42,6 @@ class CollatedWildcard {
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };
-
-/// Whether `pattern` matches the whole of `text` under `profile`.
-bool collated_wildcard_match(std::string_view pattern, std::string_view text, ExcelProfile profile);
 
 /// Byte offset of the first position at or after `start_byte` where
 /// `pattern` matches a prefix of the rest of `text`, or

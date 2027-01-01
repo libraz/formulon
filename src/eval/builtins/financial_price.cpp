@@ -48,9 +48,7 @@ Expected<CouponBondInputs, ErrorCode> read_coupon_bond(const Value* args, std::u
     return ErrorCode::Num;
   }
   CouponBondInputs out{settlement, maturity, tail, CouponDates{}, 0.0, 0.0};
-  if (!compute_coupon_dates(settlement, maturity, out.tail.frequency, out.tail.basis, &out.cd)) {
-    return ErrorCode::Num;
-  }
+  compute_coupon_dates(settlement, maturity, out.tail.frequency, out.tail.basis, &out.cd);
   if (out.cd.coupons_remaining <= 0 || out.cd.period_days <= 0.0 || !out.cd.pcd_in_calendar) {
     return ErrorCode::Num;
   }

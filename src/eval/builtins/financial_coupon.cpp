@@ -76,9 +76,7 @@ Expected<CouponDates, ErrorCode> resolve_coupon(const Value* args, std::uint32_t
   const int basis = b_e;
 
   CouponDates out{};
-  if (!compute_coupon_dates(s, m, frequency, basis, &out)) {
-    return ErrorCode::Num;
-  }
+  compute_coupon_dates(s, m, frequency, basis, &out);
   if (basis == 1) {
     out.period_days = actual_coupon_period_days(s, m, frequency);
   }

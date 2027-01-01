@@ -169,8 +169,30 @@ double tail_quantile(double a, double b) noexcept {
   return upper ? r : -r;
 }
 
+}  // namespace
+
+double erf_excel(double x) noexcept {
+  if (x == 0.0) {
+    return 0.0;
+  }
+  const double r = erf_positive(std::fabs(x));
+  return x < 0.0 ? -r : r;
+}
+
+double erfc_excel(double x) noexcept {
+  if (x == 0.0) {
+    return 1.0;
+  }
+  const double r = erfc_positive(std::fabs(x));
+  return x < 0.0 ? (-r) + 2.0 : r;
+}
+
+double normal_cdf(double z) noexcept {
+  return flush_subnormal(erfc_excel(flush_subnormal(z * -kInvSqrt2)) * 0.5);
+}
+
 // Inverse error function in three regions of |y|, tail form beyond 0.9375.
-double erfinv_core(double y) noexcept {
+double erfinv_excel(double y) noexcept {
   if (y == 0.0) {
     return 0.0;
   }
@@ -196,38 +218,12 @@ double erfinv_core(double y) noexcept {
   return y < 0.0 ? -r : r;
 }
 
-}  // namespace
-
-double erf_excel(double x) noexcept {
-  if (x == 0.0) {
-    return 0.0;
-  }
-  const double r = erf_positive(std::fabs(x));
-  return x < 0.0 ? -r : r;
-}
-
-double erfc_excel(double x) noexcept {
-  if (x == 0.0) {
-    return 1.0;
-  }
-  const double r = erfc_positive(std::fabs(x));
-  return x < 0.0 ? (-r) + 2.0 : r;
-}
-
-double normal_cdf(double z) noexcept {
-  return flush_subnormal(erfc_excel(flush_subnormal(z * -kInvSqrt2)) * 0.5);
-}
-
-double erfinv_excel(double y) noexcept {
-  return erfinv_core(y);
-}
-
 double normal_quantile(double p) noexcept {
   if (p < 0.075 || p > 0.9375) {
     return tail_quantile(p, 1.0 - p);
   }
   const double y = flush_subnormal(p * 2.0) - 1.0;
-  return flush_subnormal(erfinv_core(y) * 1.4142135623730951);
+  return flush_subnormal(erfinv_excel(y) * 1.4142135623730951);
 }
 
 }  // namespace stats

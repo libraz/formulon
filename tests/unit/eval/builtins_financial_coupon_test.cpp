@@ -320,7 +320,7 @@ TEST(FinancialCoupNum, QuarterlyFrequency) {
 TEST(CouponScheduleEngine, CanonicalExample) {
   CouponDates ctx{};
   // DATE(2011, 1, 25) = 40568; DATE(2011, 11, 15) = 40862.
-  ASSERT_TRUE(compute_coupon_dates(40568.0, 40862.0, 2, 1, &ctx));
+  compute_coupon_dates(40568.0, 40862.0, 2, 1, &ctx);
   EXPECT_EQ(ctx.pcd, 40497.0);
   EXPECT_EQ(ctx.ncd, 40678.0);
   EXPECT_EQ(ctx.coupons_remaining, 2);
@@ -332,7 +332,7 @@ TEST(CouponScheduleEngine, CanonicalExample) {
 TEST(CouponScheduleEngine, EndOfMonthClampLeap) {
   CouponDates ctx{};
   // DATE(2020, 3, 1) = 43891; DATE(2020, 8, 31) = 44074.
-  ASSERT_TRUE(compute_coupon_dates(43891.0, 44074.0, 4, 1, &ctx));
+  compute_coupon_dates(43891.0, 44074.0, 4, 1, &ctx);
   // PCD = 2020-02-29 = 43890.
   EXPECT_EQ(ctx.pcd, 43890.0);
   // NCD = 2020-05-31 = 43982.
@@ -342,7 +342,7 @@ TEST(CouponScheduleEngine, EndOfMonthClampLeap) {
 
 TEST(CouponScheduleEngine, AnnualFrequency) {
   CouponDates ctx{};
-  ASSERT_TRUE(compute_coupon_dates(40568.0, 40862.0, 1, 0, &ctx));
+  compute_coupon_dates(40568.0, 40862.0, 1, 0, &ctx);
   EXPECT_EQ(ctx.pcd, 40497.0);  // 2010-11-15
   EXPECT_EQ(ctx.ncd, 40862.0);  // 2011-11-15 (maturity itself)
   EXPECT_EQ(ctx.coupons_remaining, 1);
@@ -352,13 +352,13 @@ TEST(CouponScheduleEngine, AnnualFrequency) {
 TEST(CouponScheduleEngine, PeriodDaysByBasis) {
   CouponDates ctx{};
   // Semi-annual.
-  ASSERT_TRUE(compute_coupon_dates(40568.0, 40862.0, 2, 0, &ctx));
+  compute_coupon_dates(40568.0, 40862.0, 2, 0, &ctx);
   EXPECT_EQ(ctx.period_days, 180.0);
-  ASSERT_TRUE(compute_coupon_dates(40568.0, 40862.0, 2, 2, &ctx));
+  compute_coupon_dates(40568.0, 40862.0, 2, 2, &ctx);
   EXPECT_EQ(ctx.period_days, 180.0);
-  ASSERT_TRUE(compute_coupon_dates(40568.0, 40862.0, 2, 3, &ctx));
+  compute_coupon_dates(40568.0, 40862.0, 2, 3, &ctx);
   EXPECT_NEAR(ctx.period_days, 182.5, 1e-9);
-  ASSERT_TRUE(compute_coupon_dates(40568.0, 40862.0, 2, 4, &ctx));
+  compute_coupon_dates(40568.0, 40862.0, 2, 4, &ctx);
   EXPECT_EQ(ctx.period_days, 180.0);
 }
 

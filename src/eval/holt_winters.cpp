@@ -19,9 +19,9 @@
 #include <vector>
 
 #include "eval/excel_math.h"
+#include "eval/stats/flushed_ops.h"
 #include "utils/elementary_math.h"
 #include "utils/error.h"
-#include "utils/subnormal_flush.h"
 #include "value.h"
 
 namespace formulon {
@@ -129,13 +129,8 @@ constexpr double kTinyResult = 3e-7;
 // Decades between the initial trend and a forecast beyond which it snaps.
 constexpr int kTinyResultDecades = 3;
 
-double mul(double a, double b) noexcept {
-  return flush_subnormal(a * b);
-}
-
-double div(double a, double b) noexcept {
-  return flush_subnormal(a / b);
-}
+using stats::flushed::div;
+using stats::flushed::mul;
 
 // Least-squares slope of `y[0..n)` against 1..n. With `state`, the seasonal
 // slot for point i is subtracted first.

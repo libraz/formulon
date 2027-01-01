@@ -81,17 +81,16 @@ TEST(WildcardMatchCodepoint, LoneSurrogateIsOneQuestionMark) {
   for (const std::string_view text : {std::string_view("\xED\xA0\xBD"), std::string_view("\xED\xB8\x80")}) {
     EXPECT_TRUE(wildcard_match("?", text));
     EXPECT_FALSE(wildcard_match("??", text));
-    EXPECT_TRUE(collated_wildcard_match("?", text, profile));
-    EXPECT_FALSE(collated_wildcard_match("??", text, profile));
+    EXPECT_TRUE(CollatedWildcard("?", profile).match(text));
+    EXPECT_FALSE(CollatedWildcard("??", profile).match(text));
   }
   EXPECT_TRUE(wildcard_match("?a",
                              "\xED\xA0\xBD"
                              "a"));
-  EXPECT_TRUE(collated_wildcard_match("?a",
-                                      "\xED\xA0\xBD"
-                                      "a",
-                                      profile));
-  EXPECT_TRUE(collated_wildcard_match("??", "\xF0\x9F\x98\x80", profile));
+  EXPECT_TRUE(CollatedWildcard("?a", profile)
+                  .match("\xED\xA0\xBD"
+                         "a"));
+  EXPECT_TRUE(CollatedWildcard("??", profile).match("\xF0\x9F\x98\x80"));
 }
 
 TEST(WildcardMatchCodepoint, MalformedLeadByteIsOneUnit) {

@@ -20,10 +20,7 @@ using date_time::basis_days_between;
 
 }  // namespace
 
-bool compute_coupon_dates(double s, double m, int frequency, int basis, CouponDates* out) noexcept {
-  if (out == nullptr) {
-    return false;
-  }
+void compute_coupon_dates(double s, double m, int frequency, int basis, CouponDates* out) noexcept {
   // Decompose maturity into (y, m, d). The anchor day-of-month is
   // preserved across the backward walk and clamped to each target
   // month's last day as needed. A month-end maturity anchors every coupon
@@ -93,8 +90,6 @@ bool compute_coupon_dates(double s, double m, int frequency, int basis, CouponDa
       // Excel counts a date before 1900 from 1899-12-30, past the 1900 ghost day.
       period_days = ncd - (pcd_in_calendar ? pcd : pcd + 1.0);
       break;
-    default:
-      return false;
   }
 
   out->pcd = accrual_start;
@@ -104,7 +99,6 @@ bool compute_coupon_dates(double s, double m, int frequency, int basis, CouponDa
   out->period_days = period_days;
   out->coupons_remaining = coupons;
   out->pcd_in_calendar = pcd_in_calendar;
-  return true;
 }
 
 }  // namespace eval
