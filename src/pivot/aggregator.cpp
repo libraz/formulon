@@ -459,11 +459,8 @@ class CellSum {
   explicit CellSum(bool snap) : snap_(snap) {}
 
   void add(const Value& cell) {
-    if (cell.is_blank()) {
-      return;
-    }
     if (!cell.is_number()) {
-      non_numeric_ = true;
+      error_ = error_ || cell.is_error();
       return;
     }
     const double x = cell.as_number();
@@ -471,9 +468,9 @@ class CellSum {
     any_ = true;
   }
 
-  /// Leaves `slot` alone when no cell contributed or a cell was not a number.
+  /// Leaves `slot` alone when no cell contributed or a cell was an error.
   void store(Value& slot) const {
-    if (any_ && !non_numeric_) {
+    if (any_ && !error_) {
       slot = Value::number(total_);
     }
   }
@@ -481,7 +478,7 @@ class CellSum {
  private:
   bool snap_;
   bool any_ = false;
-  bool non_numeric_ = false;
+  bool error_ = false;
   double total_ = 0.0;
 };
 
@@ -693,19 +690,24 @@ void combine_totals_from_cells(const PivotTable& table, PivotResult& result, con
     if (!slots[df] || !aggregation_combines_cells(aggregation)) {
       continue;
     }
-    const auto fold = [&](const std::vector<std::size_t>& rows, const std::vector<std::size_t>& cols) {
-      return fold_leaf_cells(aggregation, result, rows, cols, df);
+    // Sums of numbers stand as `recompute_sum_totals_from_cells` left them.
+    const bool sums_stand = aggregation == Aggregation::Sum && !result.sum_totals_as_state;
+    const auto fold = [&](const std::vector<std::size_t>& rows, const std::vector<std::size_t>& cols, Value& total) {
+      const Value folded = fold_leaf_cells(aggregation, result, rows, cols, df);
+      if (!sums_stand || !folded.is_number()) {
+        total = folded;
+      }
     };
     const auto own = [&](const std::optional<Aggregation>& spec) { return spec.value_or(aggregation) == aggregation; };
 
     if (result.row_leaf_totals.size() == row_count) {
       for (std::size_t r = 0; r < row_count; ++r) {
-        result.row_leaf_totals[r][df] = fold({r}, all_cols);
+        fold({r}, all_cols, result.row_leaf_totals[r][df]);
       }
     }
     if (result.col_leaf_totals.size() == col_count) {
       for (std::size_t c = 0; c < col_count; ++c) {
-        result.col_leaf_totals[c][df] = fold(all_rows, {c});
+        fold(all_rows, {c}, result.col_leaf_totals[c][df]);
       }
     }
     for (std::size_t rs = 0; rs < row_subtotal_count; ++rs) {
@@ -714,13 +716,13 @@ void combine_totals_from_cells(const PivotTable& table, PivotResult& result, con
         continue;
       }
       const std::vector<std::size_t>& rows = row_subtotal_leaf_sets[rs];
-      subtotal.values[df] = fold(rows, all_cols);
+      fold(rows, all_cols, subtotal.values[df]);
       for (std::size_t c = 0; c < subtotal.col_values.size() && c < col_count; ++c) {
-        subtotal.col_values[c][df] = fold(rows, {c});
+        fold(rows, {c}, subtotal.col_values[c][df]);
       }
       for (std::size_t cs = 0; cs < subtotal.col_subtotal_values.size() && cs < col_subtotal_count; ++cs) {
         if (own(result.col_subtotals[cs].aggregation)) {
-          subtotal.col_subtotal_values[cs][df] = fold(rows, col_subtotal_leaf_sets[cs]);
+          fold(rows, col_subtotal_leaf_sets[cs], subtotal.col_subtotal_values[cs][df]);
         }
       }
     }
@@ -731,14 +733,14 @@ void combine_totals_from_cells(const PivotTable& table, PivotResult& result, con
       }
       const std::vector<std::size_t>& cols = col_subtotal_leaf_sets[cs];
       for (std::size_t r = 0; r < subtotal.values.size() && r < row_count; ++r) {
-        subtotal.values[r][df] = fold({r}, cols);
+        fold({r}, cols, subtotal.values[r][df]);
       }
       if (df < subtotal.total.size()) {
-        subtotal.total[df] = fold(all_rows, cols);
+        fold(all_rows, cols, subtotal.total[df]);
       }
     }
     if (df < result.grand_totals.size()) {
-      result.grand_totals[df] = fold(all_rows, all_cols);
+      fold(all_rows, all_cols, result.grand_totals[df]);
     }
   }
   sync_grand_total(result);

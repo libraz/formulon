@@ -497,6 +497,24 @@ TEST_F(PivotCalculated, ItemTotalsFoldCellsWithTheDataFieldFunction) {
   ExpectNumbers(Column(Evaluate(table, cache_), 0), {70, 90, 50, 140, 50});
 }
 
+// Measured in Excel: a calculated item changes nothing in how a Sum total is made. A total over both axes adds the row
+// totals and keeps what does not cancel.
+TEST_F(PivotCalculated, AnItemLeavesTheSumTotalsOfCancellingCells) {
+  for (const std::uint32_t field : {kRegion, kProduct}) {
+    PivotCache cache = BuildCache();
+    cache.mutable_records().resize(3U);
+    cache.mutable_records()[0].cells[kAmt] = Value::number(0.1);
+    cache.mutable_records()[1].cells[kAmt] = Value::number(0.2);
+    cache.mutable_records()[2].cells[kAmt] = Value::number(-0.3);
+    PivotTable table = BuildTable(/*product_on_columns=*/true);
+    ASSERT_TRUE(static_cast<bool>(
+        add_calculated_item(cache, {&table}, field, "Z", field == kRegion ? "North*0" : "Product[A]*0", host_)));
+    const PivotResult result = Evaluate(table, cache);
+    ASSERT_EQ(result.grand_totals.size(), 2U);
+    EXPECT_EQ(result.grand_totals[0].as_number(), 5.551115123125783e-17) << field;
+  }
+}
+
 TEST_F(PivotCalculated, PositionalReferencesCountDisplayedItems) {
   PivotTable table = BuildTable();
   ASSERT_TRUE(static_cast<bool>(add_calculated_item(cache_, {&table}, kRegion, "Prev", "Region[-1]", host_)));

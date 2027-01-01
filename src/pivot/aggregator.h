@@ -143,7 +143,8 @@ Value fold_leaf_cells(Aggregation aggregation, const PivotResult& result, const 
 /// the leaf cells beneath it with the slot's aggregation, which is how a table
 /// with calculated items totals: their cells have no records. Blank cells are
 /// skipped and the first error wins. Subtotals with a custom function other
-/// than the slot's own are left as they are.
+/// than the slot's own are left as they are, and so is a Sum total of numbers
+/// that `recompute_sum_totals_from_cells` made.
 void combine_totals_from_cells(const PivotTable& table, PivotResult& result, const std::vector<bool>& slots,
                                const std::vector<std::vector<std::size_t>>& row_subtotal_leaf_sets,
                                const std::vector<std::vector<std::size_t>>& col_subtotal_leaf_sets);
