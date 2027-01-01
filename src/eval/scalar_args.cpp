@@ -87,6 +87,18 @@ bool eval_truncated_number_arg(const parser::AstNode& node, Arena& arena, const 
   return true;
 }
 
+Value refuse_booleans(const Value& v, Arena& arena) {
+  if (!v.is_array()) {
+    return atp_array_element(v);
+  }
+  const ArrayValue& array = *v.as_array();
+  const Value* end = array.cells + static_cast<std::size_t>(array.rows) * array.cols;
+  if (std::none_of(array.cells, end, [](const Value& cell) { return cell.is_boolean(); })) {
+    return v;
+  }
+  return map_array_with(array, &atp_array_element, arena);
+}
+
 void eval_scalar_call_args(const parser::AstNode& call, std::uint32_t min_arity, std::uint32_t max_arity,
                            std::uint32_t logical_args, Arena& arena, const FunctionRegistry& registry,
                            const EvalContext& ctx, std::vector<Value>& out,
@@ -105,6 +117,8 @@ void eval_scalar_call_args(const parser::AstNode& call, std::uint32_t min_arity,
       const Value atp = atp_arg_error(call.as_call_arg(i), v, atp_slot_required(i, min_arity), logical);
       if (atp.is_error()) {
         v = atp;
+      } else if (!logical) {
+        v = refuse_booleans(v, arena);
       }
     }
     if (v.is_error() && !first_error_origin.has_value()) {

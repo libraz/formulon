@@ -30,17 +30,6 @@ namespace {
 
 using builtins_detail::to_finite_value;
 
-// Reads one of the three scalar arguments: a blank cell is 0, text coerces
-// as a number ("2" is 2), and a Boolean is #VALUE!. Returns false with the
-// error in `*out_err`.
-bool read_scalar_numeric(const Value& v, double* out, Value* out_err) {
-  if (v.is_boolean()) {
-    *out_err = Value::error(ErrorCode::Value);
-    return false;
-  }
-  return number_from_value(v, *out, *out_err);
-}
-
 // Resolves the coefficients argument through the canonical
 // `resolve_range_arg`, which covers `Ref` / `RangeOp` / `SpillRef` /
 // `ArrayLiteral` and dynamic-array producers such as `SEQUENCE`. The
@@ -86,8 +75,9 @@ Value eval_series_sum_lazy(const parser::AstNode& call, Arena& arena, const Func
     if (const Value atp = atp_arg_error(arg, scalars[i], /*required=*/true); atp.is_error()) {
       return atp;
     }
+    scalars[i] = refuse_booleans(scalars[i], arena);
     double unused = 0.0;
-    if (!scalars[i].is_array() && !read_scalar_numeric(scalars[i], &unused, &scalars[i])) {
+    if (!scalars[i].is_array() && !number_from_value(scalars[i], unused, scalars[i])) {
       return scalars[i];
     }
   }
@@ -123,7 +113,7 @@ Value eval_series_sum_lazy(const parser::AstNode& call, Arena& arena, const Func
     double xnm[3] = {0.0, 0.0, 0.0};
     Value scalar_err = Value::blank();
     for (std::uint32_t i = 0; i < 3U; ++i) {
-      if (!read_scalar_numeric(args[i], &xnm[i], &scalar_err)) {
+      if (!number_from_value(args[i], xnm[i], scalar_err)) {
         return scalar_err;
       }
     }

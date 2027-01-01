@@ -116,7 +116,6 @@ Expected<PaymentArgs, ErrorCode> read_payment_args(const Value* args, std::uint3
 }
 
 Expected<CumPaymentArgs, ErrorCode> read_cum_payment_args(const Value* args) {
-  RETURN_IF_ERROR(builtins_detail::reject_bool_args(args, 6U));
   double v[6];
   RETURN_IF_ERROR(read_plain_numbers(args, 6, v));
   if (v[5] != 0.0 && v[5] != 1.0) {

@@ -51,7 +51,6 @@
 #include <cmath>
 #include <cstdint>
 
-#include "eval/builtins/engineering.h"
 #include "eval/builtins/numeric_helpers.h"
 #include "eval/builtins/registration_helpers.h"
 #include "eval/coerce.h"
@@ -74,14 +73,6 @@ using builtins_detail::to_finite_value;
 // Shared coercion helpers
 // ---------------------------------------------------------------------------
 
-// Coerces an ERF / BESSEL numeric argument. Bool is rejected with #VALUE!
-// (Excel 365 rejects TRUE/FALSE for the ERF and BESSEL families), Text is
-// parsed via coerce_to_number, Blank -> 0. NaN / Inf are left to the caller
-// to interpret (most call sites treat NaN as #NUM! at the result stage).
-Expected<double, ErrorCode> coerce_real_arg(const Value& v) {
-  return builtins_detail::coerce_to_number_no_bool(v);
-}
-
 // Largest BESSEL order Excel evaluates; the next integer is #NUM! for every x
 // in all four functions (Mac Excel 365).
 // @limit: excel
@@ -89,9 +80,9 @@ constexpr double kMaxBesselOrder = 10000000.0;
 
 // Coerces a BESSEL order argument. The order is floored and then must lie in
 // [0, kMaxBesselOrder], so every negative order is #NUM!; returns the integer
-// order. Out of range or non-finite -> #NUM!. Bool is rejected with #VALUE!.
+// order. Out of range or non-finite -> #NUM!.
 Expected<int, ErrorCode> coerce_bessel_order(const Value& v) {
-  ASSIGN_OR_RETURN(auto t, coerce_real_arg(v));
+  ASSIGN_OR_RETURN(auto t, coerce_to_number(v));
   const double order = std::floor(t);
   if (!(order >= 0.0 && order <= kMaxBesselOrder)) {
     return ErrorCode::Num;
@@ -106,7 +97,7 @@ struct BesselArgs {
 };
 
 Expected<BesselArgs, ErrorCode> read_bessel_args(const Value* args) {
-  ASSIGN_OR_RETURN(auto x, coerce_real_arg(args[0]));
+  ASSIGN_OR_RETURN(auto x, coerce_to_number(args[0]));
   ASSIGN_OR_RETURN(auto n, coerce_bessel_order(args[1]));
   return BesselArgs{x, n};
 }
@@ -120,7 +111,7 @@ Expected<BesselArgs, ErrorCode> read_bessel_args(const Value* args) {
 //   * 2-arg: erf(upper) - erf(lower).
 // NaN result -> #NUM!.
 Value Erf(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  ASSIGN_OR_RETURN_WITH(auto a, coerce_real_arg(args[0]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto a, coerce_to_number(args[0]), Value::error);
   if (arity == 1) {
     const double r = stats::erf_excel(a);
     if (std::isnan(r)) {
@@ -131,7 +122,7 @@ Value Erf(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
   // 2-arg: treat args[0] as lower, args[1] as upper. Excel's documented
   // shape is `ERF(lower, [upper])` with the result being erf(upper) -
   // erf(lower).
-  ASSIGN_OR_RETURN_WITH(auto b, coerce_real_arg(args[1]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto b, coerce_to_number(args[1]), Value::error);
   const double lower = a;
   const double upper = b;
   const double r = stats::erf_excel(upper) - stats::erf_excel(lower);
@@ -150,7 +141,7 @@ Value ErfPrecise(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
 
 // ERFC(x) = 1 - erf(x), evaluated as the direct tail beyond |x| > 0.5.
 Value Erfc(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  ASSIGN_OR_RETURN_WITH(auto a, coerce_real_arg(args[0]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto a, coerce_to_number(args[0]), Value::error);
   const double r = stats::erfc_excel(a);
   if (std::isnan(r)) {
     return Value::error(ErrorCode::Num);

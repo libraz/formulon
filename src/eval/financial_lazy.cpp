@@ -223,37 +223,13 @@ Value mirr_closed_form(const std::vector<double>& flows, double finance_rate, do
   return to_finite_value(financial_detail::excel_power(base, 1.0 / static_cast<double>(n - 1)) - 1.0);
 }
 
-// Reads one guess or rate value into `*out`: a blank cell is 0. `arg` is the
-// argument it came from; with `analysis_toolpak` (XIRR, XNPV) a boolean is
-// #VALUE!. Returns false with the error in `*out_err` on an error or a
-// non-numeric value.
-bool read_rate_value(const parser::AstNode& arg, const Value& v, bool analysis_toolpak, double* out, Value* out_err) {
-  if (v.is_error()) {
-    *out_err = v;
-    return false;
-  }
-  if (analysis_toolpak) {
-    if (const Value atp = atp_arg_error(arg, v, /*required=*/false); atp.is_error()) {
-      *out_err = atp;
-      return false;
-    }
-  }
-  auto coerced = coerce_to_number(v);
-  if (!coerced) {
-    *out_err = Value::error(coerced.error());
-    return false;
-  }
-  *out = coerced.value();
-  return true;
-}
-
 // Evaluates `rate_args` scalar rate arguments of `call` starting at `first` and
 // runs `cell` on their numbers, element by element when one is an array. An
 // omitted slot reads `defaults[i]`. At most `kMaxRates` rates.
 // @limit: internal
 constexpr std::uint32_t kMaxRates = 2;
 Value lift_rate_cells(const parser::AstNode& call, std::uint32_t first, const double* defaults, std::uint32_t count,
-                      bool analysis_toolpak, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+                      Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                       Value (*cell)(const double* rates, const void* cell_ctx), const void* cell_ctx) {
   std::vector<Value> args(count, Value::blank());
   for (std::uint32_t i = 0; i < count; ++i) {
@@ -264,8 +240,7 @@ Value lift_rate_cells(const parser::AstNode& call, std::uint32_t first, const do
     double rates[kMaxRates];
     for (std::uint32_t i = 0; i < count; ++i) {
       Value err = Value::blank();
-      const parser::AstNode& arg = call.as_call_arity() > first + i ? call.as_call_arg(first + i) : call;
-      if (!read_rate_value(arg, vals[i], analysis_toolpak, &rates[i], &err)) {
+      if (!number_from_value(vals[i], rates[i], err)) {
         return err;
       }
     }
@@ -275,12 +250,11 @@ Value lift_rate_cells(const parser::AstNode& call, std::uint32_t first, const do
 
 // `lift_rate_cells` for a const callable `cell(const double* rates)`.
 template <std::uint32_t kCount, typename Cell>
-Value lift_rates(const parser::AstNode& call, std::uint32_t first, const double (&defaults)[kCount],
-                 bool analysis_toolpak, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                 const Cell& cell) {
+Value lift_rates(const parser::AstNode& call, std::uint32_t first, const double (&defaults)[kCount], Arena& arena,
+                 const FunctionRegistry& registry, const EvalContext& ctx, const Cell& cell) {
   static_assert(kCount <= kMaxRates);
   return lift_rate_cells(
-      call, first, defaults, kCount, analysis_toolpak, arena, registry, ctx,
+      call, first, defaults, kCount, arena, registry, ctx,
       [](const double* rates, const void* cell_ctx) -> Value { return (*static_cast<const Cell*>(cell_ctx))(rates); },
       &cell);
 }
@@ -307,7 +281,7 @@ Value eval_irr_lazy(const parser::AstNode& call, Arena& arena, const FunctionReg
     if (!call_arg_supplied(call, 1U)) {
       return Value::error(ErrorCode::Value);
     }
-    return lift_rates(call, 1U, kNoDefault, /*analysis_toolpak=*/false, arena, registry, ctx,
+    return lift_rates(call, 1U, kNoDefault, arena, registry, ctx,
                       [](const double*) { return Value::error(ErrorCode::Value); });
   }
 
@@ -320,7 +294,7 @@ Value eval_irr_lazy(const parser::AstNode& call, Arena& arena, const FunctionReg
   if (!call_arg_supplied(call, 1U)) {
     return opposite ? irr_solve(flows, kDefaultRateGuess, /*guess_given=*/false) : Value::error(ErrorCode::Num);
   }
-  return lift_rates(call, 1U, kNoDefault, /*analysis_toolpak=*/false, arena, registry, ctx, [&](const double* rates) {
+  return lift_rates(call, 1U, kNoDefault, arena, registry, ctx, [&](const double* rates) {
     if (!opposite) {
       const double guess = rates[0];
       return Value::error(-1.0 - guess == 0.0 || !secant_start_ok(guess / (-1.0 - guess)) ? ErrorCode::Value
@@ -346,8 +320,7 @@ Value eval_mirr_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
     if (!cell_error) {
       return collect_err;
     }
-    return lift_rates(call, 1U, kNoDefaults, /*analysis_toolpak=*/false, arena, registry, ctx,
-                      [&](const double*) { return collect_err; });
+    return lift_rates(call, 1U, kNoDefaults, arena, registry, ctx, [&](const double*) { return collect_err; });
   }
 
   // All-positive schedules drive `npv_neg` to 0, and a single flow makes the
@@ -358,7 +331,7 @@ Value eval_mirr_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   const bool solvable = flows.size() >= 2U && scan_cash_flow_signs(flows).has_negative;
 
   // The finance and reinvestment rates lift element by element.
-  return lift_rates(call, 1U, kNoDefaults, /*analysis_toolpak=*/false, arena, registry, ctx, [&](const double* rates) {
+  return lift_rates(call, 1U, kNoDefaults, arena, registry, ctx, [&](const double* rates) {
     return solvable ? mirr_closed_form(flows, rates[0], rates[1]) : Value::error(ErrorCode::Div0);
   });
 }
@@ -704,11 +677,11 @@ Value eval_xirr_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
     return err;
   }
 
-  return lift_over_array_args(&guess_v, 1U, arena, [&](const Value* args, std::uint32_t) {
+  const Value guesses = refuse_booleans(guess_v, arena);
+  return lift_over_array_args(&guesses, 1U, arena, [&](const Value* args, std::uint32_t) {
     double guess = 0.0;
     Value guess_err = Value::blank();
-    if (!read_rate_value(arity > 2U ? call.as_call_arg(2) : call, args[0], /*analysis_toolpak=*/true, &guess,
-                         &guess_err)) {
+    if (!number_from_value(args[0], guess, guess_err)) {
       return guess_err;
     }
     // A guess of -1 or below is outside the rate domain; a single flow has no
@@ -743,10 +716,11 @@ Value eval_xnpv_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   if (const Value atp = atp_arg_error(call.as_call_arg(0), rate_v, /*required=*/true); atp.is_error()) {
     return atp;
   }
-  return lift_over_array_args(&rate_v, 1U, arena, [&](const Value* args, std::uint32_t) {
+  const Value rates = refuse_booleans(rate_v, arena);
+  return lift_over_array_args(&rates, 1U, arena, [&](const Value* args, std::uint32_t) {
     double rate = 0.0;
     Value err = Value::blank();
-    if (!read_rate_value(call.as_call_arg(0), args[0], /*analysis_toolpak=*/true, &rate, &err)) {
+    if (!number_from_value(args[0], rate, err)) {
       return err;
     }
     if (const Value omitted = first_omitted_arg_error(call, 1U, 3U); omitted.is_error()) {

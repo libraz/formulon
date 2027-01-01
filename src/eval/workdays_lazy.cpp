@@ -347,6 +347,8 @@ Value eval_workdays_driver(const parser::AstNode& call, Arena& arena, const Func
     if (const Value atp = atp_arg_error(arg, args[i], /*required=*/true); atp.is_error()) {
       args[i] = atp;
       first_error = first_error != nullptr ? first_error : &args[i];
+    } else {
+      args[i] = refuse_booleans(args[i], arena);
     }
   }
   std::uint32_t lifted = 2U;

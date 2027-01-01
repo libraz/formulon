@@ -352,24 +352,6 @@ inline Expected<NumberPair, ErrorCode> read_number_pair(const Value* args, std::
   return NumberPair{first, second};
 }
 
-/// `#VALUE!` when any of the first `count` arguments is a direct Bool; a
-/// function refusing Bool checks this before coercing anything.
-inline Expected<void, ErrorCode> reject_bool_args(const Value* args, std::uint32_t count) {
-  for (std::uint32_t i = 0; i < count; ++i) {
-    if (args[i].is_boolean()) {
-      return Expected<void, ErrorCode>::Err(ErrorCode::Value);
-    }
-  }
-  return Expected<void, ErrorCode>::Ok();
-}
-
-/// `read_number_pair` over the first two arguments that rejects a direct Bool
-/// in either with `#VALUE!` before coercing anything.
-inline Expected<NumberPair, ErrorCode> read_number_pair_no_bool(const Value* args) {
-  RETURN_IF_ERROR(reject_bool_args(args, 2U));
-  return read_number_pair(args, 0, 1);
-}
-
 /// Reads three required numeric arguments and returns them as a
 /// `NumberTriple`. Propagates the left-most coercion / non-finite
 /// error.

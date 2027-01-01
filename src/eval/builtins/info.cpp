@@ -90,9 +90,8 @@ Value IsNa(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 
 // --- Parity predicates --------------------------------------------------
 //
-// ISEVEN / ISODD reject Bool inputs with `#VALUE!` (Mac Excel 365 does
-// *not* coerce TRUE/FALSE to 1/0 here, unlike most numeric contexts).
-// All other inputs go through `coerce_to_number` (blank->0, numeric text
+// ISEVEN / ISODD take no boolean (`FunctionDef::atp_params`).
+// Inputs go through `coerce_to_number` (blank->0, numeric text
 // parsed), then truncate toward zero and check the low bit. Non-numeric
 // coercion failure surfaces as `#VALUE!`. An error argument coerces to its
 // own error (no `propagate_errors = false` opt-out here).
@@ -102,11 +101,9 @@ Value IsNa(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 
 // Shared helper: coerces and truncates, and returns whether the result is
 // even. Returns Expected so the caller can propagate `#VALUE!` from a failed
-// coercion or a rejected Bool argument, and `#NUM!` for a non-finite input.
+// coercion, and `#NUM!` for a non-finite input.
 Expected<bool, ErrorCode> truncated_is_even(const Value& v) {
-  // Excel rejects Bool inputs to ISEVEN/ISODD outright, without the usual
-  // TRUE->1 / FALSE->0 coercion.
-  ASSIGN_OR_RETURN(auto coerced, builtins_detail::coerce_to_number_no_bool(v));
+  ASSIGN_OR_RETURN(auto coerced, coerce_to_number(v));
   const double x = coerced;
   if (!std::isfinite(x)) {
     return ErrorCode::Num;

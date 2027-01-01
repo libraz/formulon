@@ -103,6 +103,11 @@ inline Value atp_arg_error(const parser::AstNode& arg, const Value& v, bool requ
   return v.is_boolean() && !logical ? Value::error(ErrorCode::Value) : Value::blank();
 }
 
+/// One element of an array in an Analysis-ToolPak argument slot: a boolean is `#VALUE!` there too.
+inline Value atp_array_element(const Value& cell) {
+  return cell.is_boolean() ? Value::error(ErrorCode::Value) : cell;
+}
+
 }  // namespace eval
 }  // namespace formulon
 

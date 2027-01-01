@@ -65,11 +65,6 @@ Expected<double, ErrorCode> t_bill_dsm(double settlement, double maturity, bool 
 }
 
 Expected<TBillArgs, ErrorCode> read_tbill_args(const Value* args, bool date1904) {
-  // Excel-quirk: T-Bill functions reject a direct Bool for settlement,
-  // maturity, or the numeric rate/price argument with `#VALUE!` rather
-  // than coercing TRUE/FALSE to 1/0. See the DEC2BIN precedent in
-  // `engineering.cpp::convert_from_dec`.
-  RETURN_IF_ERROR(builtins_detail::reject_bool_args(args, 3U));
   ASSIGN_OR_RETURN(auto settlement, read_financial_date(args, 0, date1904));
   ASSIGN_OR_RETURN(auto maturity, read_financial_date(args, 1, date1904));
   ASSIGN_OR_RETURN(auto value, read_required_number(args, 2));

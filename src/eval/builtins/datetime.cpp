@@ -498,9 +498,6 @@ Value Edate_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool 
 /// EOMONTH(start, months). Returns the serial of the last day of the
 /// target month.
 Value Eomonth_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool date1904) {
-  // Excel 365 rejects Boolean arguments to EOMONTH (unlike EDATE, which
-  // coerces them). Guard both the start-date and month-offset arguments.
-  RETURN_IF_ERROR_WITH(builtins_detail::reject_bool_args(args, 2U), Value::error);
   ASSIGN_OR_RETURN_WITH(auto shifted, shift_months(args, date1904), Value::error);
   // The target month itself must lie inside the calendar.
   if (shifted.target.y < (date1904 ? 1904 : 1900)) {

@@ -100,6 +100,79 @@ TEST(AtpReferenceArgs, AnalysisToolPakFunctionLiftsOverAnArray) {
   ExpectNumbers(EvalIn("=BIN2DEC(B1:B2&\"\")", wb), 2U, 1U, {5.0, 3.0});
 }
 
+ErrorCode CellError(const Value& v, std::size_t index) {
+  const Value cell = v.is_array() ? v.as_array_cells()[index] : v;
+  return cell.is_error() ? cell.as_error() : ErrorCode::Null;
+}
+
+TEST(AtpReferenceArgs, ABooleanElementIsAValueError) {
+  const Workbook wb = SeededBook();
+  for (const std::string_view src : {"=FACTDOUBLE({TRUE})",
+                                     "=SQRTPI({TRUE})",
+                                     "=ISODD({TRUE})",
+                                     "=DELTA({TRUE})",
+                                     "=ERF({TRUE})",
+                                     "=BIN2DEC({TRUE})",
+                                     "=DEC2BIN({TRUE})",
+                                     "=IMABS({TRUE})",
+                                     "=BESSELJ({TRUE},1)",
+                                     "=BESSELJ(1,{TRUE})",
+                                     "=MROUND({TRUE},1)",
+                                     "=MROUND(1,{TRUE})",
+                                     "=CONVERT({TRUE},\"m\",\"cm\")",
+                                     "=DOLLARDE(1,{TRUE})",
+                                     "=EFFECT({TRUE},2)",
+                                     "=NOMINAL(1,{TRUE})",
+                                     "=COMPLEX({TRUE},1)",
+                                     "=COMPLEX(1,{TRUE})",
+                                     "=IMPOWER(\"1+i\",{TRUE})",
+                                     "=RANDBETWEEN({TRUE},1)",
+                                     "=RANDBETWEEN(1,{TRUE})",
+                                     "=EDATE({TRUE},1)",
+                                     "=EDATE(40000,{TRUE})",
+                                     "=EOMONTH({TRUE},1)",
+                                     "=EOMONTH(40000,{TRUE})",
+                                     "=YEARFRAC({TRUE},400)",
+                                     "=YEARFRAC(1,400,{TRUE})",
+                                     "=WEEKNUM({TRUE})",
+                                     "=WEEKNUM(40000,{TRUE})",
+                                     "=WORKDAY({TRUE},1)",
+                                     "=WORKDAY(40000,{TRUE})",
+                                     "=NETWORKDAYS({TRUE},9)",
+                                     "=SERIESSUM({TRUE},1,1,1)",
+                                     "=CUMIPMT(0.1,12,1000,{TRUE},2,0)",
+                                     "=COUPNUM(40000,41000,{TRUE})",
+                                     "=DISC(40000,41000,97,100,{TRUE})",
+                                     "=PRICE(40000,41000,0.05,0.06,100,2,{TRUE})",
+                                     "=TBILLEQ(40000,40100,{TRUE})",
+                                     "=ACCRINTM(40000,41000,0.1,1000,{TRUE})",
+                                     "=DURATION(40000,41000,0.05,0.06,2,{TRUE})"}) {
+    EXPECT_EQ(CellError(EvalIn(src, wb), 0U), ErrorCode::Value) << src;
+  }
+}
+
+TEST(AtpReferenceArgs, TheElementsBesideABooleanOneCalculate) {
+  const Workbook wb = SeededBook();
+  const Value v = EvalIn("=FACTDOUBLE({TRUE,2})", wb);
+  ASSERT_TRUE(v.is_array());
+  EXPECT_EQ(CellError(v, 0U), ErrorCode::Value);
+  ASSERT_TRUE(v.as_array_cells()[1].is_number());
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 2.0);
+}
+
+TEST(AtpReferenceArgs, TheLeftMostBadElementIsReported) {
+  const Workbook wb = SeededBook();
+  EXPECT_EQ(CellError(EvalIn("=QUOTIENT({#DIV/0!},{TRUE})", wb), 0U), ErrorCode::Div0);
+  EXPECT_EQ(CellError(EvalIn("=QUOTIENT({TRUE},{#DIV/0!})", wb), 0U), ErrorCode::Value);
+  EXPECT_EQ(CellError(EvalIn("=MROUND({#DIV/0!},{TRUE})", wb), 0U), ErrorCode::Div0);
+}
+
+TEST(AtpReferenceArgs, AFunctionOutsideTheToolPakCountsABooleanElement) {
+  const Workbook wb = SeededBook();
+  ExpectNumbers(EvalIn("=ABS({TRUE})", wb), 1U, 1U, {1.0});
+  ExpectNumbers(EvalIn("=FACT({TRUE})", wb), 1U, 1U, {1.0});
+}
+
 TEST(AtpReferenceArgs, AnalysisToolPakFunctionReadsAOneCellReferenceAsAValue) {
   const Workbook wb = SeededBook();
   const Value one = EvalIn("=QUOTIENT(A1:A1,2)", wb);

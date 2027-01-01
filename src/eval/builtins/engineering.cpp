@@ -41,8 +41,6 @@ namespace formulon {
 namespace eval {
 namespace {
 
-using builtins_detail::coerce_truncated_in_range;
-
 // ---------------------------------------------------------------------------
 // Base conversion helpers
 // ---------------------------------------------------------------------------
@@ -132,12 +130,19 @@ Expected<std::string, ErrorCode> encode_base_string(std::int64_t value, const Ba
   return digits;
 }
 
-// Coerces a `places` argument: must be a finite number, truncated toward
-// zero, and in [1, 10]. Out-of-range / non-finite values yield #NUM!.
-// Excel rejects Bool directly for `places` with `#VALUE!` — strict-Bool
-// rejection mirroring the input-digit side of BIN2*/OCT2*/HEX2*.
+// Coerces `v` to a number truncated toward zero; #NUM! outside [lo, hi].
+Expected<double, ErrorCode> coerce_truncated_in_range(const Value& v, double lo, double hi) {
+  ASSIGN_OR_RETURN(auto n, coerce_to_number(v));
+  const double t = std::trunc(n);
+  if (t < lo || t > hi) {
+    return ErrorCode::Num;
+  }
+  return t;
+}
+
+// Coerces a `places` argument: truncated toward zero, #NUM! outside [1, 10].
 Expected<int, ErrorCode> coerce_places(const Value& v) {
-  ASSIGN_OR_RETURN(auto t, coerce_truncated_in_range(v, 1.0, 10.0, /*reject_bool=*/true));
+  ASSIGN_OR_RETURN(auto t, coerce_truncated_in_range(v, 1.0, 10.0));
   return static_cast<int>(t);
 }
 
@@ -166,10 +171,6 @@ Expected<std::string, ErrorCode> input_digit_string(const Value& v) {
     }
     case ValueKind::Number:
       return coerce_to_text(v);
-    case ValueKind::Bool:
-      // Excel rejects a direct Bool argument to BIN2*/OCT2*/HEX2* with
-      // `#VALUE!` — mirrors the strict-Bool rejection in DEC2*.
-      return ErrorCode::Value;
     case ValueKind::Blank:
       // A blank cell reference coerces to 0 in numeric context, so Excel
       // treats BIN2OCT(blank) as BIN2OCT(0) -> "0" (likewise for the other
@@ -178,7 +179,7 @@ Expected<std::string, ErrorCode> input_digit_string(const Value& v) {
     case ValueKind::Error:
       return v.as_error();
     default:
-      // Array / Ref / Lambda fall through. The eager dispatcher surfaces
+      // Bool / Array / Ref / Lambda fall through. The eager dispatcher surfaces
       // scalar mismatches as #VALUE! -- mirror that here defensively.
       return ErrorCode::Value;
   }
@@ -223,12 +224,7 @@ Value convert_from_dec(const Value* args, std::uint32_t arity, Arena& arena, con
   if (!places) {
     return Value::error(places.error());
   }
-  // Excel-quirk: DEC2BIN / DEC2OCT / DEC2HEX reject a direct Bool argument
-  // with `#VALUE!` rather than coercing TRUE/FALSE to 1/0. Matches EFFECT /
-  // NOMINAL's strict-Bool rejection (see `financial_misc.cpp`). Bool inside
-  // a range cell would have been flattened earlier; direct scalars only.
-  auto t = coerce_truncated_in_range(args[0], static_cast<double>(dst.min_signed), static_cast<double>(dst.max_signed),
-                                     /*reject_bool=*/true);
+  auto t = coerce_truncated_in_range(args[0], static_cast<double>(dst.min_signed), static_cast<double>(dst.max_signed));
   if (!t) {
     return Value::error(t.error());
   }
@@ -387,13 +383,12 @@ Value BitRShift(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 
 // The step is coerced before the number.
 Value compare_with_optional_step(const Value* args, std::uint32_t arity, bool greater_equal) {
-  // DELTA / GESTEP reject a direct Bool with #VALUE! rather than coercing it to 0 / 1.
   double step = 0.0;
   if (arity >= 2) {
-    ASSIGN_OR_RETURN_WITH(auto sv, builtins_detail::coerce_to_number_no_bool(args[1]), Value::error);
+    ASSIGN_OR_RETURN_WITH(auto sv, coerce_to_number(args[1]), Value::error);
     step = sv;
   }
-  ASSIGN_OR_RETURN_WITH(auto a, builtins_detail::coerce_to_number_no_bool(args[0]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto a, coerce_to_number(args[0]), Value::error);
   return Value::number((greater_equal ? a >= step : a == step) ? 1.0 : 0.0);
 }
 
@@ -406,23 +401,6 @@ Value Gestep(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 }
 
 }  // namespace
-
-namespace builtins_detail {
-
-Expected<double, ErrorCode> coerce_truncated_in_range(const Value& v, double lo, double hi, bool reject_bool) {
-  if (reject_bool && v.kind() == ValueKind::Bool) {
-    return ErrorCode::Value;
-  }
-  ASSIGN_OR_RETURN(auto n, coerce_to_number(v));
-  const double d = n;
-  const double t = std::trunc(d);
-  if (t < lo || t > hi) {
-    return ErrorCode::Num;
-  }
-  return t;
-}
-
-}  // namespace builtins_detail
 
 void register_engineering_builtins(FunctionRegistry& registry) {
   // Base conversion. The spec pins BIN2DEC / OCT2DEC / HEX2DEC to exactly
