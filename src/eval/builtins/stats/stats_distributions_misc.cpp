@@ -51,7 +51,7 @@ static Expected<NumberTriple, ErrorCode> read_confidence_args(const Value* args)
     return ErrorCode::Num;
   }
   const double n = std::floor(size_raw);
-  if (alpha <= 0.0 || alpha >= 1.0 || sd <= 0.0 || n < 1.0) {
+  if (alpha <= 0.0 || alpha >= 1.0 || sd <= 0.0) {
     return ErrorCode::Num;
   }
   return NumberTriple{alpha, sd, n};

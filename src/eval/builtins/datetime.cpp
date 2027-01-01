@@ -57,10 +57,6 @@ using date_time::kDate1904EpochGap;
 
 using date_time::max_date_serial;
 
-bool is_valid_generated_date_serial(double serial, bool date1904) noexcept {
-  return std::isfinite(serial) && serial >= 0.0 && serial <= max_date_serial(date1904);
-}
-
 // A date argument keeps the raw serial produced by generic numeric coercion,
 // together with the one provenance bit that the 1904 workbook needs. Excel's
 // direct date-text coercion starts from the parser's 1900-system date, while
@@ -244,7 +240,7 @@ Value Date_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool d
   }
   // Days count in serials from the first of the month, so 1900-02-29 is a day like any other.
   const double serial = first_serial + std::trunc(day) - 1.0;
-  if (!is_valid_generated_date_serial(serial, date1904)) {
+  if (!date_time::is_valid_date_serial(serial, date1904)) {
     return Value::error(ErrorCode::Num);
   }
   return Value::number(serial);
@@ -486,7 +482,7 @@ double legacy_eomonth_result(const ShiftedMonth& shifted) noexcept {
 Value Edate_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool date1904) {
   ASSIGN_OR_RETURN_WITH(auto shifted, shift_months(args, date1904), Value::error);
   const double serial = serial_from_month_fields(shifted.target.y, shifted.target.m, shifted.target.d, date1904);
-  if (!is_valid_generated_date_serial(serial, date1904)) {
+  if (!date_time::is_valid_date_serial(serial, date1904)) {
     return Value::error(ErrorCode::Num);
   }
   if (shifted.direct_date_text && date1904) {
@@ -504,7 +500,7 @@ Value Eomonth_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, boo
     return Value::error(ErrorCode::Num);
   }
   const double serial = date_time::serial_from_ymd(shifted.target.y, shifted.target.m, shifted.target.eom_d, date1904);
-  if (!is_valid_generated_date_serial(serial, date1904)) {
+  if (!date_time::is_valid_date_serial(serial, date1904)) {
     return Value::error(ErrorCode::Num);
   }
   if (shifted.direct_date_text && date1904) {

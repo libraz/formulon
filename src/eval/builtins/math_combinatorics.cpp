@@ -365,7 +365,7 @@ Value Lcm(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
     // Safe multiplication: l / g * k, with overflow check.
     const std::uint64_t lhs = l / g;
     // Overflow if `lhs * k` exceeds 2^53 (the double-precision integer limit).
-    if (k != 0 && lhs > kTwoPow53 / k) {
+    if (lhs > kTwoPow53 / k) {
       return Value::error(ErrorCode::Num);
     }
     l = lhs * k;
@@ -668,7 +668,7 @@ inline Value precise_rounding(const Value* args, std::uint32_t arity, bool up) {
 }
 
 // CEILING.PRECISE(num, [sig]) - round up toward +infinity to the nearest
-// multiple of |sig|. sig defaults to 1. Sign of sig is ignored.
+// multiple of |sig|. sig defaults to 1. Sign of sig is ignored. ISO.CEILING is the same function.
 Value CeilingPrecise(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
   return precise_rounding(args, arity, /*up=*/true);
 }
@@ -677,12 +677,6 @@ Value CeilingPrecise(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // multiple of |sig|.
 Value FloorPrecise(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
   return precise_rounding(args, arity, /*up=*/false);
-}
-
-// ISO.CEILING(num, [sig]) - alias of CEILING.PRECISE per the ISO/IEC 29500
-// definition Excel uses.
-Value IsoCeiling(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  return precise_rounding(args, arity, /*up=*/true);
 }
 
 // ---------------------------------------------------------------------------
@@ -717,7 +711,7 @@ void register_math_combinatorics_builtins(FunctionRegistry& registry) {
       {"DECIMAL", 2u, 2u, &Decimal},
       builtins_detail::with_omitted_defaults({"CEILING.PRECISE", 1u, 2u, &CeilingPrecise}, kPreciseOmitted),
       builtins_detail::with_omitted_defaults({"FLOOR.PRECISE", 1u, 2u, &FloorPrecise}, kPreciseOmitted),
-      builtins_detail::with_omitted_defaults({"ISO.CEILING", 1u, 2u, &IsoCeiling}, kPreciseOmitted),
+      builtins_detail::with_omitted_defaults({"ISO.CEILING", 1u, 2u, &CeilingPrecise}, kPreciseOmitted),
       builtins_detail::analysis_toolpak({"SQRTPI", 1u, 1u, &SqrtPi}),
       builtins_detail::analysis_toolpak({"MULTINOMIAL", 1u, kVariadic, &Multinomial, true, true, false, false, false,
                                          FunctionDef::BlankScalarPolicy::RejectAllScalarsBlank, ErrorCode::Value}),

@@ -132,13 +132,6 @@ Value Erf(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
   return Value::number(r);
 }
 
-// ERF.PRECISE: strict 1-arg erf(x). The registry enforces arity (min=max=1)
-// so an attempt to pass a second argument surfaces #VALUE! from the
-// dispatcher before this impl runs.
-Value ErfPrecise(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  return Erf(args, 1, arena);
-}
-
 // ERFC(x) = 1 - erf(x), evaluated as the direct tail beyond |x| > 0.5.
 Value Erfc(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   ASSIGN_OR_RETURN_WITH(auto a, coerce_to_number(args[0]), Value::error);
@@ -147,12 +140,6 @@ Value Erfc(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
     return Value::error(ErrorCode::Num);
   }
   return Value::number(r);
-}
-
-// ERFC.PRECISE: numerically identical to ERFC. Excel keeps the separate
-// name for parallelism with ERF / ERF.PRECISE.
-Value ErfcPrecise(const Value* args, std::uint32_t arity, Arena& arena) {
-  return Erfc(args, arity, arena);
 }
 
 // ---------------------------------------------------------------------------
@@ -558,9 +545,9 @@ void register_engineering_special_builtins(FunctionRegistry& registry) {
   // ERF.PRECISE / ERFC / ERFC.PRECISE surfaces #VALUE! before the impl runs.
   static constexpr builtins_detail::BuiltinRegistration functions[] = {
       builtins_detail::analysis_toolpak_no_omitted_default({"ERF", 1u, 2u, &Erf}),
-      builtins_detail::analysis_toolpak({"ERF.PRECISE", 1u, 1u, &ErfPrecise}),
+      builtins_detail::analysis_toolpak({"ERF.PRECISE", 1u, 1u, &Erf}),
       builtins_detail::analysis_toolpak({"ERFC", 1u, 1u, &Erfc}),
-      builtins_detail::analysis_toolpak({"ERFC.PRECISE", 1u, 1u, &ErfcPrecise}),
+      builtins_detail::analysis_toolpak({"ERFC.PRECISE", 1u, 1u, &Erfc}),
       // BESSEL family. All are strict 2-arg (x, n).
       builtins_detail::paired(builtins_detail::analysis_toolpak({"BESSELJ", 2u, 2u, &BesselJ}), ParamSet::kAll),
       builtins_detail::paired(builtins_detail::analysis_toolpak({"BESSELY", 2u, 2u, &BesselY}), ParamSet::kAll),

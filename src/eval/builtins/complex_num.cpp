@@ -276,12 +276,6 @@ Value ImPower(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
   ASSIGN_OR_RETURN_WITH(auto n, coerce_to_number(args[1]), Value::error);
   const Complex c = z;
   const double exponent = n;
-  if (c.re == 0.0 && c.im == 0.0) {
-    if (exponent <= 0.0) {
-      return Value::error(ErrorCode::Num);
-    }
-    return text_complex(Complex{0.0, 0.0, c.suffix}, arena);
-  }
   const double r = naive_abs(c);
   if (std::isnan(r)) {
     return Value::error(ErrorCode::Num);

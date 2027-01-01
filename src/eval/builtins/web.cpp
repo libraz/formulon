@@ -133,26 +133,6 @@ Value EncodeUrl(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
 //     is the only way to read `return_type()` and reject a number / string /
 //     boolean XPath before it is evaluated as a node set.
 
-std::string_view trim_ascii_ws(std::string_view s) noexcept {
-  std::size_t first = 0;
-  while (first < s.size()) {
-    const unsigned char c = static_cast<unsigned char>(s[first]);
-    if (c != ' ' && c != '\t' && c != '\n' && c != '\r') {
-      break;
-    }
-    ++first;
-  }
-  std::size_t last = s.size();
-  while (last > first) {
-    const unsigned char c = static_cast<unsigned char>(s[last - 1]);
-    if (c != ' ' && c != '\t' && c != '\n' && c != '\r') {
-      break;
-    }
-    --last;
-  }
-  return s.substr(first, last - first);
-}
-
 // `s` is already trimmed and non-empty (filterxml_value_from_text).
 bool parse_excel_readback_number(std::string_view s, double* out) noexcept {
   const ParsedDouble parsed = parse_double_prefix(s);
@@ -173,10 +153,11 @@ void append_direct_text_children(const pugi::xml_node& node, std::string* out) {
 }
 
 Value filterxml_value_from_text(std::string_view raw, Arena& arena) {
-  const std::string_view text = trim_ascii_ws(raw);
-  if (text.empty()) {
+  const std::size_t first = raw.find_first_not_of(" \t\r\n");
+  if (first == std::string_view::npos) {
     return Value::error(ErrorCode::Value);
   }
+  const std::string_view text = raw.substr(first, raw.find_last_not_of(" \t\r\n") - first + 1U);
   double number = 0.0;
   if (parse_excel_readback_number(text, &number)) {
     return Value::number(number);
