@@ -130,30 +130,9 @@ bool IsIntersectedReference(const parser::AstNode& node) {
   }
 }
 
-// `bool + out_param` core shared with the `expand_*_call` helpers; the public
-// `resolve_range_arg` below wraps it in an Expected.
-//
-// `out_scalar` — when non-null — reports whether the result came from the
-// bare-scalar collapse at the bottom of the function rather than from a
-// genuine rectangle. Families whose argument slot documents a reference
-// or array need that distinction to keep rejecting `=IRR(5)`.
-// `out_value_array` — when non-null — reports `RangeResult::value_array`.
-// `out_grid` — when non-null — reports `RangeResult::grid`.
-// `out_declared` — when non-null — receives `RangeResult::declared_rows` / `declared_cols`.
+// Fills `out`, which the caller has just made, or sets `*out_err_code` and returns false.
 bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const FunctionRegistry& registry,
-                            const EvalContext& ctx, std::vector<Value>* out_cells, ErrorCode* out_err_code,
-                            std::uint32_t& out_rows, std::uint32_t& out_cols, bool* out_scalar = nullptr,
-                            bool* out_value_array = nullptr, bool* out_grid = nullptr,
-                            RangeResult* out_declared = nullptr) {
-  if (out_scalar != nullptr) {
-    *out_scalar = false;
-  }
-  if (out_value_array != nullptr) {
-    *out_value_array = false;
-  }
-  if (out_grid != nullptr) {
-    *out_grid = false;
-  }
+                            const EvalContext& ctx, RangeResult& out, ErrorCode* out_err_code) {
   // A name bound to a reference (`VLOOKUP(key, t, 2, FALSE)` with `t` bound by
   // LET) is read as that reference; a name bound to a value is read as that
   // value by the generic fallback.
@@ -164,12 +143,11 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
       *out_err_code = ErrorCode::Name;
       return false;
     }
-    out_cells->clear();
-    if (!expand_ref3d_cells(arg_node, arena, registry, ctx, out_cells, out_err_code)) {
+    if (!expand_ref3d_cells(arg_node, arena, registry, ctx, &out.cells, out_err_code)) {
       return false;
     }
-    out_rows = static_cast<std::uint32_t>(out_cells->size());
-    out_cols = 1U;
+    out.rows = static_cast<std::uint32_t>(out.cells.size());
+    out.cols = 1U;
     return true;
   }
   // A returned reference (a call, a name, a `:` over a call) reads that
@@ -180,19 +158,15 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
   if (reference_call) {
     RangeResult read;
     if (read_reference_call(arg_node, arena, registry, ctx, &read, &call_value)) {
-      *out_cells = std::move(read.cells);
-      out_rows = read.rows;
-      out_cols = read.cols;
-      if (out_declared != nullptr) {
-        out_declared->declared_rows = read.declared_rows;
-        out_declared->declared_cols = read.declared_cols;
-      }
+      out.cells = std::move(read.cells);
+      out.rows = read.rows;
+      out.cols = read.cols;
+      out.declared_rows = read.declared_rows;
+      out.declared_cols = read.declared_cols;
       return true;
     }
     call_value_array = read.value_array;
-    if (out_grid != nullptr) {
-      *out_grid = read.grid;
-    }
+    out.grid = read.grid;
   }
   if (arg_node.kind() == parser::NodeKind::RangeOp) {
     const parser::AstNode& lhs_ast = arg_node.as_range_operand(0);
@@ -210,7 +184,7 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
       const bool lhs_full = lhs_ref.is_full_col || lhs_ref.is_full_row;
       const bool rhs_full = rhs_ref.is_full_col || rhs_ref.is_full_row;
       if (lhs_full || rhs_full) {
-        return assign_expanded(ctx, lhs_ref, rhs_ref, arena, registry, out_cells, out_err_code, out_rows, out_cols);
+        return assign_expanded(ctx, lhs_ref, rhs_ref, arena, registry, &out.cells, out_err_code, out.rows, out.cols);
       }
     } else {
       // A `:` chain of three or more endpoints, or one with a non-`Ref`
@@ -223,7 +197,8 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
       parser::Reference chain_lhs{};
       parser::Reference chain_rhs{};
       if (reference_endpoint_pair(arg_node, &chain_lhs, &chain_rhs, ctx)) {
-        return assign_expanded(ctx, chain_lhs, chain_rhs, arena, registry, out_cells, out_err_code, out_rows, out_cols);
+        return assign_expanded(ctx, chain_lhs, chain_rhs, arena, registry, &out.cells, out_err_code, out.rows,
+                               out.cols);
       }
     }
     // Endpoints may be plain Refs, reference-producing calls
@@ -243,7 +218,7 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
       return false;
     }
     return expand_resolved_rect_cells(union_sheet, union_top, union_left, union_bottom, union_right, arena, registry,
-                                      ctx, out_cells, out_err_code, &out_rows, &out_cols);
+                                      ctx, &out.cells, out_err_code, &out.rows, &out.cols);
   }
   // A table reference reads as the A1 area it denotes; one that does not resolve keeps its error below.
   parser::Reference table_first{};
@@ -251,7 +226,7 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
   const bool table_area = arg_node.kind() == parser::NodeKind::StructuredRef &&
                           reference_endpoint_pair(arg_node, &table_first, &table_last, ctx);
   if (table_area && (table_first.row != table_last.row || table_first.col != table_last.col)) {
-    return assign_expanded(ctx, table_first, table_last, arena, registry, out_cells, out_err_code, out_rows, out_cols);
+    return assign_expanded(ctx, table_first, table_last, arena, registry, &out.cells, out_err_code, out.rows, out.cols);
   }
   if (table_area || arg_node.kind() == parser::NodeKind::Ref) {
     const parser::Reference& ref = table_area ? table_first : arg_node.as_ref();
@@ -260,16 +235,15 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
       // the sheet's used range so range-aware consumers (SUM / COUNTIF /
       // lookup / dynamic-array) see the populated cells. `expand_range`
       // clamps the unbounded axis and reports the concrete shape.
-      return assign_expanded(ctx, ref, ref, arena, registry, out_cells, out_err_code, out_rows, out_cols);
+      return assign_expanded(ctx, ref, ref, arena, registry, &out.cells, out_err_code, out.rows, out.cols);
     }
     // Single-cell Ref: treat as a 1-element range so COUNTIF(A1, ">0") is
     // well-defined. Error / blank surface via `resolve_ref` as a Value and
     // are forwarded unchanged; the matcher handles them correctly.
-    out_cells->clear();
     const Value cell = ctx.resolve_ref(ref, arena, registry);
-    out_cells->push_back(cell.is_blank() ? Value::blank(BlankGridProjection::kReferenceGridZero) : cell);
-    out_rows = 1U;
-    out_cols = 1U;
+    out.cells.push_back(cell.is_blank() ? Value::blank(BlankGridProjection::kReferenceGridZero) : cell);
+    out.rows = 1U;
+    out.cols = 1U;
     return true;
   }
   if (arg_node.kind() == parser::NodeKind::SpillRef) {
@@ -289,22 +263,20 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
       *out_err_code = unresolved.as_error();
       return false;
     }
-    out_cells->clear();
-    return read_spill_at_anchor(anchor_sheet, anchor_row, anchor_col, arena, registry, ctx, *out_cells, &out_rows,
-                                &out_cols, out_err_code);
+    return read_spill_at_anchor(anchor_sheet, anchor_row, anchor_col, arena, registry, ctx, out.cells, &out.rows,
+                                &out.cols, out_err_code);
   }
   if (arg_node.kind() == parser::NodeKind::ArrayLiteral) {
     const std::uint32_t rows = arg_node.as_array_rows();
     const std::uint32_t cols = arg_node.as_array_cols();
-    out_cells->clear();
-    out_cells->reserve(static_cast<std::size_t>(rows) * cols);
+    out.cells.reserve(static_cast<std::size_t>(rows) * cols);
     for (std::uint32_t row = 0; row < rows; ++row) {
       for (std::uint32_t col = 0; col < cols; ++col) {
-        out_cells->push_back(eval_node(arg_node.as_array_element(row, col), arena, registry, ctx));
+        out.cells.push_back(eval_node(arg_node.as_array_element(row, col), arena, registry, ctx));
       }
     }
-    out_rows = rows;
-    out_cols = cols;
+    out.rows = rows;
+    out.cols = cols;
     return true;
   }
   // Generic fallback: evaluate the expression and inspect the resulting
@@ -324,12 +296,10 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
     const std::uint32_t cols = result.as_array_cols();
     const Value* src = result.as_array_cells();
     const std::size_t total = static_cast<std::size_t>(rows) * static_cast<std::size_t>(cols);
-    out_cells->assign(src, src + total);
-    out_rows = rows;
-    out_cols = cols;
-    if (out_value_array != nullptr) {
-      *out_value_array = !reference_call || call_value_array;
-    }
+    out.cells.assign(src, src + total);
+    out.rows = rows;
+    out.cols = cols;
+    out.value_array = !reference_call || call_value_array;
     return true;
   }
   // Scalar value (Number / Bool / Text / Blank / Lambda): treat as a 1x1
@@ -337,13 +307,10 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
   // behave as Excel does instead of failing. An `@` over a reference and one
   // cell of another workbook are a reference's one cell, not a lone value
   // (`MATCH(1,@A1:A5,0)` matches).
-  if (out_scalar != nullptr) {
-    *out_scalar = !IsIntersectedReference(arg_node) && !is_external_cell(arg_node);
-  }
-  out_cells->clear();
-  out_cells->push_back(result);
-  out_rows = 1U;
-  out_cols = 1U;
+  out.from_scalar = !IsIntersectedReference(arg_node) && !is_external_cell(arg_node);
+  out.cells.push_back(result);
+  out.rows = 1U;
+  out.cols = 1U;
   return true;
 }
 
@@ -552,9 +519,7 @@ Expected<RangeResult, ErrorCode> resolve_range_arg(const parser::AstNode& arg_no
   RangeResult result;
   ErrorCode err = ErrorCode::Value;
   const std::uint32_t mark = error_handle_mark();
-  const bool resolved =
-      resolve_range_arg_into(arg_node, arena, registry, ctx, &result.cells, &err, result.rows, result.cols,
-                             &result.from_scalar, &result.value_array, &result.grid, &result);
+  const bool resolved = resolve_range_arg_into(arg_node, arena, registry, ctx, result, &err);
   // A cell error read here enters the formula at the argument, as one read through `eval_node` does.
   if (error_handle_mark() > mark) {
     note_argument_read(mark, &arg_node, resolved ? result.cells.size() : 0U);
