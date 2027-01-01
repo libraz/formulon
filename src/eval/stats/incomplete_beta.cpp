@@ -553,25 +553,15 @@ double beta_density_excel(double a, double b, double x) noexcept {
     lc -= bd0(nk, mul(1.0 - x, n));
     const double hn = mul(elementary::log(n), 0.5);
     const double hk = mul(elementary::log(k), -0.5);
-    two_sum(lc, hn, &sum, &err);
-    double e;
-    two_sum(sum, hk, &sum, &e);
-    err += e;
-    two_sum(sum, mul(elementary::log(nk), -0.5), &sum, &e);
-    err += e;
-    two_sum(sum, -kLnSqrt2Pi, &sum, &e);
-    err += e;
-    two_sum(sum, elementary::log(apb - 1.0), &sum, &e);
-    err += e;
+    const double terms[] = {lc, hn, hk, mul(elementary::log(nk), -0.5), -kLnSqrt2Pi, elementary::log(apb - 1.0)};
+    compensated_sum(terms, 6, &sum, &err);
   } else {
     double l1 = excel_log1p(0.0 - x);
     l1 = mul(b - 1.0, l1);
     const double nbl = mul(beta_log_excel(a, b), -1.0);
     const double lx = mul(elementary::log(x), a - 1.0);
-    two_sum(l1, lx, &sum, &err);
-    double e;
-    two_sum(sum, nbl, &sum, &e);
-    err += e;
+    const double terms[] = {l1, lx, nbl};
+    compensated_sum(terms, 3, &sum, &err);
   }
   return mul(elementary::exp(err), elementary::exp(sum));
 }

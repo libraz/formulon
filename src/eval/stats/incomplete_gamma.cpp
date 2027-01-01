@@ -21,6 +21,7 @@ namespace eval {
 namespace stats {
 namespace {
 
+using flushed::compensated_sum;
 using flushed::div;
 using flushed::mul;
 using flushed::two_sum;
@@ -478,17 +479,10 @@ double dbinom_raw(double n, double p, double k) noexcept {
   const double t1 = mul(elementary::log(n), 0.5);
   const double t2 = neg_nz(mul(elementary::log(k), 0.5));
   const double t3 = neg_nz(mul(elementary::log(nk), 0.5));
+  const double terms[] = {lc, t1, t2, t3, -kLnSqrt2Pi};
   double sum;
-  double e;
   double err;
-  two_sum(lc, t1, &sum, &e);
-  err = e;
-  two_sum(sum, t2, &sum, &e);
-  err += e;
-  two_sum(sum, t3, &sum, &e);
-  err += e;
-  two_sum(sum, -kLnSqrt2Pi, &sum, &e);
-  err += e;
+  compensated_sum(terms, 5, &sum, &err);
   return mul(elementary::exp(sum), elementary::exp(err));
 }
 
