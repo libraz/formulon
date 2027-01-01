@@ -257,66 +257,28 @@ std::string_view number_format_for_xf(const CellXf* xf, const EvalContext& ctx) 
   return text_format::number_format_code_for_xf(ctx.workbook()->styles(), xf, ctx.workbook()->excel_profile());
 }
 
-// `code_text` is the format code of `xf`, read when its id is not one of the fixed codes.
+// Whether CELL reads built-in `id` by its invariant code, whatever a record or the locale shows for it.
+bool reads_invariant_code(std::uint16_t id) noexcept {
+  return id <= 11U || (id >= 14U && id <= 22U) || (id >= 37U && id <= 40U);
+}
+
+// `code_text` is the format code of `xf`.
 std::string cell_format_code(const CellXf* xf, std::string_view code_text) {
-  const LocaleFacts& facts = locale_facts(current_eval_profile());
-  const std::string general(1U, facts.cell_format_general);
-  if (xf == nullptr) {
-    return general;
-  }
-  switch (xf->num_fmt_id) {
-    case 0:
-      return general;
-    case 1:
-      return "F0";
-    case 2:
-      return "F2";
-    case 3:
-    case 37:
-      return ",0";
-    case 38:
-      return ",0-";
-    case 4:
-    case 39:
-      return ",2";
-    case 40:
-      return ",2-";
-    case 5:
-      return "C0";
-    case 6:
-      return "C0-";
-    case 7:
-      return "C2";
-    case 8:
-      return "C2-";
-    case 9:
-      return "P0";
-    case 10:
-      return "P2";
-    case 11:
-      return "S2";
-    case 14:
-    case 22:
-      return facts.cell_date_code_by_parts ? "D1" : "D4";
-    case 15:
-      return "D1";
-    case 16:
-      return facts.cell_date_code_by_parts ? "D3" : "D2";
-    case 17:
-      return facts.cell_date_code_by_parts ? "D2" : "D3";
-    case 18:
-      return "D7";
-    case 19:
-      return "D6";
-    case 20:
-      return "D9";
-    case 21:
-      return "D8";
-    default: {
-      std::string code = text_format::cell_format_code(code_text, text_format::FormatDialect::kStored);
-      return code.empty() ? general : code;
+  if (xf != nullptr) {
+    const std::uint16_t id = xf->num_fmt_id;
+    // The currency ids have no invariant code.
+    constexpr std::string_view kCurrencyCodes[] = {"C0", "C0-", "C2", "C2-"};
+    if (id >= 5U && id <= 8U) {
+      return std::string(kCurrencyCodes[id - 5U]);
+    }
+    std::string code =
+        text_format::cell_format_code(reads_invariant_code(id) ? std::string_view(builtin_num_fmt(id)) : code_text,
+                                      text_format::FormatDialect::kStored);
+    if (!code.empty()) {
+      return code;
     }
   }
+  return std::string(1U, locale_facts(current_eval_profile()).cell_format_general);
 }
 
 // Builds CELL("width")'s 1x2 result. The first member is the displayed

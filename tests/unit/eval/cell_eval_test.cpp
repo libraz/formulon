@@ -758,6 +758,43 @@ TEST(BuiltinsCellFormat, DateBuiltinsAreNumberedByThePartsTheyShowInJapanese) {
   EXPECT_EQ(EvalSourceIn("=CELL(\"format\", A3)", wb, wb.sheet(0)).as_text(), "D2");
 }
 
+TEST(BuiltinsCellFormat, BuiltinIdsKeepTheirCodeInEveryLocale) {
+  struct Case {
+    std::uint16_t id;
+    const char* code;
+    const char* japanese;
+  };
+  constexpr Case kCases[] = {{1U, "F0", "F0"},  {2U, "F2", "F2"},    {3U, ",0", ",0"},  {4U, ",2", ",2"},
+                             {5U, "C0", "C0"},  {6U, "C0-", "C0-"},  {7U, "C2", "C2"},  {8U, "C2-", "C2-"},
+                             {9U, "P0", "P0"},  {10U, "P2", "P2"},   {11U, "S2", "S2"}, {14U, "D4", "D1"},
+                             {15U, "D1", "D1"}, {16U, "D2", "D3"},   {17U, "D3", "D2"}, {18U, "D7", "D7"},
+                             {19U, "D6", "D6"}, {20U, "D9", "D9"},   {21U, "D8", "D8"}, {22U, "D4", "D1"},
+                             {37U, ",0", ",0"}, {38U, ",0-", ",0-"}, {39U, ",2", ",2"}, {40U, ",2-", ",2-"}};
+  constexpr int kLocales = 14;
+  for (int locale = 0; locale < kLocales; ++locale) {
+    for (const ExcelHost host : {ExcelHost::kMac365, ExcelHost::kWin365}) {
+      const ExcelProfile profile{host, static_cast<ExcelLocale>(locale)};
+      Workbook wb = Workbook::create();
+      wb.set_excel_profile(profile);
+      StylesTable styles;
+      styles.cell_xfs.push_back(CellXf{});
+      for (const Case& c : kCases) {
+        CellXf xf{};
+        xf.num_fmt_id = c.id;
+        styles.cell_xfs.push_back(xf);
+      }
+      wb.set_styles(std::move(styles));
+      std::uint32_t xf_index = 0;
+      for (const Case& c : kCases) {
+        wb.sheet(0).set_cell_xf_index(0U, 0U, ++xf_index);
+        EXPECT_EQ(EvalSourceIn("=CELL(\"format\", A1)", wb, wb.sheet(0)).as_text(),
+                  profile.locale == ExcelLocale::kJaJP ? c.japanese : c.code)
+            << "locale " << locale << " id " << c.id;
+      }
+    }
+  }
+}
+
 TEST(BuiltinsCellFormat, AWholeColumnOfAMissingSheetIsRef) {
   Workbook wb = Workbook::create();
   for (const char* src :
