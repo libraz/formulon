@@ -1,9 +1,6 @@
 //
-// Per-rule-kind matching for the CF evaluator. See rule_match.h /
-// cf/cf_evaluator.h for the contract; the public `match_rule(...)` is
-// defined here.
-
-#include "cf/rule_match.h"
+// Per-rule-kind matching for the CF evaluator. Defines the public
+// `match_rule(...)`; see cf/cf_evaluator.h for its contract.
 
 #include <cmath>
 #include <cstddef>
@@ -118,24 +115,11 @@ bool is_cf_blank(const Value& cell_value) {
 // Expression rules.
 // ---------------------------------------------------------------------------
 
-// Excel's expression-rule truthiness: only a non-zero number or
-// `TRUE` triggers a match. Text, errors, blanks, and arrays do not.
-bool value_is_truthy(const Value& value) {
-  if (value.is_boolean()) {
-    return value.as_boolean();
-  }
-  if (value.is_number()) {
-    return value.as_number() != 0.0;
-  }
-  return false;
-}
-
 bool match_expression(const CFRule& rule, const CFEvalContext& ctx) {
   if (!rule.formula1.has_value()) {
     return false;
   }
-  const Value evaluated = helpers::parse_shift_evaluate(*rule.formula1, ctx);
-  return value_is_truthy(evaluated);
+  return helpers::condition_holds(helpers::parse_shift_evaluate(*rule.formula1, ctx));
 }
 
 // ---------------------------------------------------------------------------

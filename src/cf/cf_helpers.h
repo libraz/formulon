@@ -146,6 +146,13 @@ std::optional<LiteralOperand> value_to_operand(const Value& evaluated);
 /// values so the caller can decide how to interpret them.
 Value parse_shift_evaluate(const std::string& source, const CFEvalContext& ctx);
 
+/// Whether the formula result of an expression rule or a custom validation
+/// counts as met: `TRUE` or a non-zero number. Text, errors, blanks and
+/// arrays do not.
+inline bool condition_holds(const Value& value) {
+  return value.is_boolean() ? value.as_boolean() : value.is_number() && value.as_number() != 0.0;
+}
+
 /// Returns the operand for a `cellIs` formula source, preferring the
 /// literal-parser fast path (no parser instantiation, no arena traffic)
 /// and falling back to the formula evaluator when the source isn't a

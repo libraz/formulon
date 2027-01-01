@@ -351,14 +351,6 @@ bool check_list(Evaluator& ev, const DataValidation& dv, const Value& proposed, 
   return found.is_boolean() && found.as_boolean();
 }
 
-bool check_custom(Evaluator& ev, const DataValidation& dv) {
-  const Value v = ev.scalar(dv.formula1);
-  if (v.is_boolean()) {
-    return v.as_boolean();
-  }
-  return v.is_number() && v.as_number() != 0.0;
-}
-
 }  // namespace
 
 Expected<ValidationOutcome, Error> validate_value(const Workbook& wb, const Sheet& sheet, std::uint32_t row,
@@ -410,7 +402,7 @@ Expected<ValidationOutcome, Error> validate_value(const Workbook& wb, const Shee
         out.valid = check_list(ev, dv, proposed, row, col);
         break;
       case kTypeCustom:
-        out.valid = skip_bounds || check_custom(ev, dv);
+        out.valid = skip_bounds || cf::helpers::condition_holds(ev.scalar(dv.formula1));
         break;
       default:
         out.valid = false;
