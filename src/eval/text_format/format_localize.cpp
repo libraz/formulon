@@ -192,8 +192,7 @@ LocalizedFormat localize_format(std::string_view fmt, FormatDialect dialect, Exc
         i += len;
         continue;
       }
-      const char lc = strings::ascii_to_lower(c);
-      if (lc == 'y' || lc == 'm' || lc == 'd' || lc == 'h' || lc == 's') {
+      if (is_date_letter(c)) {
         out.push_back('\\');
         out.push_back(c);
         ++i;

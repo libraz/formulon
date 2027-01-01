@@ -78,43 +78,16 @@ char folded_letter(std::uint32_t cp) noexcept {
 
 bool is_date_codepoint(std::uint32_t cp) noexcept {
   const char c = folded_letter(cp);
-  return c == 'y' || c == 'Y' || c == 'm' || c == 'M' || c == 'd' || c == 'D' || c == 'h' || c == 'H' || c == 's' ||
-         c == 'S' || c == 'g' || c == 'G' || c == 'e' || c == 'E' || c == 'b' || c == 'B';
+  return std::string_view("ymdhsgeb").find(strings::ascii_to_lower(c)) != std::string_view::npos;
 }
 
 bool is_a_codepoint(std::uint32_t cp) noexcept {
   return cp == 'a' || cp == 'A' || cp == 0xFF41U || cp == 0xFF21U || diacritic_base(cp) == 'a';
 }
 
-bool scalar_matches_ascii(std::string_view fmt, std::size_t i, char expected, std::size_t* width) noexcept {
-  const Utf8Scalar scalar = decode_utf8(fmt, i);
-  if (!scalar.valid) {
-    return false;
-  }
-  if (expected == '/') {
-    if (scalar.codepoint == '/') {
-      *width = scalar.width;
-      return true;
-    }
-    if (scalar.codepoint == 0xFF0FU) {
-      *width = scalar.width;
-      return true;
-    }
-    return false;
-  }
-  if (scalar.codepoint < 0x80U) {
-    if (strings::ascii_to_lower(static_cast<char>(scalar.codepoint)) == strings::ascii_to_lower(expected)) {
-      *width = scalar.width;
-      return true;
-    }
-    return false;
-  }
-  const char fullwidth = eval::fullwidth_ascii_to_ascii(scalar.codepoint);
-  if (fullwidth != '\0' && strings::ascii_to_lower(fullwidth) == strings::ascii_to_lower(expected)) {
-    *width = scalar.width;
-    return true;
-  }
-  return false;
+/// Returns the ASCII character an ASCII or full-width `cp` stands for, or '\0'.
+char ascii_form(std::uint32_t cp) noexcept {
+  return cp < 0x80U ? static_cast<char>(cp) : eval::fullwidth_ascii_to_ascii(cp);
 }
 
 // Returns the byte end of an ASCII/full-width spelling of `word` at `start`.
@@ -124,31 +97,28 @@ bool scalar_matches_ascii(std::string_view fmt, std::size_t i, char expected, st
 bool match_marker(std::string_view fmt, std::size_t start, std::string_view word, std::size_t* end) noexcept {
   std::size_t i = start;
   for (const char expected : word) {
-    std::size_t width = 0;
-    if (!scalar_matches_ascii(fmt, i, expected, &width)) {
+    const Utf8Scalar scalar = decode_utf8(fmt, i);
+    if (!scalar.valid || strings::ascii_to_lower(ascii_form(scalar.codepoint)) != strings::ascii_to_lower(expected)) {
       return false;
     }
-    i += width;
+    i += scalar.width;
   }
   *end = i;
   return true;
 }
 
-bool match_dbnum(std::string_view fmt, std::size_t start, std::size_t* end, std::uint32_t* digit_codepoint) noexcept {
+bool match_dbnum(std::string_view fmt, std::size_t start, std::size_t* end, char* digit) noexcept {
   std::size_t i = start;
   if (!match_marker(fmt, i, "dbnum", &i)) {
     return false;
   }
-  const Utf8Scalar digit = decode_utf8(fmt, i);
-  if (!digit.valid || digit.codepoint < '1' || digit.codepoint > '4') {
-    const char c = eval::fullwidth_ascii_to_ascii(digit.codepoint);
-    if (c < '1' || c > '4') {
-      return false;
-    }
+  const Utf8Scalar scalar = decode_utf8(fmt, i);
+  const char c = ascii_form(scalar.codepoint);
+  if (c < '1' || c > '4') {
+    return false;
   }
-  i += digit.width;
-  *end = i;
-  *digit_codepoint = digit.codepoint;
+  *end = i + scalar.width;
+  *digit = c;
   return true;
 }
 
@@ -271,10 +241,9 @@ std::string normalize_fullwidth_format_syntax(std::string_view fmt, std::string_
     // Escapes, underscore skips, and asterisk fills reserve/consume one
     // complete UTF-8 scalar. Their payload is always literal, even when it
     // happens to be a full-width syntax character.
-    const char mapped_syntax = syntax_ascii(cp);
-    if (cp == '\\' || cp == '!' || cp == '_' || cp == '*' || mapped_syntax == '\\' || mapped_syntax == '!' ||
-        mapped_syntax == '_' || mapped_syntax == '*') {
-      out.push_back(mapped_syntax != '\0' ? mapped_syntax : static_cast<char>(cp));
+    const char operation = ascii_form(cp);
+    if (operation == '\\' || operation == '!' || operation == '_' || operation == '*') {
+      out.push_back(operation);
       i += width;
       if (i < fmt.size()) {
         const Utf8Scalar payload = decode_utf8(fmt, i);
@@ -288,13 +257,10 @@ std::string normalize_fullwidth_format_syntax(std::string_view fmt, std::string_
       // `[DBNum1]` is the one bracket directive whose full-width Latin
       // spelling is syntax. Keep other full-width Latin words opaque.
       std::size_t marker_end = i;
-      std::uint32_t digit_codepoint = 0;
-      if (match_dbnum(fmt, i, &marker_end, &digit_codepoint)) {
+      char digit = '\0';
+      if (match_dbnum(fmt, i, &marker_end, &digit)) {
         out.append("DBNum");
-        const char digit_ascii = digit_codepoint >= '1' && digit_codepoint <= '4'
-                                     ? static_cast<char>(digit_codepoint)
-                                     : eval::fullwidth_ascii_to_ascii(digit_codepoint);
-        out.push_back(digit_ascii);
+        out.push_back(digit);
         i = marker_end;
         continue;
       }
@@ -302,25 +268,13 @@ std::string normalize_fullwidth_format_syntax(std::string_view fmt, std::string_
       // AM/PM and A/P are multi-scalar markers. Match before considering a
       // lone full-width A as syntax; Excel treats that lone A as literal text.
       std::size_t marker_end = i;
-      // The letters keep the case they are typed in.
-      const auto letter = [](std::uint32_t letter_cp) {
-        return letter_cp < 0x80U ? static_cast<char>(letter_cp) : eval::fullwidth_ascii_to_ascii(letter_cp);
-      };
-      if (match_marker(fmt, i, "AM/PM", &marker_end)) {
+      if (match_marker(fmt, i, "AM/PM", &marker_end) || match_marker(fmt, i, "A/P", &marker_end)) {
+        // The letters keep the case they are typed in.
         for (std::size_t at = i; at < marker_end;) {
           const Utf8Scalar marker = decode_utf8(fmt, at);
-          out.push_back(letter(marker.codepoint));
+          out.push_back(ascii_form(marker.codepoint));
           at += marker.width;
         }
-        i = marker_end;
-        continue;
-      }
-      if (match_marker(fmt, i, "A/P", &marker_end)) {
-        const Utf8Scalar first = decode_utf8(fmt, i);
-        const Utf8Scalar slash = decode_utf8(fmt, i + first.width);
-        out.push_back(letter(first.codepoint));
-        out.push_back('/');
-        out.push_back(letter(decode_utf8(fmt, i + first.width + slash.width).codepoint));
         i = marker_end;
         continue;
       }
@@ -370,7 +324,7 @@ std::string normalize_fullwidth_format_syntax(std::string_view fmt, std::string_
     // Outside opaque payloads, the ASCII punctuation and digits in the
     // full-width block are format syntax. Bracket state is tracked after the
     // fold so full-width brackets can delimit a normalised bracket body.
-    const char syntax = syntax_ascii(cp);
+    const char syntax = cp == '[' || cp == ']' ? static_cast<char>(cp) : syntax_ascii(cp);
     if (syntax != '\0' && !in_bracket && literal_glyphs.find(syntax) != std::string_view::npos) {
       append_raw(out, fmt, i, i + width);
       i += width;
@@ -383,19 +337,6 @@ std::string normalize_fullwidth_format_syntax(std::string_view fmt, std::string_
       } else if (syntax == ']') {
         in_bracket = false;
       }
-      i += width;
-      continue;
-    }
-
-    if (cp == '[') {
-      out.push_back('[');
-      in_bracket = true;
-      i += width;
-      continue;
-    }
-    if (cp == ']') {
-      out.push_back(']');
-      in_bracket = false;
       i += width;
       continue;
     }
