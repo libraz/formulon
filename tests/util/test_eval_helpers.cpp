@@ -8,6 +8,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
@@ -80,6 +82,24 @@ Value EvalSourceAt(std::string_view formula, const Workbook& wb, std::string_vie
     return Value::error(ErrorCode::Ref);
   }
   return EvalSourceAt(formula, wb, *current, row, col);
+}
+
+void ExpectRel(const char* formula, double expected, double rel) {
+  const Value v = EvalSource(formula);
+  ASSERT_TRUE(v.is_number()) << formula;
+  EXPECT_NEAR(v.as_number(), expected, std::abs(expected) * rel) << formula;
+}
+
+void ExpectExact(const char* formula, double expected) {
+  const Value v = EvalSource(formula);
+  ASSERT_TRUE(v.is_number()) << formula;
+  EXPECT_EQ(v.as_number(), expected) << formula;
+}
+
+void ExpectErr(const char* formula, ErrorCode code) {
+  const Value v = EvalSource(formula);
+  ASSERT_TRUE(v.is_error()) << formula;
+  EXPECT_EQ(v.as_error(), code) << formula;
 }
 
 }  // namespace test

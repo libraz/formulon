@@ -68,6 +68,12 @@ Value EvalSourceAt(std::string_view formula, const Workbook& wb, const Sheet& cu
 Value EvalSourceAt(std::string_view formula, const Workbook& wb, std::string_view sheet, std::uint32_t row,
                    std::uint32_t col);
 
+// Checks of `EvalSource(formula)`: a number within `rel` relative tolerance of `expected`, that exact number, or
+// the error `code`.
+void ExpectRel(const char* formula, double expected, double rel);
+void ExpectExact(const char* formula, double expected);
+void ExpectErr(const char* formula, ErrorCode code);
+
 }  // namespace test
 }  // namespace formulon
 

@@ -30,6 +30,7 @@
 #include "sheet.h"
 #include "support/roundtrip_symmetry.h"
 #include "table.h"
+#include "test_eval_helpers.h"
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "value.h"
@@ -39,6 +40,8 @@ namespace formulon {
 namespace eval {
 namespace {
 
+using test::EvalWith;
+
 // Builds a workbook with three sheets (Sheet1/Sheet2/Data) so that
 // SHEET / SHEETS have a non-trivial layout to probe.
 Workbook MakeThreeSheetWorkbook() {
@@ -46,19 +49,6 @@ Workbook MakeThreeSheetWorkbook() {
   wb.add_sheet("Sheet2");
   wb.add_sheet("Data");
   return wb;
-}
-
-// Parses `src` and evaluates against `ctx`.
-Value EvalWith(std::string_view src, const EvalContext& ctx) {
-  static thread_local Arena arena;
-  arena.reset();
-  parser::Parser p(src, arena);
-  parser::AstNode* root = p.parse();
-  EXPECT_NE(root, nullptr) << "parse failed for: " << src;
-  if (root == nullptr) {
-    return Value::error(ErrorCode::Name);
-  }
-  return evaluate(*root, arena, default_registry(), ctx);
 }
 
 // ---------------------------------------------------------------------------
@@ -508,10 +498,10 @@ TEST(BuiltinsSheets, TableReferenceIsOneSheet) {
 
 // An Excel-saved book's `SHEET(TableN[])` cells, one table per sheet, recalculate to the sheet numbers Excel cached.
 TEST(BuiltinsSheet, ExcelSavedTableReferencesGiveTheirSheets) {
-  const std::vector<std::uint8_t> bytes = test::read_file_bytes(
+  const std::vector<std::uint8_t> bytes = formulon::test::read_file_bytes(
       FORMULON_FIXTURES_DIR "/../oracle/external/ironcalc/fixtures/calc_test_no_export/tables.xlsx");
   ASSERT_FALSE(bytes.empty());
-  auto loaded = io::read_ooxml(test::span_of(bytes));
+  auto loaded = io::read_ooxml(formulon::test::span_of(bytes));
   ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message();
   Workbook& wb = loaded.value().workbook;
   ASSERT_TRUE(static_cast<bool>(wb.recalc_full(default_registry())));

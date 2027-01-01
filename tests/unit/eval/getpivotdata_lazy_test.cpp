@@ -43,6 +43,7 @@
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "sheet.h"
+#include "test_eval_helpers.h"
 #include "utils/arena.h"
 #include "utils/date_time.h"
 #include "utils/error.h"
@@ -53,18 +54,7 @@ namespace formulon {
 namespace eval {
 namespace {
 
-// Parses `src` and evaluates against `ctx`.
-Value EvalWith(std::string_view src, const EvalContext& ctx) {
-  static thread_local Arena arena;
-  arena.reset();
-  parser::Parser p(src, arena);
-  parser::AstNode* root = p.parse();
-  EXPECT_NE(root, nullptr) << "parse failed for: " << src;
-  if (root == nullptr) {
-    return Value::error(ErrorCode::Name);
-  }
-  return evaluate(*root, arena, default_registry(), ctx);
-}
+using test::EvalWith;
 
 // Pushes `s` into the cache's text storage so the returned `Value::text`
 // holds a stable view for the lifetime of the cache.

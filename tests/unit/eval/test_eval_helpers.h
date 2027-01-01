@@ -112,6 +112,11 @@ inline Value EvalReusing(std::string_view src, EvalArenas& arenas, const EvalCon
 }
 
 // Each of these is good until its own next call.
+inline Value EvalWith(std::string_view src, const EvalContext& ctx) {
+  static thread_local EvalArenas arenas;
+  return EvalReusing(src, arenas, ctx);
+}
+
 inline Value EvalMac(std::string_view src) {
   static thread_local EvalArenas arenas;
   return EvalReusing(src, arenas, mac_context());

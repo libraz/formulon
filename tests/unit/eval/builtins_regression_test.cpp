@@ -45,6 +45,9 @@ namespace {
 
 using formulon::test::EvalSource;
 using formulon::test::EvalSourceIn;
+using formulon::test::ExpectErr;
+using formulon::test::ExpectExact;
+using formulon::test::ExpectRel;
 
 // Populates a workbook with the reference dataset in columns A and B.
 // Row order matches the top-of-file comment.
@@ -455,57 +458,38 @@ TEST(RegressionCORREL, ScalarArgsAreOnePairSample) {
   EXPECT_EQ(v.as_error(), ErrorCode::Div0);
 }
 
-// Asserts a numeric result within `rel` relative tolerance of `expected`.
-void ExpectRegRel(const char* formula, double expected, double rel) {
-  const Value v = EvalSource(formula);
-  ASSERT_TRUE(v.is_number()) << formula;
-  EXPECT_NEAR(v.as_number(), expected, std::abs(expected) * rel) << formula;
-}
-
-void ExpectRegErr(const char* formula, ErrorCode code) {
-  const Value v = EvalSource(formula);
-  ASSERT_TRUE(v.is_error()) << formula;
-  EXPECT_EQ(v.as_error(), code) << formula;
-}
-
 TEST(RegressionCovariance, ScalarArgumentsAreOneElementArrays) {
-  ExpectRegRel("=COVARIANCE.P(1,2)", 0.0, 0.0);
-  ExpectRegRel("=COVARIANCE.P(3,3)", 0.0, 0.0);
-  ExpectRegRel("=COVAR(1,2)", 0.0, 0.0);
-  ExpectRegErr("=COVARIANCE.S(1,2)", ErrorCode::Div0);
-}
-
-void ExpectRegExact(const char* formula, double expected) {
-  const Value v = EvalSource(formula);
-  ASSERT_TRUE(v.is_number()) << formula;
-  EXPECT_EQ(v.as_number(), expected) << formula;
+  ExpectRel("=COVARIANCE.P(1,2)", 0.0, 0.0);
+  ExpectRel("=COVARIANCE.P(3,3)", 0.0, 0.0);
+  ExpectRel("=COVAR(1,2)", 0.0, 0.0);
+  ExpectErr("=COVARIANCE.S(1,2)", ErrorCode::Div0);
 }
 
 TEST(RegressionFamily, MatchesExcelValues) {
   constexpr const char* kY = "{2;4;5;4;5}";
   constexpr const char* kX = "{1;2;3;4;5}";
-  ExpectRegExact((std::string("=CORREL(") + kY + "," + kX + ")").c_str(), 0.7745966692414833);
-  ExpectRegExact((std::string("=PEARSON(") + kY + "," + kX + ")").c_str(), 0.7745966692414833);
-  ExpectRegExact((std::string("=RSQ(") + kY + "," + kX + ")").c_str(), 0.6000000000000001);
+  ExpectExact((std::string("=CORREL(") + kY + "," + kX + ")").c_str(), 0.7745966692414833);
+  ExpectExact((std::string("=PEARSON(") + kY + "," + kX + ")").c_str(), 0.7745966692414833);
+  ExpectExact((std::string("=RSQ(") + kY + "," + kX + ")").c_str(), 0.6000000000000001);
 
   const std::string pair = "{3;6;7;8;6;5;4;2;1;9},{2.5;3.1;4.0;4.2;3.9;3.3;2.8;2.0;1.1;5.0})";
-  ExpectRegExact(("=CORREL(" + pair).c_str(), 0.9740600040261604);
-  ExpectRegExact(("=PEARSON(" + pair).c_str(), 0.9740600040261604);
-  ExpectRegExact(("=RSQ(" + pair).c_str(), 0.9487928914434437);
-  ExpectRegExact(("=SLOPE(" + pair).c_str(), 2.2045588358987303);
-  ExpectRegExact(("=INTERCEPT(" + pair).c_str(), -1.9325426865169506);
-  ExpectRegExact(("=STEYX(" + pair).c_str(), 0.6243509541009645);
-  ExpectRegExact(("=COVARIANCE.S(" + pair).c_str(), 2.9122222222222223);
-  ExpectRegExact(("=COVARIANCE.P(" + pair).c_str(), 2.621);
-  ExpectRegExact(("=COVAR(" + pair).c_str(), 2.621);
+  ExpectExact(("=CORREL(" + pair).c_str(), 0.9740600040261604);
+  ExpectExact(("=PEARSON(" + pair).c_str(), 0.9740600040261604);
+  ExpectExact(("=RSQ(" + pair).c_str(), 0.9487928914434437);
+  ExpectExact(("=SLOPE(" + pair).c_str(), 2.2045588358987303);
+  ExpectExact(("=INTERCEPT(" + pair).c_str(), -1.9325426865169506);
+  ExpectExact(("=STEYX(" + pair).c_str(), 0.6243509541009645);
+  ExpectExact(("=COVARIANCE.S(" + pair).c_str(), 2.9122222222222223);
+  ExpectExact(("=COVARIANCE.P(" + pair).c_str(), 2.621);
+  ExpectExact(("=COVAR(" + pair).c_str(), 2.621);
   const std::string tail = ",{3;6;7;8;6;5;4;2;1;9},{2.5;3.1;4.0;4.2;3.9;3.3;2.8;2.0;1.1;5.0})";
-  ExpectRegExact(("=FORECAST(2.5" + tail).c_str(), 3.578854403229875);
-  ExpectRegExact(("=FORECAST.LINEAR(7" + tail).c_str(), 13.499369164774162);
-  ExpectRegExact(("=FORECAST(-1" + tail).c_str(), -4.137101522415681);
+  ExpectExact(("=FORECAST(2.5" + tail).c_str(), 3.578854403229875);
+  ExpectExact(("=FORECAST.LINEAR(7" + tail).c_str(), 13.499369164774162);
+  ExpectExact(("=FORECAST(-1" + tail).c_str(), -4.137101522415681);
 }
 
 TEST(RegressionFamily, NumericLiteralKeepsFifteenDigits) {
-  ExpectRegExact("=3.8541666666666665", 3.85416666666666);
+  ExpectExact("=3.8541666666666665", 3.85416666666666);
 }
 
 TEST(RegressionCovariance, BlankCellBesideAScalarIsValue) {

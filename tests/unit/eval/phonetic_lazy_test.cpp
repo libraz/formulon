@@ -33,6 +33,7 @@
 #include "parser/parser.h"
 #include "phonetic.h"
 #include "sheet.h"
+#include "test_eval_helpers.h"
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "value.h"
@@ -42,18 +43,7 @@ namespace formulon {
 namespace eval {
 namespace {
 
-// Parses `src` and evaluates against `ctx`.
-Value EvalWith(std::string_view src, const EvalContext& ctx) {
-  static thread_local Arena arena;
-  arena.reset();
-  parser::Parser p(src, arena);
-  parser::AstNode* root = p.parse();
-  EXPECT_NE(root, nullptr) << "parse failed for: " << src;
-  if (root == nullptr) {
-    return Value::error(ErrorCode::Name);
-  }
-  return evaluate(*root, arena, default_registry(), ctx);
-}
+using test::EvalWith;
 
 // Builds a single-sheet workbook anchored at "Sheet1".
 Workbook MakeSingleSheetWorkbook() {

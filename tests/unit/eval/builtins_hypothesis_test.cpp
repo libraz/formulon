@@ -10,7 +10,6 @@
 // Reference values are cross-checked against scipy.stats where the
 // closed-form p-value is not trivial.
 
-#include <cmath>
 #include <cstdint>
 #include <iterator>
 #include <string>
@@ -39,6 +38,9 @@ namespace {
 
 using formulon::test::EvalSource;
 using formulon::test::EvalSourceIn;
+using formulon::test::ExpectErr;
+using formulon::test::ExpectExact;
+using formulon::test::ExpectRel;
 
 // ---------------------------------------------------------------------------
 // Registry pin
@@ -556,34 +558,21 @@ TEST(HypothesisProb, WithRanges) {
   EXPECT_NEAR(v.as_number(), 0.5, 1e-12);
 }
 
-// Asserts a numeric result within `rel` relative tolerance of `expected`.
-void ExpectHypRel(const char* formula, double expected, double rel) {
-  const Value v = EvalSource(formula);
-  ASSERT_TRUE(v.is_number()) << formula;
-  EXPECT_NEAR(v.as_number(), expected, std::abs(expected) * rel) << formula;
-}
-
-void ExpectHypErr(const char* formula, ErrorCode code) {
-  const Value v = EvalSource(formula);
-  ASSERT_TRUE(v.is_error()) << formula;
-  EXPECT_EQ(v.as_error(), code) << formula;
-}
-
 TEST(BuiltinsChisqTestPairs, NonNumericPairIsDroppedButShapeKeepsDegreesOfFreedom) {
-  ExpectHypRel("=CHISQ.TEST({TRUE,2},{3,4})", 0.317310507862914, 1e-12);
-  ExpectHypRel("=CHISQ.TEST({TRUE,2;3,4},{1,2;3,4})", 1.0, 1e-12);
-  ExpectHypRel("=CHITEST({TRUE,2},{3,4})", 0.317310507862914, 1e-12);
+  ExpectRel("=CHISQ.TEST({TRUE,2},{3,4})", 0.317310507862914, 1e-12);
+  ExpectRel("=CHISQ.TEST({TRUE,2;3,4},{1,2;3,4})", 1.0, 1e-12);
+  ExpectRel("=CHITEST({TRUE,2},{3,4})", 0.317310507862914, 1e-12);
 }
 
 TEST(BuiltinsChisqTestPairs, NegativeValuesOnlyFailOnNegativeStatistic) {
-  ExpectHypRel("=CHISQ.TEST({-1,-2},{3,-4})", 0.03737298834065147, 1e-12);
-  ExpectHypErr("=CHISQ.TEST({-1,-2},{-3,-4})", ErrorCode::Num);
-  ExpectHypErr("=CHISQ.TEST({1,2},{-3,4})", ErrorCode::Num);
+  ExpectRel("=CHISQ.TEST({-1,-2},{3,-4})", 0.03737298834065147, 1e-12);
+  ExpectErr("=CHISQ.TEST({-1,-2},{-3,-4})", ErrorCode::Num);
+  ExpectErr("=CHISQ.TEST({1,2},{-3,4})", ErrorCode::Num);
 }
 
 TEST(BuiltinsChisqTestPairs, ZeroExpectedAndAllDroppedAreDiv0) {
-  ExpectHypErr("=CHISQ.TEST({1,2},{0,4})", ErrorCode::Div0);
-  ExpectHypErr("=CHISQ.TEST({TRUE,FALSE},{1,2})", ErrorCode::Div0);
+  ExpectErr("=CHISQ.TEST({1,2},{0,4})", ErrorCode::Div0);
+  ExpectErr("=CHISQ.TEST({TRUE,FALSE},{1,2})", ErrorCode::Div0);
 }
 
 TEST(HypothesisProb, BlankLimitCellsAreZero) {
@@ -616,32 +605,26 @@ TEST(HypothesisProb, TextOnlyRangesAreDiv0) {
 // Cell errors answer first, then the limits, then the shape and the
 // probability checks; a limit reads as a number.
 TEST(HypothesisProb, LimitsRankBetweenCellErrorsAndShape) {
-  ExpectHypErr("=PROB({1,2},{0.5},1+\"a\")", ErrorCode::Value);
-  ExpectHypErr("=PROB({1,2},{0.5,0.6},1+\"a\")", ErrorCode::Value);
-  ExpectHypErr("=PROB(1,2,1,1/0)", ErrorCode::Div0);
-  ExpectHypErr("=PROB(1,0.5,1,\"x\")", ErrorCode::Value);
-  ExpectHypErr("=PROB({1,2},{0.5},1,2)", ErrorCode::NA);
-  ExpectHypErr("=PROB(1,0.5,\"1\")", ErrorCode::Num);
-  ExpectHypErr("=PROB(1,0.5,TRUE)", ErrorCode::Num);
-  ExpectHypErr("=PROB(NA(),1,1+\"a\")", ErrorCode::NA);
-  ExpectHypErr("=PROB(\"x\",\"x\",1/0)", ErrorCode::Div0);
-}
-
-void ExpectZTestExact(const char* formula, double expected) {
-  const Value v = EvalSource(formula);
-  ASSERT_TRUE(v.is_number()) << formula;
-  EXPECT_EQ(v.as_number(), expected) << formula;
+  ExpectErr("=PROB({1,2},{0.5},1+\"a\")", ErrorCode::Value);
+  ExpectErr("=PROB({1,2},{0.5,0.6},1+\"a\")", ErrorCode::Value);
+  ExpectErr("=PROB(1,2,1,1/0)", ErrorCode::Div0);
+  ExpectErr("=PROB(1,0.5,1,\"x\")", ErrorCode::Value);
+  ExpectErr("=PROB({1,2},{0.5},1,2)", ErrorCode::NA);
+  ExpectErr("=PROB(1,0.5,\"1\")", ErrorCode::Num);
+  ExpectErr("=PROB(1,0.5,TRUE)", ErrorCode::Num);
+  ExpectErr("=PROB(NA(),1,1+\"a\")", ErrorCode::NA);
+  ExpectErr("=PROB(\"x\",\"x\",1/0)", ErrorCode::Div0);
 }
 
 TEST(HypothesisZTest, MatchesExcelValues) {
-  ExpectZTestExact("=Z.TEST({3,6,7,8,6,5,4,2,1,9},4,2)", 0.04099516050019153);
-  ExpectZTestExact("=Z.TEST({3,6,7,8,6,5,4,2,1,9},4)", 0.09057419685136381);
-  ExpectZTestExact("=Z.TEST({3,6,7,8,6,5,4,2,1,9},0,2)", 3.6976929098244557e-16);
-  ExpectZTestExact("=ZTEST({3,6,7,8,6,5,4,2,1,9},0)", 2.825439313895175e-10);
-  ExpectZTestExact("=ZTEST({3,6,7,8,6,5,4,2,1,9},0,1)", 8.159969764416682e-59);
-  ExpectZTestExact("=Z.TEST({-2,0,1,3,5},0,2)", 0.05876243404831959);
-  ExpectZTestExact("=ZTEST({-2,0,1,3,5},0,0.5)", 1.9127011629693126e-10);
-  ExpectZTestExact("=Z.TEST({-2,0,1,3,5},0,3.7)", 0.19875412121755615);
+  ExpectExact("=Z.TEST({3,6,7,8,6,5,4,2,1,9},4,2)", 0.04099516050019153);
+  ExpectExact("=Z.TEST({3,6,7,8,6,5,4,2,1,9},4)", 0.09057419685136381);
+  ExpectExact("=Z.TEST({3,6,7,8,6,5,4,2,1,9},0,2)", 3.6976929098244557e-16);
+  ExpectExact("=ZTEST({3,6,7,8,6,5,4,2,1,9},0)", 2.825439313895175e-10);
+  ExpectExact("=ZTEST({3,6,7,8,6,5,4,2,1,9},0,1)", 8.159969764416682e-59);
+  ExpectExact("=Z.TEST({-2,0,1,3,5},0,2)", 0.05876243404831959);
+  ExpectExact("=ZTEST({-2,0,1,3,5},0,0.5)", 1.9127011629693126e-10);
+  ExpectExact("=Z.TEST({-2,0,1,3,5},0,3.7)", 0.19875412121755615);
 }
 
 TEST(HypothesisZTest, DegenerateSamples) {
