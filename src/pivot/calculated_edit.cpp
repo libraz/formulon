@@ -92,73 +92,46 @@ Expected<void, Error> check_calculated_field_index(const PivotCache& cache, std:
   return Expected<void, Error>::Ok();
 }
 
-/// True when following calculated fields from `refs` reaches `target`.
-bool field_refs_reach(PivotFormulaHost& host, const PivotCache& cache, const std::vector<FormulaRef>& refs,
-                      std::size_t target) {
-  std::vector<bool> seen(cache.fields().size(), false);
+/// True when following the references of one kind from `refs` reaches `target`: calculated fields with no
+/// `item_field`, else that field's calculated items by name.
+bool refs_reach(PivotFormulaHost& host, const PivotCache& cache, std::optional<std::size_t> item_field,
+                const std::vector<FormulaRef>& refs, std::size_t target) {
+  const FormulaRef::Kind kind = item_field.has_value() ? FormulaRef::Kind::Item : FormulaRef::Kind::Field;
+  std::vector<bool> seen(item_field ? cache.fields()[*item_field].shared_items.size() : cache.fields().size(), false);
   std::vector<std::size_t> pending;
-  for (const FormulaRef& ref : refs) {
-    if (ref.kind == FormulaRef::Kind::Field) {
-      pending.push_back(ref.field);
-    }
-  }
-  while (!pending.empty()) {
-    const std::size_t field = pending.back();
-    pending.pop_back();
-    if (field == target) {
-      return true;
-    }
-    if (field >= seen.size() || seen[field] || !cache.fields()[field].formula.has_value()) {
-      continue;
-    }
-    seen[field] = true;
-    Expected<std::vector<FormulaRef>, Error> next =
-        compile_refs(host, cache, std::nullopt, *cache.fields()[field].formula);
-    if (next) {
-      for (const FormulaRef& ref : next.value()) {
-        if (ref.kind == FormulaRef::Kind::Field) {
-          pending.push_back(ref.field);
-        }
+  const auto follow = [&](const std::vector<FormulaRef>& from) {
+    for (const FormulaRef& ref : from) {
+      if (ref.kind == kind) {
+        pending.push_back(item_field ? ref.item : ref.field);
       }
     }
-  }
-  return false;
-}
-
-/// True when following calculated items of `field` by name from `refs`
-/// reaches shared item `target`.
-bool item_refs_reach(PivotFormulaHost& host, const PivotCache& cache, std::size_t field,
-                     const std::vector<FormulaRef>& refs, std::size_t target) {
-  const PivotCacheField& cache_field = cache.fields()[field];
-  std::vector<bool> seen(cache_field.shared_items.size(), false);
-  std::vector<std::size_t> pending;
-  for (const FormulaRef& ref : refs) {
-    if (ref.kind == FormulaRef::Kind::Item) {
-      pending.push_back(ref.item);
-    }
-  }
+  };
+  follow(refs);
   while (!pending.empty()) {
-    const std::size_t item = pending.back();
+    const std::size_t node = pending.back();
     pending.pop_back();
-    if (item == target) {
+    if (node == target) {
       return true;
     }
-    if (item >= seen.size() || seen[item]) {
+    if (node >= seen.size() || seen[node]) {
       continue;
     }
-    seen[item] = true;
-    const std::optional<std::size_t> entry = entry_of_item(cache, field, item);
-    if (!entry.has_value()) {
-      continue;
-    }
-    Expected<std::vector<FormulaRef>, Error> next =
-        compile_refs(host, cache, field, cache.calculated_items()[*entry].formula);
-    if (next) {
-      for (const FormulaRef& ref : next.value()) {
-        if (ref.kind == FormulaRef::Kind::Item) {
-          pending.push_back(ref.item);
-        }
+    seen[node] = true;
+    const std::string* formula = nullptr;
+    if (item_field) {
+      const std::optional<std::size_t> entry = entry_of_item(cache, *item_field, node);
+      if (entry.has_value()) {
+        formula = &cache.calculated_items()[*entry].formula;
       }
+    } else if (cache.fields()[node].formula.has_value()) {
+      formula = &*cache.fields()[node].formula;
+    }
+    if (formula == nullptr) {
+      continue;
+    }
+    Expected<std::vector<FormulaRef>, Error> next = compile_refs(host, cache, item_field, *formula);
+    if (next) {
+      follow(next.value());
     }
   }
   return false;
@@ -262,7 +235,7 @@ Expected<void, Error> check_set_calculated_field_formula(const PivotCache& cache
                                                          std::string_view formula, PivotFormulaHost& host) {
   RETURN_IF_ERROR(check_calculated_field_index(cache, field_index));
   ASSIGN_OR_RETURN(std::vector<FormulaRef> refs, compile_refs(host, cache, std::nullopt, formula));
-  if (field_refs_reach(host, cache, refs, field_index)) {
+  if (refs_reach(host, cache, std::nullopt, refs, field_index)) {
     return invalid("formula refers to its own field", formula);
   }
   return Expected<void, Error>::Ok();
@@ -470,7 +443,7 @@ Expected<std::string, Error> check_set_calculated_item_formula(const PivotCache&
   std::string canonical;
   ASSIGN_OR_RETURN(std::vector<FormulaRef> refs, compile_refs(host, cache, field, formula, &canonical));
   if (const std::optional<std::uint32_t> item = entry_item(entry);
-      item.has_value() && item_refs_reach(host, cache, field, refs, *item)) {
+      item.has_value() && refs_reach(host, cache, field, refs, *item)) {
     return invalid("formula refers to its own item", formula);
   }
   return canonical;
