@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 
+#include "auto_filter.h"
 #include "cf/cf_evaluator.h"
 #include "cf/cf_helpers.h"
 #include "cf/cf_types.h"
@@ -59,24 +60,11 @@ bool match_cell_is(const CFRule& rule, const Value& cell_value, const CFEvalCont
   if (!cmp.has_value()) {
     return false;
   }
-  switch (cell_op) {
-    case CellIsOperator::LessThan:
-      return *cmp < 0;
-    case CellIsOperator::LessThanOrEqual:
-      return *cmp <= 0;
-    case CellIsOperator::Equal:
-      return *cmp == 0;
-    case CellIsOperator::NotEqual:
-      return *cmp != 0;
-    case CellIsOperator::GreaterThanOrEqual:
-      return *cmp >= 0;
-    case CellIsOperator::GreaterThan:
-      return *cmp > 0;
-    case CellIsOperator::Between:
-    case CellIsOperator::NotBetween:
-      return false;  // Already handled above; here only for switch coverage.
-  }
-  return false;
+  // Indexed by the six comparison operators, which precede the between pair.
+  constexpr FilterOperator kOperators[] = {
+      FilterOperator::kLessThan, FilterOperator::kLessThanOrEqual,    FilterOperator::kEqual,
+      FilterOperator::kNotEqual, FilterOperator::kGreaterThanOrEqual, FilterOperator::kGreaterThan};
+  return filter_operator_holds(kOperators[static_cast<std::size_t>(cell_op)], *cmp);
 }
 
 // ---------------------------------------------------------------------------
