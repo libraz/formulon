@@ -263,24 +263,16 @@ struct PreparedCfEvaluator::Impl {
       if (formula_cache.resource_failure) {
         return resource_error(target);
       }
-      if (!matched) {
-        if (formula_cache.scratch_arena.has_value()) {
-          formula_cache.scratch_arena->reset();
+      if (matched) {
+        if (!visual) {
+          match = make_match(rule);
         }
-        continue;
+        matches.push_back(std::move(match));
       }
-      if (!visual) {
-        match = make_match(rule, cell_value, ctx);
-        formula_cache.capture_resource_failure();
-        if (formula_cache.resource_failure) {
-          return resource_error(target);
-        }
-      }
-      matches.push_back(std::move(match));
       if (formula_cache.scratch_arena.has_value()) {
         formula_cache.scratch_arena->reset();
       }
-      if (rule.stop_if_true) {
+      if (matched && rule.stop_if_true) {
         break;
       }
     }
