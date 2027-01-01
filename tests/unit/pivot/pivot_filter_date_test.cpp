@@ -144,6 +144,22 @@ TEST(RelativePeriod, WindowsRollOverTheYearBoundary) {
   ExpectWindow(FilterType::DateNextQuarter, kDec10, 2027, 1, 1, 2027, 3, 31);
 }
 
+TEST(RelativePeriod, WindowsReachPastTheEndsOfTheCalendar) {
+  constexpr date_time::CivilTime kFirst{{1900, 1U, 1U}, {0U, 0U, 0U}};
+  ExpectWindow(FilterType::DateThisMonth, kFirst, 1900, 1, 1, 1900, 1, 31);
+  ExpectWindow(FilterType::DateLastMonth, kFirst, 1899, 12, 1, 1899, 12, 31);
+  ExpectWindow(FilterType::DateLastYear, kFirst, 1899, 1, 1, 1899, 12, 31);
+  constexpr date_time::CivilTime kLast{{9999, 12U, 31U}, {0U, 0U, 0U}};
+  ExpectWindow(FilterType::DateThisQuarter, kLast, 9999, 10, 1, 9999, 12, 31);
+  ExpectWindow(FilterType::DateNextMonth, kLast, 10000, 1, 1, 10000, 1, 31);
+  ExpectWindow(FilterType::DateNextYear, kLast, 10000, 1, 1, 10000, 12, 31);
+  // February 1900 ends on serial 60, which no calendar date names.
+  constexpr date_time::CivilTime kMarch1900{{1900, 3U, 1U}, {0U, 0U, 0U}};
+  const DateWindow february = resolve_relative_period(FilterType::DateLastMonth, kMarch1900, /*date1904=*/false);
+  EXPECT_EQ(february.low, 32.0);
+  EXPECT_EQ(february.high, 60.0);
+}
+
 TEST(RelativePeriod, LeapFebruaryKeepsItsTwentyNinthDay) {
   constexpr date_time::CivilTime kFeb2024{{2024, 2U, 5U}, {0U, 0U, 0U}};
   ExpectWindow(FilterType::DateThisMonth, kFeb2024, 2024, 2, 1, 2024, 2, 29);

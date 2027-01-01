@@ -1,5 +1,6 @@
 #include "cf/auto_filter_eval.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <iterator>
@@ -399,6 +400,60 @@ TEST(AutoFilterEval, Top10ReportsTheValueItComparedAgainst) {
     std::vector<std::optional<double>> top10_values;
     ASSERT_TRUE(static_cast<bool>(evaluate_auto_filter(wb, sheet, filter, {}, &top10_values)));
     EXPECT_EQ(top10_values, (std::vector<std::optional<double>>{c.want, std::nullopt, std::nullopt}));
+  }
+}
+
+// Each relative period starts on its first day and takes its last day whole.
+TEST(AutoFilterEval, RelativePeriodsKeepTheirFirstAndLastDay) {
+  struct Case {
+    DynamicFilterType type;
+    std::vector<std::size_t> kept;
+  };
+  const date_time::YMD days[] = {{2024, 12U, 31U}, {2025, 1U, 1U},  {2025, 9U, 30U},  {2025, 10U, 1U}, {2025, 12U, 31U},
+                                 {2026, 1U, 1U},   {2026, 1U, 31U}, {2026, 2U, 1U},   {2026, 2U, 10U}, {2026, 2U, 28U},
+                                 {2026, 3U, 1U},   {2026, 3U, 31U}, {2026, 4U, 1U},   {2026, 6U, 30U}, {2026, 7U, 1U},
+                                 {2026, 12U, 31U}, {2027, 1U, 1U},  {2027, 12U, 31U}, {2028, 1U, 1U}};
+  const Case cases[] = {
+      {DynamicFilterType::kLastMonth, {5, 6}},
+      {DynamicFilterType::kThisMonth, {7, 8, 9}},
+      {DynamicFilterType::kNextMonth, {10, 11}},
+      {DynamicFilterType::kLastQuarter, {3, 4}},
+      {DynamicFilterType::kThisQuarter, {5, 6, 7, 8, 9, 10, 11}},
+      {DynamicFilterType::kNextQuarter, {12, 13}},
+      {DynamicFilterType::kLastYear, {1, 2, 3, 4}},
+      {DynamicFilterType::kThisYear, {5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}},
+      {DynamicFilterType::kNextYear, {16, 17}},
+      {DynamicFilterType::kYearToDate, {5, 6, 7, 8}},
+      {DynamicFilterType::kToday, {8}},
+  };
+  for (const bool date1904 : {false, true}) {
+    Workbook wb = Workbook::create();
+    wb.set_date1904(date1904);
+    wb.set_pinned_now(date_time::CivilTime{{2026, 2U, 10U}, {12U, 0U, 0U}});
+    Sheet& sheet = wb.sheet(0);
+    sheet.set_cell_value(0, 0, Value::text("header"));
+    std::uint32_t row = 1U;
+    for (const date_time::YMD& day : days) {
+      // A quarter to midnight on the day.
+      sheet.set_cell_value(row++, 0, Value::number(date_time::serial_from_ymd(day.y, day.m, day.d, date1904) + 0.75));
+    }
+    for (const Case& c : cases) {
+      AutoFilter filter;
+      filter.range = MergeRange{0, 0, static_cast<std::uint32_t>(std::size(days)), 0};
+      FilterColumn column;
+      column.kind = FilterKind::kDynamic;
+      column.dynamic.type = c.type;
+      filter.columns.push_back(column);
+      auto visible = evaluate_auto_filter(wb, sheet, filter);
+      ASSERT_TRUE(static_cast<bool>(visible));
+      std::vector<std::size_t> kept;
+      for (std::size_t i = 0; i < visible.value().size(); ++i) {
+        if (visible.value()[i]) {
+          kept.push_back(i);
+        }
+      }
+      EXPECT_EQ(kept, c.kept) << "type " << static_cast<int>(c.type) << " date1904 " << date1904;
+    }
   }
 }
 

@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "calc_settings.h"
 #include "cell.h"
@@ -532,6 +533,41 @@ TEST(CFEvaluator, TimePeriodNextMonthHandlesYearBoundary) {
   EXPECT_TRUE(match_rule(r, Value::number(Serial(2025, 1, 31)), ctx));
   EXPECT_FALSE(match_rule(r, Value::number(Serial(2024, 12, 31)), ctx));
   EXPECT_FALSE(match_rule(r, Value::number(Serial(2025, 2, 1)), ctx));
+}
+
+// Serial 60 is the last day of February 1900; the calendar starts in January 1900 and ends in December 9999.
+TEST(CFEvaluator, TimePeriodMonthsAtTheEndsOfTheCalendar) {
+  struct Case {
+    TimePeriod period;
+    double today;
+    std::vector<double> in;
+    std::vector<double> out;
+  };
+  constexpr double kLast = date_time::kMaxSerial1900;
+  const Case cases[] = {
+      {TimePeriod::ThisMonth, 60.0, {32.0, 59.0, 60.0}, {31.0, 61.0}},
+      {TimePeriod::LastMonth, 60.0, {1.0, 31.0}, {32.0, 60.0}},
+      {TimePeriod::NextMonth, 60.0, {61.0, 91.0}, {60.0, 92.0}},
+      {TimePeriod::LastMonth, 61.0, {32.0, 60.0}, {31.0, 61.0}},
+      {TimePeriod::ThisMonth, 1.0, {1.0, 31.0}, {32.0}},
+      {TimePeriod::LastMonth, 1.0, {}, {1.0, 31.0}},
+      {TimePeriod::NextMonth, 1.0, {32.0, 60.0}, {31.0, 61.0}},
+      {TimePeriod::ThisMonth, kLast, {kLast - 30.0, kLast}, {kLast - 31.0}},
+      {TimePeriod::LastMonth, kLast, {kLast - 60.0, kLast - 31.0}, {kLast - 61.0, kLast - 30.0}},
+      {TimePeriod::NextMonth, kLast, {}, {kLast - 30.0, kLast}},
+  };
+  CFEvalHarness harness;
+  CFRule r = MakeRule(RuleType::TimePeriod);
+  for (const Case& c : cases) {
+    r.time_period = c.period;
+    const auto ctx = PinnedContext(harness, c.today);
+    for (const double serial : c.in) {
+      EXPECT_TRUE(match_rule(r, Value::number(serial), ctx)) << "today " << c.today << " cell " << serial;
+    }
+    for (const double serial : c.out) {
+      EXPECT_FALSE(match_rule(r, Value::number(serial), ctx)) << "today " << c.today << " cell " << serial;
+    }
+  }
 }
 
 double Date1904Serial(int year, unsigned month, unsigned day) {
