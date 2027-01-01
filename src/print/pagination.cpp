@@ -312,38 +312,22 @@ std::vector<double> RowHeightsPt(const Sheet& sheet, std::uint32_t first, std::u
   return heights;
 }
 
-/// Sums the repeated title rows and columns in model points. `row_heights`
-/// and `col_widths_pt` cover `union_box`; titles outside it are measured anew.
-TitleExtent MeasureTitles(const Sheet& sheet, const PrintTitles& titles, const CellRange& union_box,
-                          const std::vector<double>& row_heights, const std::vector<double>& col_widths_pt,
-                          const ColumnWidthModel& column_geometry, double default_row_h, bool printed_rows) {
+/// Sums the repeated title rows and columns in model points.
+TitleExtent MeasureTitles(const Sheet& sheet, const PrintTitles& titles, const ColumnWidthModel& column_geometry,
+                          double default_row_h, bool printed_rows) {
   TitleExtent extent;
   if (titles.repeat_rows.has_value()) {
     const auto [first, last] = *titles.repeat_rows;
-    if (first >= union_box.first_row && last <= union_box.last_row) {
-      for (std::uint32_t row = first; row <= last; ++row) {
-        extent.height += row_heights[static_cast<std::size_t>(row - union_box.first_row)];
-      }
-    } else {
-      const std::vector<double> title_row_heights = RowHeightsPt(sheet, first, last, column_geometry, printed_rows);
-      for (const double height : title_row_heights) {
-        extent.height += height;
-      }
+    for (const double height : RowHeightsPt(sheet, first, last, column_geometry, printed_rows)) {
+      extent.height += height;
     }
     // The floor is in model space like the row heights, so it applies before scaling.
     extent.height = std::max(extent.height, kMinTitleReserveRows * default_row_h);
   }
   if (titles.repeat_cols.has_value()) {
     const auto [first, last] = *titles.repeat_cols;
-    if (first >= union_box.first_col && last <= union_box.last_col) {
-      for (std::uint32_t col = first; col <= last; ++col) {
-        extent.width += col_widths_pt[static_cast<std::size_t>(col - union_box.first_col)];
-      }
-    } else {
-      const std::vector<double> title_column_widths = column_widths_chars(sheet, first, last, column_geometry);
-      for (const double width : title_column_widths) {
-        extent.width += column_chars_to_points(width, column_geometry);
-      }
+    for (const double width : column_widths_chars(sheet, first, last, column_geometry)) {
+      extent.width += column_chars_to_points(width, column_geometry);
     }
   }
   return extent;
@@ -501,8 +485,7 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   // converted below, once the scale is known.
   ASSIGN_OR_RETURN(auto titles_or, resolve_print_titles(wb, sheet_index));
   const PrintTitles& titles = titles_or;
-  const TitleExtent title_extent =
-      MeasureTitles(sheet, titles, union_box, row_heights, col_widths_pt, column_geometry, default_row_h, printed_rows);
+  const TitleExtent title_extent = MeasureTitles(sheet, titles, column_geometry, default_row_h, printed_rows);
   const double title_height = title_extent.height;
   const double title_width = title_extent.width;
 
