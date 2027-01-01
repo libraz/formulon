@@ -29,6 +29,7 @@
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/formula_text.h"
+#include "utils/function_ref.h"
 #include "value.h"
 
 namespace formulon::pivot {
@@ -47,8 +48,7 @@ struct IdentitySequenceLess {
 };
 
 /// Every per-data-field vector of `result`.
-template <class Fn>
-void for_each_slot_vector(PivotResult& result, Fn&& fn) {
+void for_each_slot_vector(PivotResult& result, FunctionRef<void(std::vector<Value>&)> fn) {
   for (std::vector<std::vector<Value>>& row : result.values) {
     for (std::vector<Value>& cell : row) {
       fn(cell);
@@ -272,7 +272,8 @@ void CalculatedPlan::fill_field_slots(PivotResult& result) const {
       std::find(calculated_slots_.begin(), calculated_slots_.end(), true) == calculated_slots_.end()) {
     return;
   }
-  for_each_slot_vector(result, [&](std::vector<Value>& slots) { fill_field_slots(slots, result); });
+  const auto fill = [&](std::vector<Value>& slots) { fill_field_slots(slots, result); };
+  for_each_slot_vector(result, fill);
   sync_grand_total(result);
 }
 
@@ -313,11 +314,12 @@ void CalculatedPlan::drop_sum_slots(PivotResult& result) const {
   if (sum_fields_.empty()) {
     return;
   }
-  for_each_slot_vector(result, [&](std::vector<Value>& slots) {
+  const auto erase_sums = [&](std::vector<Value>& slots) {
     if (slots.size() > visible_slots_) {
       slots.erase(slots.begin() + static_cast<std::ptrdiff_t>(visible_slots_), slots.end());
     }
-  });
+  };
+  for_each_slot_vector(result, erase_sums);
 }
 
 bool CalculatedPlan::entry_applies(std::size_t entry, const std::vector<LeafPathStep>& row,

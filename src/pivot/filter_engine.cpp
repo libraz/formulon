@@ -34,6 +34,7 @@
 #include "utils/checked_index.h"
 #include "utils/date_time.h"
 #include "utils/double_parse.h"
+#include "utils/function_ref.h"
 #include "utils/index_sort.h"
 #include "value.h"
 
@@ -769,25 +770,37 @@ std::optional<std::vector<bool>> build_value_filter_keep(const PivotFilter& f, c
     return keep;
   }
   const double lo = filter_number_value(f);
-  const auto keep_where = [&](auto&& test) {
+  const auto keep_where = [&](FunctionRef<bool(double)> test) {
     for (std::size_t i = 0; i < n; ++i) {
       keep[i] = !axis.all_blank[i] && test(axis.scores[i]);
     }
     return keep;
   };
   switch (f.type) {
-    case FilterType::ValueGreaterThan:
-      return keep_where([&](double s) { return s > lo; });
-    case FilterType::ValueGreaterThanOrEqual:
-      return keep_where([&](double s) { return s >= lo; });
-    case FilterType::ValueLessThan:
-      return keep_where([&](double s) { return s < lo; });
-    case FilterType::ValueLessThanOrEqual:
-      return keep_where([&](double s) { return s <= lo; });
-    case FilterType::ValueEqual:
-      return keep_where([&](double s) { return s == lo; });
-    case FilterType::ValueNotEqual:
-      return keep_where([&](double s) { return s != lo; });
+    case FilterType::ValueGreaterThan: {
+      const auto test = [lo](double s) { return s > lo; };
+      return keep_where(test);
+    }
+    case FilterType::ValueGreaterThanOrEqual: {
+      const auto test = [lo](double s) { return s >= lo; };
+      return keep_where(test);
+    }
+    case FilterType::ValueLessThan: {
+      const auto test = [lo](double s) { return s < lo; };
+      return keep_where(test);
+    }
+    case FilterType::ValueLessThanOrEqual: {
+      const auto test = [lo](double s) { return s <= lo; };
+      return keep_where(test);
+    }
+    case FilterType::ValueEqual: {
+      const auto test = [lo](double s) { return s == lo; };
+      return keep_where(test);
+    }
+    case FilterType::ValueNotEqual: {
+      const auto test = [lo](double s) { return s != lo; };
+      return keep_where(test);
+    }
     case FilterType::ValueBetween:
     case FilterType::ValueNotBetween: {
       const auto hi_or = raw_payload_number(f.value_high);
@@ -795,7 +808,8 @@ std::optional<std::vector<bool>> build_value_filter_keep(const PivotFilter& f, c
         return std::nullopt;  // Unbounded above -> no-op for this filter.
       }
       const bool inside = f.type == FilterType::ValueBetween;
-      return keep_where([&](double s) { return (s >= lo && s <= *hi_or) == inside; });
+      const auto test = [&](double s) { return (s >= lo && s <= *hi_or) == inside; };
+      return keep_where(test);
     }
     default:
       return std::nullopt;

@@ -183,9 +183,8 @@ void remove_group_pivot_fields(PivotTable& table, std::size_t base, std::size_t 
   fields.resize(first);
 }
 
-// Calls `fn(PivotTable&)` for every pivot table on cache `cache_id`.
-template <class Fn>
-void for_each_cache_table(Workbook& wb, std::uint32_t cache_id, Fn&& fn) {
+// Calls `fn` for every pivot table on cache `cache_id`.
+void for_each_cache_table(Workbook& wb, std::uint32_t cache_id, FunctionRef<void(PivotTable&)> fn) {
   for (std::size_t si = 0; si < wb.sheet_count(); ++si) {
     for (std::unique_ptr<PivotTable>& table : wb.sheet(si).mutable_pivot_tables()) {
       if (table != nullptr && table->pivot_cache_id() == cache_id) {
@@ -198,7 +197,8 @@ void for_each_cache_table(Workbook& wb, std::uint32_t cache_id, Fn&& fn) {
 // Shares the fields every pivot on `cache` places on an axis, as a pivot edit
 // does: a cleared group puts its base back on the axes.
 void share_cache_axis_fields(Workbook& wb, PivotCache& cache) {
-  for_each_cache_table(wb, cache.cache_id(), [&](const PivotTable& table) { share_axis_fields(cache, table); });
+  const auto share = [&](const PivotTable& table) { share_axis_fields(cache, table); };
+  for_each_cache_table(wb, cache.cache_id(), share);
 }
 
 // Marks the shared items of a date group's base as dates, so the base keeps
@@ -217,7 +217,7 @@ void mark_base_dates(PivotCache& cache, std::size_t base) {
 // and a page selection addressing the old items go. The caller holds an
 // `eval::ScopedEvalProfile`.
 void relist_base_items(Workbook& wb, const PivotCache& cache, std::size_t base, bool grouped) {
-  for_each_cache_table(wb, cache.cache_id(), [&](PivotTable& table) {
+  const auto relist = [&](PivotTable& table) {
     if (base >= table.fields().size() || base >= cache.fields().size()) {
       return;
     }
@@ -231,11 +231,13 @@ void relist_base_items(Workbook& wb, const PivotCache& cache, std::size_t base, 
     if (listed) {
       keep_field_items(field, cache.fields()[base]);
     }
-  });
+  };
+  for_each_cache_table(wb, cache.cache_id(), relist);
 }
 
 void invalidate_tables(Workbook& wb, std::uint32_t cache_id) {
-  for_each_cache_table(wb, cache_id, clear_derived_state);
+  const auto clear = [](PivotTable& table) { clear_derived_state(table); };
+  for_each_cache_table(wb, cache_id, clear);
   wb.mark_pivot_data_readers_dirty();
 }
 
@@ -358,10 +360,11 @@ void reset_base_item_show_as(PivotTable& table, std::size_t base, std::size_t fi
 // Takes the group fields over `base` off every pivot on `cache` and out of
 // the cache; `run` is their checked position.
 void remove_group(Workbook& wb, PivotCache& cache, std::size_t base, const GroupRun& run) {
-  for_each_cache_table(wb, cache.cache_id(), [&](PivotTable& table) {
+  const auto remove = [&](PivotTable& table) {
     reset_base_item_show_as(table, base, run.first);
     remove_group_pivot_fields(table, base, run.first);
-  });
+  };
+  for_each_cache_table(wb, cache.cache_id(), remove);
   (void)ungroup_cache_field(cache, base);
 }
 
@@ -378,10 +381,11 @@ bool drop_in_place_date_group(PivotCache& cache, std::size_t base) {
 // re-shares the cache's axis items.
 void attach_group_fields(Workbook& wb, PivotCache& cache, std::size_t base, std::size_t first,
                          const PivotTable* target_table) {
-  for_each_cache_table(wb, cache.cache_id(), [&](PivotTable& table) {
+  const auto add = [&](PivotTable& table) {
     add_group_pivot_fields(table, cache, base, first, &table == target_table);
     resolve_pivot_names(table, cache);
-  });
+  };
+  for_each_cache_table(wb, cache.cache_id(), add);
   share_cache_axis_fields(wb, cache);
 }
 
@@ -420,8 +424,8 @@ Expected<void, Error> clear_date_group(Workbook& wb, std::size_t sheet, std::siz
   if (run.count != 0U) {
     remove_group(wb, cache, target.base, run);
   } else {
-    for_each_cache_table(wb, cache.cache_id(),
-                         [&](PivotTable& table) { reset_base_item_show_as(table, target.base, run.first); });
+    const auto reset = [&](PivotTable& table) { reset_base_item_show_as(table, target.base, run.first); };
+    for_each_cache_table(wb, cache.cache_id(), reset);
   }
   const bool dropped = drop_in_place_date_group(cache, target.base);
   share_cache_axis_fields(wb, cache);
@@ -460,15 +464,16 @@ Expected<void, Error> clear_numeric_group(Workbook& wb, std::size_t sheet, std::
   const GroupRun run = checked.run;
   if (is_in_place_group(cache.fields()[target.base])) {
     cache.mutable_fields()[target.base].field_group.reset();
-    for_each_cache_table(wb, cache.cache_id(),
-                         [&](PivotTable& table) { reset_base_item_show_as(table, target.base, run.first); });
+    const auto reset = [&](PivotTable& table) { reset_base_item_show_as(table, target.base, run.first); };
+    for_each_cache_table(wb, cache.cache_id(), reset);
     share_cache_axis_fields(wb, cache);
     relist_base_items(wb, cache, target.base, /*grouped=*/false);
     invalidate_tables(wb, cache.cache_id());
     return Expected<void, Error>::Ok();
   }
   // A range group sits on its field, so the field's own formats go with the grouping.
-  for_each_cache_table(wb, cache.cache_id(), [&](PivotTable& table) { drop_formats_on_field(table, target.base); });
+  const auto drop_formats = [&](PivotTable& table) { drop_formats_on_field(table, target.base); };
+  for_each_cache_table(wb, cache.cache_id(), drop_formats);
   remove_group(wb, cache, target.base, run);
   share_cache_axis_fields(wb, cache);
   invalidate_tables(wb, cache.cache_id());
