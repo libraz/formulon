@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "cf/cf_evaluator.h"
@@ -338,6 +339,12 @@ std::optional<DataBarRender> resolve_data_bar(const CFRule& rule, const Value& c
   if (spec.max.type == CfvoType::AutoMax) {
     threshold_max = std::max(0.0, *threshold_max);
   }
+  // An automatic axis reads the bounds in order. Without an axis they stay as stored, and the bar shrinks as the value
+  // grows.
+  const bool automatic = spec.axis_position == DataBarAxisPosition::Automatic;
+  if (automatic && *threshold_min > *threshold_max) {
+    std::swap(*threshold_min, *threshold_max);
+  }
   // Excel renders a constant population as a full bar. Returning no match
   // here makes every data bar disappear for a range such as [42, 42, 42].
   if (*threshold_min == *threshold_max) {
@@ -360,7 +367,6 @@ std::optional<DataBarRender> resolve_data_bar(const CFRule& rule, const Value& c
   //
   // Same-sign data maps linearly over [min, max]; non-positive data pinned to the right edge grows leftward, so
   // the bar lengthens toward the minimum, as the negative side of mixed data does.
-  const bool automatic = spec.axis_position == DataBarAxisPosition::Automatic;
   const bool mixed_sign = automatic && *threshold_min < 0.0 && *threshold_max > 0.0;
   double clamped_fraction;
   if (mixed_sign) {

@@ -821,6 +821,39 @@ TEST(CFEvaluator, DataBarAutomaticBoundsKeepZeroInTheSpan) {
   EXPECT_EQ(bottom.data_bar_render->length_pct, 100.0);
 }
 
+// The first bound above the second: an automatic axis puts the two in order, no axis keeps them as stored.
+TEST(CFEvaluator, DataBarBoundsInTheWrongOrder) {
+  CFEvalHarness harness;
+  PopulateLinearPopulation(harness);
+  const std::vector<CFCellRange> sqref{MakeRange(0, 0, 4, 0)};
+  const auto ctx = SqrefContext(harness, sqref);
+  struct Case {
+    const char* first;
+    const char* second;
+    DataBarAxisPosition axis;
+    double value;
+    double length;
+    double axis_pct;
+  };
+  const Case cases[] = {
+      {"50", "-100", DataBarAxisPosition::Automatic, 25.0, 50.0, 100.0 * (100.0 / 150.0)},
+      {"50", "-100", DataBarAxisPosition::Automatic, -50.0, 50.0, 100.0 * (100.0 / 150.0)},
+      {"100", "0", DataBarAxisPosition::Automatic, 25.0, 25.0, 0.0},
+      {"0", "-100", DataBarAxisPosition::Automatic, -25.0, 25.0, 100.0},
+      {"100", "0", DataBarAxisPosition::None, 25.0, 75.0, 0.0},
+      {"100", "0", DataBarAxisPosition::None, 75.0, 25.0, 0.0},
+  };
+  for (const Case& c : cases) {
+    CFRule r = MakeRule(RuleType::DataBar);
+    r.data_bar =
+        MakeDataBarSpec(Cfvo(CfvoType::Number, c.first), Cfvo(CfvoType::Number, c.second), RGB(0, 0, 255), c.axis);
+    const CFMatch match = make_match(r, Value::number(c.value), ctx);
+    ASSERT_TRUE(match.data_bar_render.has_value());
+    EXPECT_DOUBLE_EQ(match.data_bar_render->length_pct, c.length) << c.first << " " << c.second << " " << c.value;
+    EXPECT_DOUBLE_EQ(match.data_bar_render->axis_position_pct, c.axis_pct) << c.first << " " << c.second;
+  }
+}
+
 TEST(CFEvaluator, DataBarMiddleAxisIsAlwaysFifty) {
   CFEvalHarness harness;
   PopulateLinearPopulation(harness);
