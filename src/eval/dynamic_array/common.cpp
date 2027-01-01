@@ -290,43 +290,17 @@ bool resolve_take_drop_range(const Value* count_value, std::uint32_t axis_size, 
     return false;
   }
   count = std::trunc(count);
-  if (take) {
-    if (count == 0.0) {
-      note_calc_sub_type(3U);
-      error_out = Value::error(ErrorCode::Calc);
-      return false;
-    }
-    if (count > 0.0) {
-      const auto take_n = (count >= static_cast<double>(axis_size)) ? axis_size : static_cast<std::uint32_t>(count);
-      lo = 0;
-      hi = take_n;
-      return true;
-    }
-    const double abs_count = -count;
-    const auto take_n =
-        (abs_count >= static_cast<double>(axis_size)) ? axis_size : static_cast<std::uint32_t>(abs_count);
-    lo = axis_size - take_n;
-    hi = axis_size;
-    return true;
-  }
-  if (count >= 0.0) {
-    if (count >= static_cast<double>(axis_size)) {
-      note_calc_sub_type(3U);
-      error_out = Value::error(ErrorCode::Calc);
-      return false;
-    }
-    lo = static_cast<std::uint32_t>(count);
-    hi = axis_size;
-    return true;
-  }
-  const double abs_count = -count;
-  if (abs_count >= static_cast<double>(axis_size)) {
+  const double magnitude = std::fabs(count);
+  const auto n = magnitude >= static_cast<double>(axis_size) ? axis_size : static_cast<std::uint32_t>(magnitude);
+  const std::uint32_t kept = take ? n : axis_size - n;
+  if (kept == 0U) {
     note_calc_sub_type(3U);
     error_out = Value::error(ErrorCode::Calc);
     return false;
   }
-  lo = 0;
-  hi = axis_size - static_cast<std::uint32_t>(abs_count);
+  // A positive TAKE and a negative DROP keep the front of the axis, the other two the back.
+  lo = (count > 0.0) == take ? 0U : axis_size - kept;
+  hi = lo + kept;
   return true;
 }
 

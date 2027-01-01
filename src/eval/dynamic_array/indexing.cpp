@@ -148,28 +148,25 @@ SliceCounts eval_slice_counts(const parser::AstNode& call, Arena& arena, const F
   return counts;
 }
 
-// Both counts are read as numbers, their errors answered, before either axis is sliced.
-bool counts_are_numbers(const SliceCounts& counts, Value& err) {
+// The kept `[lo, hi)` of both axes. Both counts are read as numbers, their errors answered, before either is sliced.
+bool slice_bounds(const SliceCounts& counts, std::uint32_t rows, std::uint32_t cols, bool take, std::uint32_t& row_lo,
+                  std::uint32_t& row_hi, std::uint32_t& col_lo, std::uint32_t& col_hi, Value& err) {
   double n = 0.0;
   return (counts.row() == nullptr || number_from_value(*counts.row(), n, err)) &&
-         (counts.col() == nullptr || number_from_value(*counts.col(), n, err));
+         (counts.col() == nullptr || number_from_value(*counts.col(), n, err)) &&
+         dynamic_array::resolve_take_drop_range(counts.row(), rows, take, row_lo, row_hi, err) &&
+         dynamic_array::resolve_take_drop_range(counts.col(), cols, take, col_lo, col_hi, err);
 }
 
 // Slices `array` by TAKE / DROP's counts.
 Value slice_array(const parser::AstNode& call, const ArrayValue& array, const SliceCounts& counts, bool take,
                   Arena& arena, const EvalContext& ctx) {
   Value err = Value::error(ErrorCode::Value);
-  if (!counts_are_numbers(counts, err)) {
-    return err;
-  }
   std::uint32_t row_lo = 0;
   std::uint32_t row_hi = 0;
-  if (!dynamic_array::resolve_take_drop_range(counts.row(), array.rows, take, row_lo, row_hi, err)) {
-    return err;
-  }
   std::uint32_t col_lo = 0;
-  std::uint32_t col_hi = array.cols;
-  if (!dynamic_array::resolve_take_drop_range(counts.col(), array.cols, take, col_lo, col_hi, err)) {
+  std::uint32_t col_hi = 0;
+  if (!slice_bounds(counts, array.rows, array.cols, take, row_lo, row_hi, col_lo, col_hi, err)) {
     return err;
   }
   if (counts.first_cell) {
@@ -215,10 +212,8 @@ bool slice_reference(const Value& source, const SliceCounts& counts, bool take, 
   std::uint32_t row_lo = 0;
   std::uint32_t row_hi = 0;
   std::uint32_t col_lo = 0;
-  std::uint32_t col_hi = cols;
-  if (!counts_are_numbers(counts, err) ||
-      !dynamic_array::resolve_take_drop_range(counts.row(), rows, take, row_lo, row_hi, err) ||
-      !dynamic_array::resolve_take_drop_range(counts.col(), cols, take, col_lo, col_hi, err)) {
+  std::uint32_t col_hi = 0;
+  if (!slice_bounds(counts, rows, cols, take, row_lo, row_hi, col_lo, col_hi, err)) {
     *out = err;
     return true;
   }
