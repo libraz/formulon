@@ -33,6 +33,11 @@ std::size_t page_line_length(const PivotTable& table, std::size_t page_count) {
   return table.page_wrap() == 0 ? page_count : std::min<std::size_t>(table.page_wrap(), page_count);
 }
 
+// Lines that `page_count` page fields wrap into at `per_line` each.
+std::size_t page_wrapped_lines(std::size_t page_count, std::size_t per_line) {
+  return per_line == 0 ? 0 : (page_count + per_line - 1) / per_line;
+}
+
 Expected<void, Error> validate_result_shape(const PivotTable& table, const PivotResult& result,
                                             std::size_t row_leaf_count, std::size_t col_leaf_count) {
   if (result.values.size() != row_leaf_count) {
@@ -61,16 +66,16 @@ Expected<void, Error> validate_result_shape(const PivotTable& table, const Pivot
 Expected<LayoutPlan, Error> build_layout_plan(const PivotTable& table, const PivotResult& result,
                                               const PivotLayoutOptions& options) {
   LayoutPlan plan(table, result, options);
-  const std::size_t row_depth = table.row_field_order().size();
-  const std::size_t col_depth = table.col_field_order().size();
-  const std::size_t data_field_count = table.data_fields().size();
+  plan.row_depth = table.row_field_order().size();
+  plan.col_depth = table.col_field_order().size();
+  plan.data_field_count = table.data_fields().size();
 
   // Without row fields there is no per-row-field column to give its own
   // header, so Tabular and Outline need one.
-  const bool tabular = table.layout() == PivotLayout::Tabular && row_depth > 0;
-  const bool outline = table.layout() == PivotLayout::Outline && row_depth > 0;
-  const bool multi_col_layout = tabular || outline;
-  const bool compact = !multi_col_layout;
+  plan.tabular = table.layout() == PivotLayout::Tabular && plan.row_depth > 0;
+  plan.outline = table.layout() == PivotLayout::Outline && plan.row_depth > 0;
+  plan.multi_col_layout = plan.tabular || plan.outline;
+  plan.compact = !plan.multi_col_layout;
   // The caption renames only the grand total; subtotals keep the locale's word.
   const std::optional<std::string>& caption = table.grand_total_caption();
   plan.grand_total_label = caption.has_value() && !caption->empty() ? *caption : options.grand_total_label;
@@ -78,19 +83,19 @@ Expected<LayoutPlan, Error> build_layout_plan(const PivotTable& table, const Piv
   // With several data fields the Values pseudo-field is one level of the
   // row or column axis, at the position its `x="-2"` marker holds; a pivot
   // that records no marker keeps it innermost on the columns.
-  const bool values_on_rows = data_field_count > 1 && table.row_values_position().has_value();
-  const bool values_on_cols = data_field_count > 1 && !values_on_rows;
-  AxisShape row_shape;
-  row_shape.depth = row_depth;
-  if (values_on_rows) {
-    row_shape.values_at = std::min(*table.row_values_position(), row_depth);
+  plan.values_on_rows = plan.data_field_count > 1 && table.row_values_position().has_value();
+  plan.values_on_cols = plan.data_field_count > 1 && !plan.values_on_rows;
+  AxisShape& row_shape = plan.row_shape;
+  row_shape.depth = plan.row_depth;
+  if (plan.values_on_rows) {
+    row_shape.values_at = std::min(*table.row_values_position(), plan.row_depth);
   }
-  row_shape.group_rows = compact || outline;
+  row_shape.group_rows = plan.compact || plan.outline;
   // Compact and outline layouts honour the owner field's `subtotal_top`
   // flag. Tabular keeps its below-group order regardless of that flag.
-  row_shape.subtotal_first.assign(row_depth, false);
-  if (compact || outline) {
-    for (std::size_t depth = 0; depth < row_depth; ++depth) {
+  row_shape.subtotal_first.assign(plan.row_depth, false);
+  if (plan.compact || plan.outline) {
+    for (std::size_t depth = 0; depth < plan.row_depth; ++depth) {
       const std::uint32_t field_index = table.row_field_order()[depth];
       if (field_index < table.fields().size()) {
         row_shape.subtotal_first[depth] = table.fields()[field_index].subtotal_top;
@@ -99,88 +104,88 @@ Expected<LayoutPlan, Error> build_layout_plan(const PivotTable& table, const Piv
   }
   read_axis_fields(table, table.row_field_order(), row_shape);
   // Blank rows follow only the blocks of an outer row field.
-  row_shape.blank_after.assign(row_depth, false);
-  for (std::size_t depth = 0; depth + 1 < row_depth; ++depth) {
+  row_shape.blank_after.assign(plan.row_depth, false);
+  for (std::size_t depth = 0; depth + 1 < plan.row_depth; ++depth) {
     row_shape.blank_after[depth] = row_shape.fields[depth] != nullptr && row_shape.fields[depth]->insert_blank_row;
   }
-  AxisShape col_shape;
-  col_shape.depth = col_depth;
-  if (values_on_cols) {
-    col_shape.values_at = std::min(table.col_values_position().value_or(col_depth), col_depth);
+  AxisShape& col_shape = plan.col_shape;
+  col_shape.depth = plan.col_depth;
+  if (plan.values_on_cols) {
+    col_shape.values_at = std::min(table.col_values_position().value_or(plan.col_depth), plan.col_depth);
   }
   read_axis_fields(table, table.col_field_order(), col_shape);
-  const std::size_t row_levels = row_depth + (values_on_rows ? 1 : 0);
-  const std::size_t col_levels = col_depth + (values_on_cols ? 1 : 0);
+  plan.row_levels = plan.row_depth + (plan.values_on_rows ? 1 : 0);
+  plan.col_levels = plan.col_depth + (plan.values_on_cols ? 1 : 0);
 
-  const std::size_t row_leaf_count = count_axis_leaves(result.rows, row_depth);
-  const std::size_t col_leaf_count = count_axis_leaves(result.cols, col_depth);
-  RETURN_IF_ERROR(validate_result_shape(table, result, row_leaf_count, col_leaf_count));
-  ASSIGN_OR_RETURN(std::vector<AxisEntry> row_entries,
-                   collect_axis_entries(table, result.rows, result.row_subtotals, row_shape, "row"));
-  ASSIGN_OR_RETURN(std::vector<AxisEntry> col_entries_all,
+  plan.row_leaf_count = count_axis_leaves(result.rows, plan.row_depth);
+  plan.col_leaf_count = count_axis_leaves(result.cols, plan.col_depth);
+  RETURN_IF_ERROR(validate_result_shape(table, result, plan.row_leaf_count, plan.col_leaf_count));
+  ASSIGN_OR_RETURN(plan.row_entries, collect_axis_entries(table, result.rows, result.row_subtotals, row_shape, "row"));
+  ASSIGN_OR_RETURN(plan.col_entries,
                    collect_axis_entries(table, result.cols, result.col_subtotals, col_shape, "column"));
   // Column fields without a data field still lay out their items and total
   // column, over empty value cells; without column fields there is nothing to lay out.
-  const bool valueless = data_field_count == 0 && col_depth > 0;
-  std::vector<AxisEntry> col_entries =
-      data_field_count == 0 && !valueless ? std::vector<AxisEntry>{} : std::move(col_entries_all);
-  const std::size_t data_cols = col_entries.size();
+  plan.valueless = plan.data_field_count == 0 && plan.col_depth > 0;
+  if (plan.data_field_count == 0 && !plan.valueless) {
+    plan.col_entries.clear();
+  }
+  plan.data_cols = plan.col_entries.size();
   // Without row fields either, such a report is its caption and column-item rows alone.
-  if (valueless && row_levels == 0) {
-    row_entries.clear();
+  if (plan.valueless && plan.row_levels == 0) {
+    plan.row_entries.clear();
   }
   // Page fields alone leave one blank body cell under the page block.
-  const bool pages_only = !table.grid_drop_zones() && data_field_count == 0 && row_levels == 0 && col_levels == 0 &&
-                          !table.page_field_order().empty();
-  if (pages_only) {
-    row_entries.clear();
+  plan.pages_only = !table.grid_drop_zones() && plan.data_field_count == 0 && plan.row_levels == 0 &&
+                    plan.col_levels == 0 && !table.page_field_order().empty();
+  if (plan.pages_only) {
+    plan.row_entries.clear();
   }
   // `gridDropZones` keeps the row-label column of a report without row fields.
-  const bool grid_without_rows = table.grid_drop_zones() && row_levels == 0 && data_field_count > 0;
+  plan.grid_without_rows = table.grid_drop_zones() && plan.row_levels == 0 && plan.data_field_count > 0;
 
   // Compact form merges every row level into one physical column (Excel
   // indents nested keys); Tabular / Outline give each level its own column,
   // the Values level included. A compact pivot with no row levels whose
   // data fields head the columns has no row-label column at all, nor has a
   // report without row or data fields.
-  std::size_t row_header_cols = row_levels;
-  if (row_levels == 0) {
-    if (grid_without_rows) {
-      row_header_cols = 1;
+  plan.row_header_cols = plan.row_levels;
+  if (plan.row_levels == 0) {
+    if (plan.grid_without_rows) {
+      plan.row_header_cols = 1;
     } else {
-      row_header_cols = (compact && values_on_cols) || valueless ? 0 : 1;
+      plan.row_header_cols = (plan.compact && plan.values_on_cols) || plan.valueless ? 0 : 1;
     }
-  } else if (compact) {
-    row_header_cols = 1;
+  } else if (plan.compact) {
+    plan.row_header_cols = 1;
   }
   // Compact / Tabular / Outline: a pivot without column fields has one
   // header row; with them, a row above the column levels holds the
   // "Column Labels" placeholder (Compact) or the column level names
   // (Tabular / Outline).
-  std::size_t header_rows = col_depth == 0 ? std::size_t{1} : col_levels + 1;
+  std::size_t header_rows = plan.col_depth == 0 ? std::size_t{1} : plan.col_levels + 1;
   // Hidden field headers drop the caption row, unless a lone data field's
   // caption occupies its corner.
-  bool caption_row = col_depth > 0;
-  if (caption_row && !table.show_headers() && !(data_field_count == 1 && row_depth > 0)) {
-    caption_row = false;
+  plan.caption_row = plan.col_depth > 0;
+  if (plan.caption_row && !table.show_headers() && !(plan.data_field_count == 1 && plan.row_depth > 0)) {
+    plan.caption_row = false;
     --header_rows;
   }
   // The classic layout adds a drop-zone row over a report without column
   // fields, except one holding a lone data field and nothing else.
-  const std::size_t drop_zone_rows =
-      col_depth == 0 && table.grid_drop_zones() && !(grid_without_rows && data_field_count == 1) ? 1 : 0;
-  header_rows += drop_zone_rows;
+  plan.drop_zone_rows =
+      plan.col_depth == 0 && table.grid_drop_zones() && !(plan.grid_without_rows && plan.data_field_count == 1) ? 1 : 0;
+  header_rows += plan.drop_zone_rows;
   // Compact form folds the grand-totals strip in axes that have no
   // hierarchy of their own: a no-column-fields pivot's per-row total
   // already lives in its data columns, and likewise a no-row-fields
   // pivot's per-column total. Tabular / Outline share that rule.
-  const bool emit_grand_totals_rows_strip =
-      (data_field_count > 0 || valueless) && table.grand_totals_rows() && col_depth > 0;
-  const bool emit_grand_totals_cols_strip = table.grand_totals_cols() && row_depth > 0;
+  plan.emit_grand_totals_rows_strip =
+      (plan.data_field_count > 0 || plan.valueless) && table.grand_totals_rows() && plan.col_depth > 0;
+  const bool emit_grand_totals_cols_strip = table.grand_totals_cols() && plan.row_depth > 0;
   // The Values axis totals each data field on its own: one strip column
   // (or row) per field, named after it.
-  const std::size_t total_strip_cols = emit_grand_totals_rows_strip ? (values_on_cols ? data_field_count : 1) : 0;
-  const std::size_t total_strip_rows = emit_grand_totals_cols_strip ? (values_on_rows ? data_field_count : 1) : 0;
+  plan.total_strip_cols = plan.emit_grand_totals_rows_strip ? (plan.values_on_cols ? plan.data_field_count : 1) : 0;
+  plan.total_strip_rows = emit_grand_totals_cols_strip ? (plan.values_on_rows ? plan.data_field_count : 1) : 0;
   // Page (report filter) fields are drawn above the report proper: one row
   // per field, then a blank row separating the block from the row/column
   // headers. Excel keeps both outside the pivot's `ref`: the report body
@@ -192,72 +197,38 @@ Expected<LayoutPlan, Error> build_layout_plan(const PivotTable& table, const Piv
   // even over a narrower report, because the selection cell has to land
   // somewhere.
   const std::size_t page_count = result.page_selections.size();
-  const std::size_t page_lines = page_line_length(table, page_count);
-  const std::size_t page_line_count = page_lines == 0 ? 0 : (page_count + page_lines - 1) / page_lines;
-  const std::size_t page_grid_cols = table.page_over_then_down() ? page_lines : page_line_count;
-  const std::size_t page_rows = page_block_rows(table, page_count);
+  plan.page_lines = page_line_length(table, page_count);
+  const std::size_t page_grid_cols =
+      table.page_over_then_down() ? plan.page_lines : page_wrapped_lines(page_count, plan.page_lines);
+  plan.page_rows = page_block_rows(table, page_count);
   const std::size_t page_cols = page_count == 0 ? 0 : page_grid_cols * (kPageHeaderCols + 1) - 1;
-  const std::size_t body_rows = header_rows + row_entries.size() + total_strip_rows;
-  const std::size_t body_cols = row_header_cols + data_cols + total_strip_cols;
-  const std::size_t total_rows = page_rows + body_rows;
-  const std::size_t total_cols = std::max(body_cols, page_cols);
+  const std::size_t body_rows = header_rows + plan.row_entries.size() + plan.total_strip_rows;
+  plan.body_cols = plan.row_header_cols + plan.data_cols + plan.total_strip_cols;
+  plan.total_rows = plan.page_rows + body_rows;
+  plan.total_cols = std::max(plan.body_cols, page_cols);
 
-  if (total_rows > UINT32_MAX || total_cols > UINT32_MAX) {
+  if (plan.total_rows > UINT32_MAX || plan.total_cols > UINT32_MAX) {
     return make_error(FormulonErrorCode::kEvalPivotInvalid, "pivot layout: projected bounds exceed uint32_t",
-                      "rows=" + std::to_string(total_rows) + " cols=" + std::to_string(total_cols));
+                      "rows=" + std::to_string(plan.total_rows) + " cols=" + std::to_string(plan.total_cols));
   }
-  ASSIGN_OR_RETURN(std::size_t cell_count, checked_mul_size_t(total_rows, total_cols));
+  ASSIGN_OR_RETURN(plan.cell_count, checked_mul_size_t(plan.total_rows, plan.total_cols));
 
-  const std::uint32_t body_top = std::max(table.anchor_row(), static_cast<std::uint32_t>(page_rows));
-  plan.cells_top = body_top - static_cast<std::uint32_t>(page_rows);
-  plan.cell_count = cell_count;
+  const std::uint32_t body_top = std::max(table.anchor_row(), static_cast<std::uint32_t>(plan.page_rows));
+  plan.cells_top = body_top - static_cast<std::uint32_t>(plan.page_rows);
 
   plan.left = table.anchor_col();
   plan.top = body_top;
-  plan.header_top = plan.top + static_cast<std::uint32_t>(drop_zone_rows);
-  plan.col_rows_top = plan.header_top + (caption_row ? 1U : 0U);
+  plan.header_top = plan.top + static_cast<std::uint32_t>(plan.drop_zone_rows);
+  plan.col_rows_top = plan.header_top + (plan.caption_row ? 1U : 0U);
   plan.data_top = plan.top + static_cast<std::uint32_t>(header_rows);
-  plan.data_left = plan.left + static_cast<std::uint32_t>(row_header_cols);
-  plan.total_left = plan.data_left + static_cast<std::uint32_t>(data_cols);
+  plan.data_left = plan.left + static_cast<std::uint32_t>(plan.row_header_cols);
+  plan.total_left = plan.data_left + static_cast<std::uint32_t>(plan.data_cols);
   plan.row_header_row = plan.top + static_cast<std::uint32_t>(header_rows - 1);
   // Where the grand-totals-rows strip's own header sits: beside the
   // outermost column level (the row "Q1 集計" occupies) once a column
   // hierarchy exists, else beside the row-field names.
-  plan.total_header_row = col_depth > 0 ? plan.col_rows_top : plan.row_header_row;
-  plan.corner_extent = data_cols + total_strip_cols;
-
-  plan.row_depth = row_depth;
-  plan.col_depth = col_depth;
-  plan.data_field_count = data_field_count;
-  plan.valueless = valueless;
-  plan.pages_only = pages_only;
-  plan.tabular = tabular;
-  plan.outline = outline;
-  plan.multi_col_layout = multi_col_layout;
-  plan.compact = compact;
-  plan.values_on_rows = values_on_rows;
-  plan.values_on_cols = values_on_cols;
-  plan.row_shape = std::move(row_shape);
-  plan.col_shape = std::move(col_shape);
-  plan.row_levels = row_levels;
-  plan.col_levels = col_levels;
-  plan.row_leaf_count = row_leaf_count;
-  plan.col_leaf_count = col_leaf_count;
-  plan.row_entries = std::move(row_entries);
-  plan.col_entries = std::move(col_entries);
-  plan.data_cols = data_cols;
-  plan.row_header_cols = row_header_cols;
-  plan.caption_row = caption_row;
-  plan.drop_zone_rows = drop_zone_rows;
-  plan.grid_without_rows = grid_without_rows;
-  plan.emit_grand_totals_rows_strip = emit_grand_totals_rows_strip;
-  plan.total_strip_cols = total_strip_cols;
-  plan.total_strip_rows = total_strip_rows;
-  plan.page_rows = page_rows;
-  plan.page_lines = page_lines;
-  plan.total_rows = total_rows;
-  plan.total_cols = total_cols;
-  plan.body_cols = body_cols;
+  plan.total_header_row = plan.col_depth > 0 ? plan.col_rows_top : plan.row_header_row;
+  plan.corner_extent = plan.data_cols + plan.total_strip_cols;
   return plan;
 }
 
@@ -293,8 +264,8 @@ std::uint32_t page_block_rows(const PivotTable& table, std::size_t page_count) {
   if (page_lines == 0) {
     return 0U;
   }
-  const std::size_t page_line_count = (page_count + page_lines - 1) / page_lines;
-  return static_cast<std::uint32_t>((table.page_over_then_down() ? page_line_count : page_lines) + 1U);
+  return static_cast<std::uint32_t>(
+      (table.page_over_then_down() ? page_wrapped_lines(page_count, page_lines) : page_lines) + 1U);
 }
 
 Expected<PivotCells, Error> layout(const PivotTable& table, const PivotResult& result,
