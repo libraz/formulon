@@ -179,6 +179,7 @@ void clear_default_column_widths(Workbook& wb) {
       const double default_width = snap_column_width_chars(default_column_width_chars(sheet, *model), *model);
       if (std::floor(column.width * 256.0) == std::floor(default_width * 256.0)) {
         column.has_width = false;
+        column.best_fit = false;
         column.width = 0.0;
         cleared = true;
       }

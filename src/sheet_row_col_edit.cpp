@@ -776,6 +776,7 @@ void Sheet::inherit_inserted_formatting_locked(const StructuralEdit& edit) {
     entry.style_xf = span->has_style ? span->style_xf : 0U;
     entry.has_width = HasExplicitColumnWidth(*span);
     entry.custom_width = span->custom_width;
+    entry.best_fit = span->best_fit;
     entry.width = span->width;
     layout_.columns.insert(span + 1, entry);
   }

@@ -50,9 +50,9 @@ std::vector<SavedColumn> JoinEqualColumns(std::vector<SavedColumn> columns, cons
     const ColumnLayout& y = b.layout;
     const bool x_width = HasExplicitColumnWidth(x);
     return x_width == HasExplicitColumnWidth(y) &&
-           (!x_width || (x.width == y.width && x.custom_width == y.custom_width)) && written_xf(a) == written_xf(b) &&
-           x.hidden == y.hidden && x.outline_level == y.outline_level && x.collapsed == y.collapsed &&
-           x.show_phonetic == y.show_phonetic;
+           (!x_width || (x.width == y.width && x.custom_width == y.custom_width && x.best_fit == y.best_fit)) &&
+           written_xf(a) == written_xf(b) && x.hidden == y.hidden && x.outline_level == y.outline_level &&
+           x.collapsed == y.collapsed && x.show_phonetic == y.show_phonetic;
   };
   std::vector<SavedColumn> out;
   out.reserve(columns.size());

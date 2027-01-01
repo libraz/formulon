@@ -458,7 +458,10 @@ std::string BuildColsXml(const std::vector<SavedColumn>& columns, const CellStyl
     if (col.hidden) {
       emit_xsd_bool_attr(out, "hidden", true);
     }
-    // Excel's attribute order: customWidth follows hidden.
+    // Excel's attribute order: bestFit and customWidth follow hidden.
+    if (has_width && col.best_fit) {
+      emit_xsd_bool_attr(out, "bestFit", true);
+    }
     if (has_width && col.custom_width) {
       emit_xsd_bool_attr(out, "customWidth", true);
     }

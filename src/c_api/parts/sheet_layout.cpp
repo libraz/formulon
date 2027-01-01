@@ -179,6 +179,7 @@ extern "C" fm_status_t fm_sheet_set_column_width(fm_workbook_t* wb, size_t sheet
         entry.width = *static_cast<const double*>(ctx);
         entry.has_width = true;
         entry.custom_width = true;
+        entry.best_fit = false;
       },
       &snapped);
   return 0;
@@ -200,6 +201,7 @@ extern "C" fm_status_t fm_sheet_reset_column_width(fm_workbook_t* wb, size_t she
         entry.width = 0.0;
         entry.has_width = false;
         entry.custom_width = false;
+        entry.best_fit = false;
       },
       nullptr);
   drop_stateless_columns(layout);

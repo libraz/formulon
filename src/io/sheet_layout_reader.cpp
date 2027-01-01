@@ -158,6 +158,7 @@ std::size_t ApplyColumnLayouts(const pugi::xml_node& worksheet, const Workbook& 
       entry.width = width;
       entry.has_width = true;
       entry.custom_width = read_xsd_bool(col, "customWidth", false);
+      entry.best_fit = read_xsd_bool(col, "bestFit", false);
     }
     if (pugi::xml_attribute style_attr = col.attribute("style"); style_attr) {
       entry.style_xf = loaded_cell_xf(workbook, attr_u32(col, "style", 0U));

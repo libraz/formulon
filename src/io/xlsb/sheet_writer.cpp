@@ -222,6 +222,9 @@ void EmitColumnInfos(std::vector<std::uint8_t>& dst, const Sheet& sheet, const C
     }
     emit_u32(p, ixfe);  // ixfe
     std::uint16_t flags = has_width && column.custom_width ? kColUserSet : 0U;
+    if (has_width && column.best_fit) {
+      flags |= kColBestFit;
+    }
     if (column.hidden) {
       flags |= kColHidden;
     }

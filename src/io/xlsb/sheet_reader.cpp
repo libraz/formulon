@@ -465,6 +465,7 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
       layout.width = static_cast<double>(width_or.value()) / 256.0;
       layout.custom_width = (flags_or.value() & kColUserSet) != 0U;
       layout.has_width = width_or.value() != 0U || layout.custom_width;
+      layout.best_fit = layout.has_width && (flags_or.value() & kColBestFit) != 0U;
       // BrtColInfo always carries ixfe; unlike OOXML there is no separate
       // style-presence bit. Treat the mandatory value as an effective style
       // (including ixfe=0), so an XLSB round-trip may canonicalize a

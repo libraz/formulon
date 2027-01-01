@@ -209,6 +209,33 @@ TEST(OoxmlColumns, AdjacentEqualColumnsAreWrittenAsOneSpan) {
   EXPECT_EQ(cols[0].last, 2U);
 }
 
+// Mac Excel 365 saves a column fitted to its content as `bestFit="1"` beside customWidth and as fBestFit, and both
+// loads keep the mark for either save.
+TEST(OoxmlColumns, TheBestFitMarkOfAColumnSurvivesEverySave) {
+  constexpr const char* kExcelCol = "<col min=\"4\" max=\"4\" width=\"11.42578125\" bestFit=\"1\" customWidth=\"1\"/>";
+  const std::string base = std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsb_fidelity_base";
+  for (const bool from_xlsb : {false, true}) {
+    SCOPED_TRACE(from_xlsb);
+    const std::vector<std::uint8_t> bytes = test::read_file_bytes(base + (from_xlsb ? ".xlsb" : ".xlsx"));
+    Workbook wb = Workbook::create_empty();
+    if (from_xlsb) {
+      auto loaded = io::xlsb::read_xlsb(test::span_of(bytes));
+      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+      wb = std::move(loaded.value().workbook);
+    } else {
+      auto loaded = io::read_ooxml(test::span_of(bytes));
+      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+      wb = std::move(loaded.value().workbook);
+    }
+    EXPECT_NE(SavedPart(wb, "xl/worksheets/sheet1.xml").find(kExcelCol), std::string::npos);
+    auto bin = io::xlsb::write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+    auto back = io::xlsb::read_xlsb(test::span_of(bin.value()));
+    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+    EXPECT_NE(SavedPart(back.value().workbook, "xl/worksheets/sheet1.xml").find(kExcelCol), std::string::npos);
+  }
+}
+
 // Adjacent columns of one width that differ in any other written attribute stay two spans in both containers.
 TEST(OoxmlColumns, AdjacentColumnsDifferingInOneAttributeStayTwoSpans) {
   const struct {
@@ -220,6 +247,7 @@ TEST(OoxmlColumns, AdjacentColumnsDifferingInOneAttributeStayTwoSpans) {
       {"collapsed", [](ColumnLayout& c) { c.collapsed = true; }},
       {"phonetic", [](ColumnLayout& c) { c.show_phonetic = true; }},
       {"customWidth", [](ColumnLayout& c) { c.custom_width = false; }},
+      {"bestFit", [](ColumnLayout& c) { c.best_fit = true; }},
       {"style",
        [](ColumnLayout& c) {
          c.has_style = true;
@@ -1126,6 +1154,29 @@ struct WorkbookHandle {
   WorkbookHandle(const WorkbookHandle&) = delete;
   WorkbookHandle& operator=(const WorkbookHandle&) = delete;
 };
+
+// A width the caller sets or resets is not one fitted to the content.
+TEST(OoxmlColumns, SettingAWidthClearsTheBestFitMark) {
+  const std::vector<std::uint8_t> source =
+      test::read_file_bytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsb_fidelity_base.xlsx");
+  for (const bool reset : {false, true}) {
+    SCOPED_TRACE(reset);
+    WorkbookHandle wb;
+    ASSERT_EQ(fm_workbook_load(source.data(), source.size(), nullptr, &wb.handle), 0);
+    ASSERT_EQ(reset ? fm_sheet_reset_column_width(wb.handle, 0, 3U, 3U)
+                    : fm_sheet_set_column_width(wb.handle, 0, 3U, 3U, 20.0),
+              0);
+    std::uint8_t* bytes = nullptr;
+    std::size_t len = 0;
+    ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &bytes, &len), 0);
+    const std::vector<std::uint8_t> package(bytes, bytes + len);
+    fm_buffer_destroy(bytes);
+    std::string sheet_xml;
+    ASSERT_TRUE(test::extract_part(test::span_of(package), "xl/worksheets/sheet1.xml", &sheet_xml));
+    EXPECT_EQ(sheet_xml.find("bestFit"), std::string::npos) << sheet_xml;
+    EXPECT_EQ(sheet_xml.find("<cols>") == std::string::npos, reset) << sheet_xml;
+  }
+}
 
 TEST(OoxmlPageMargins, PartialPatchStillWritesEveryRequiredAttribute) {
   WorkbookHandle wb;

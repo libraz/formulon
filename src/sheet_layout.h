@@ -37,6 +37,8 @@ struct ColumnLayout {
   /// True when the width is the caller's own (`customWidth="1"` / BrtColInfo
   /// fUserSet); false for the sheet default Excel writes on an unsized column.
   bool custom_width = false;
+  /// OOXML `<col bestFit="1">` / BrtColInfo fBestFit: the width was fitted to the content. Kept for the save only.
+  bool best_fit = false;
   bool has_style = false;
   std::uint32_t style_xf = 0;
   /// OOXML `<col phonetic="1">`: cells in the span show their phonetic guide.
