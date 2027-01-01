@@ -317,8 +317,14 @@ struct PivotCalc {
     return axis_group_at(col_hierarchy, e.level, col_tag[row - data_start_row]) == e.index;
   }
 
+  AxisEntity row_leaf_at(std::size_t index) const { return AxisEntity{row_hierarchy.keys, index}; }
+  AxisEntity col_leaf_at(std::size_t index) const { return AxisEntity{col_hierarchy.keys, index}; }
+
   /// Null on allocation failure.
   const Aggregator* cell_agg(AxisEntity row, AxisEntity col);
+
+  /// Aggregates `rows`, the rows where `re` meets `ce`, into one cell per value column. False on allocation failure.
+  bool aggregate_cells(AxisEntity re, AxisEntity ce, const std::vector<std::uint32_t>& rows, std::vector<Value>* cells);
 
   /// Cells where row node `re` meets column node `ce`: the precomputed leaf and
   /// total cells, else aggregated over the rows common to both. An empty
@@ -382,6 +388,16 @@ const Aggregator* PivotCalc::cell_agg(AxisEntity row, AxisEntity col) {
   return &agg_by_total.emplace(key, std::move(bound)).first->second;
 }
 
+bool PivotCalc::aggregate_cells(AxisEntity re, AxisEntity ce, const std::vector<std::uint32_t>& rows,
+                                std::vector<Value>* cells) {
+  const Aggregator* agg = cell_agg(re, ce);
+  if (agg == nullptr) {
+    return false;
+  }
+  *cells = aggregate_value_columns(*values, val_cols, rows, *agg, arena, registry, ctx);
+  return true;
+}
+
 std::vector<Value> PivotCalc::node_cells(AxisEntity re, AxisEntity ce, bool* failed) {
   const bool row_leaf = re.level == row_hierarchy.keys;
   const bool col_leaf = ce.level == col_hierarchy.keys;
@@ -417,18 +433,14 @@ std::vector<Value> PivotCalc::node_cells(AxisEntity re, AxisEntity ce, bool* fai
   if (rows->empty()) {
     return cells;
   }
-  const Aggregator* agg = cell_agg(re, ce);
-  if (agg == nullptr) {
+  if (!aggregate_cells(re, ce, *rows, &cells)) {
     *failed = true;
-    return cells;
   }
-  return aggregate_value_columns(*values, val_cols, *rows, *agg, arena, registry, ctx);
+  return cells;
 }
 
 bool PivotCalc::aggregate() {
   const AxisEntity kGrandEntity;
-  const auto row_leaf_entity = [&](std::size_t index) { return AxisEntity{row_hierarchy.keys, index}; };
-  const auto col_leaf_entity = [&](std::size_t index) { return AxisEntity{col_hierarchy.keys, index}; };
 
   // -- Aggregate per (row_group, col_group, value_col) --------------------
   // For each (rg, cg) pair, build the intersection row list once and reuse
@@ -452,11 +464,9 @@ bool PivotCalc::aggregate() {
         // groups in the pivot body. Already initialized to Blank.
         continue;
       }
-      const Aggregator* agg = cell_agg(row_leaf_entity(rg), col_leaf_entity(cg));
-      if (agg == nullptr) {
+      if (!aggregate_cells(row_leaf_at(rg), col_leaf_at(cg), intersection, &body[rg][cg])) {
         return false;
       }
-      body[rg][cg] = aggregate_value_columns(*values, val_cols, intersection, *agg, arena, registry, ctx);
     }
   }
 
@@ -467,11 +477,9 @@ bool PivotCalc::aggregate() {
   row_totals = std::vector<std::vector<Value>>(n_rows, std::vector<Value>(val_cols, placeholder_cell()));
   if (emit_row_totals_col) {
     for (std::size_t rg = 0; rg < n_rows; ++rg) {
-      const Aggregator* agg = cell_agg(row_leaf_entity(rg), kGrandEntity);
-      if (agg == nullptr) {
+      if (!aggregate_cells(row_leaf_at(rg), kGrandEntity, row_members[rg], &row_totals[rg])) {
         return false;
       }
-      row_totals[rg] = aggregate_value_columns(*values, val_cols, row_members[rg], *agg, arena, registry, ctx);
     }
   }
 
@@ -482,11 +490,9 @@ bool PivotCalc::aggregate() {
   col_totals = std::vector<std::vector<Value>>(n_cols, std::vector<Value>(val_cols, placeholder_cell()));
   if (emit_col_totals_row) {
     for (std::size_t cg = 0; cg < n_cols; ++cg) {
-      const Aggregator* agg = cell_agg(kGrandEntity, col_leaf_entity(cg));
-      if (agg == nullptr) {
+      if (!aggregate_cells(kGrandEntity, col_leaf_at(cg), col_members[cg], &col_totals[cg])) {
         return false;
       }
-      col_totals[cg] = aggregate_value_columns(*values, val_cols, col_members[cg], *agg, arena, registry, ctx);
     }
   }
 
@@ -494,33 +500,29 @@ bool PivotCalc::aggregate() {
   // The grand total cells exist only when both axes emit totals.
   grand_totals = std::vector<Value>(val_cols, placeholder_cell());
   if (emit_row_totals_col && emit_col_totals_row) {
-    const Aggregator* agg = cell_agg(kGrandEntity, kGrandEntity);
-    if (agg == nullptr) {
+    if (!aggregate_cells(kGrandEntity, kGrandEntity, all_rows, &grand_totals)) {
       return false;
     }
-    grand_totals = aggregate_value_columns(*values, val_cols, all_rows, *agg, arena, registry, ctx);
   }
   return true;
 }
 
 bool PivotCalc::order_axes(const GroupSort& row_plan, const GroupSort& col_plan) {
   const AxisEntity kGrandEntity;
-  const auto row_leaf_entity = [&](std::size_t index) { return AxisEntity{row_hierarchy.keys, index}; };
-  const auto col_leaf_entity = [&](std::size_t index) { return AxisEntity{col_hierarchy.keys, index}; };
 
   // -- Sort row and col groups -------------------------------------------
   // The first/only value column reduces to the axis total in
   // single-column-values scope.
   std::vector<const Aggregator*> row_axis_agg(n_rows);
   for (std::size_t rg = 0; rg < n_rows; ++rg) {
-    row_axis_agg[rg] = cell_agg(row_leaf_entity(rg), kGrandEntity);
+    row_axis_agg[rg] = cell_agg(row_leaf_at(rg), kGrandEntity);
     if (row_axis_agg[rg] == nullptr) {
       return false;
     }
   }
   std::vector<const Aggregator*> col_axis_agg(n_cols);
   for (std::size_t cg = 0; cg < n_cols; ++cg) {
-    col_axis_agg[cg] = cell_agg(kGrandEntity, col_leaf_entity(cg));
+    col_axis_agg[cg] = cell_agg(kGrandEntity, col_leaf_at(cg));
     if (col_axis_agg[cg] == nullptr) {
       return false;
     }
@@ -545,17 +547,8 @@ bool PivotCalc::order_axes(const GroupSort& row_plan, const GroupSort& col_plan)
 // Multi-column row_fields / col_fields / values are supported. Let
 //   K = row_fields->cols, L = col_fields->cols, V = values->cols.
 // The output rectangle has:
-//   rows = L (col-axis label rows) + (output_emits_header ? 1 : 0) +
+//   rows = L (col-axis label rows) + (output_emits_header ? 2 : 0) +
 //          nR (one per row group) + (emit_col_totals_row ? 1 : 0)
-//          [for the multi-column layout K>1 OR L>1 OR V>1]
-//   rows = 1 (col-axis/header row) + nR + (emit_col_totals_row ? 1 : 0)
-//          [for the merged singletons layout K==1 AND L==1 AND V==1;
-//           the col-axis row and the header row collapse into a single
-//           combined top row, always emitted -- the row_fields header
-//           label in its corner cell is blank when output_emits_header
-//           is false, but the col-axis labels always render, preserved
-//           for backwards compatibility with the original single-column
-//           impl]
 //   cols = K + S * V + (emit_row_totals_col ? V : 0), where S is the
 //          physical column-slot count (leaf groups plus one outer subtotal
 //          slot per key-prefix subtotal when |col_total_depth| >= 2)
@@ -592,7 +585,6 @@ Value render_pivotby_output(PivotCalc& calc, const PivotArgs& a) {
   const HeaderLayout& layout = a.layout;
   const int row_total_depth = calc.row_total_depth;
   const int col_total_depth = calc.col_total_depth;
-  const std::size_t n_cols = calc.n_cols;
   const std::uint32_t key_cols = calc.key_cols;
   const std::uint32_t col_levels = calc.col_levels;
   const std::uint32_t val_cols = calc.val_cols;
@@ -604,7 +596,6 @@ Value render_pivotby_output(PivotCalc& calc, const PivotArgs& a) {
   const AxisHierarchy& col_hierarchy = calc.col_hierarchy;
   const std::vector<std::uint32_t>& row_repr = calc.row_repr;
   const std::vector<std::uint32_t>& col_repr = calc.col_repr;
-  const std::vector<std::size_t>& col_order = calc.col_order;
   const std::vector<AxisEntity>& row_slots = calc.row_slots;
   const std::vector<AxisEntity>& col_slots = calc.col_slots;
   const AxisEntity kGrandEntity;
@@ -738,47 +729,17 @@ Value render_pivotby_output(PivotCalc& calc, const PivotArgs& a) {
     return row;
   };
 
-  // Without an output header, K==1, L==1 and V==1 use a compact layout whose
-  // single top row carries the col-axis labels (and the grand-total label),
-  // with a placeholder corner. Anything else, including every shape that
-  // emits headers, uses the multi-column layout.
-  const bool merged_single_col_layout =
-      (key_cols == 1U && col_levels == 1U && val_cols == 1U && !layout.output_emits_header);
-
-  // Helper: render the merged top row of the compact layout.
-  auto render_merged_header_row = [&]() {
-    std::vector<Value> row(out_cols, placeholder_cell());
-    for (std::size_t ci = 0; ci < n_cols; ++ci) {
-      const std::size_t cg = col_order[ci];
-      const std::uint32_t out_col_idx = body_block_start + static_cast<std::uint32_t>(ci);
-      row[out_col_idx] = col_fields->cells[static_cast<std::size_t>(col_repr[cg]) * col_levels];
-    }
-    if (emit_row_totals_col) {
-      row[grand_total_block_start] = Value::text(arena.intern(grand_total_label(ctx)));
-    }
-    return row;
-  };
-
   std::vector<std::vector<Value>> out_rows;
   out_rows.reserve(static_cast<std::size_t>(col_levels) + row_slots.size() + 3U);
-  if (merged_single_col_layout) {
-    // Merged single-column layout: the combined top row (col-axis labels,
-    // plus the row_fields header label when output_emits_header) is
-    // always emitted -- see the comment on merged_single_col_layout above.
-    out_rows.push_back(render_merged_header_row());
-  } else {
-    // Multi-column layout: when output_emits_header, the column-field header
-    // row comes first and the row/value header row follows the L col-axis
-    // label rows.
-    if (layout.output_emits_header) {
-      out_rows.push_back(render_col_fields_header_row());
-    }
-    for (std::uint32_t level = 0; level < col_levels; ++level) {
-      out_rows.push_back(render_col_axis_row(level));
-    }
-    if (layout.output_emits_header) {
-      out_rows.push_back(render_header_row());
-    }
+  // The column-field header row comes ahead of the L col-axis label rows, the row/value header row after them.
+  if (layout.output_emits_header) {
+    out_rows.push_back(render_col_fields_header_row());
+  }
+  for (std::uint32_t level = 0; level < col_levels; ++level) {
+    out_rows.push_back(render_col_axis_row(level));
+  }
+  if (layout.output_emits_header) {
+    out_rows.push_back(render_header_row());
   }
   // Optional TOP grand-total row.
   if (emit_col_totals_row && row_total_depth < 0) {
