@@ -1,6 +1,7 @@
 //
 // Collects the role of each cell in the sheet's shared-formula groups for an .xlsx save.
 
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -137,6 +138,15 @@ bool SameFormulaText(const parser::AstNode& own, const parser::AstNode& moved) {
 SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_shapes, xlsb::HostFunctionRecalc host) {
   SharedRoles roles;
   std::vector<SharedRoles::Entry>& entries = roles.entries_;
+  // One request of the most entries there can be: growing step by step holds the old and the new list at once.
+  std::uint64_t covered = 0;
+  for (const SharedFormulaGroup& group : sheet.shared_formula_groups()) {
+    covered += (std::uint64_t{group.ref.last_row} - group.ref.first_row + 1U) *
+               (std::uint64_t{group.ref.last_col} - group.ref.first_col + 1U);
+  }
+  if (covered != 0U) {
+    entries.reserve(static_cast<std::size_t>(std::min<std::uint64_t>(covered, sheet.formula_cell_count())));
+  }
   std::uint32_t next_si = 0;
   Arena master_arena;
   Arena member_arena;

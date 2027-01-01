@@ -465,6 +465,23 @@ TEST(XlsxSharedFormulaGroup, SideBySideColumnGroupsHoldRolesInRowOrder) {
   }
 }
 
+// The role list is requested once, for the cells the groups cover, whatever else the sheet holds.
+TEST(XlsxSharedFormulaGroup, TheRoleListIsReservedForTheCoveredCells) {
+  std::vector<std::pair<std::uint32_t, std::string>> rows{{1U, Master("B1", "B1:B300", 0, "A1*2")}};
+  for (std::uint32_t row = 2; row <= 300U; ++row) {
+    rows.emplace_back(row, Follower("B" + std::to_string(row), 0));
+  }
+  rows.back().second += "<c r=\"D300\"><f>A1&amp;A2</f></c>";
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    const Workbook wb = Load(GroupSheet(rows), threshold);
+    const io::xlsb::NameShapes names = [](const parser::AstNode&) { return io::xlsb::NameShape{}; };
+    const io::SharedRoles roles = io::CollectSharedRoles(wb.sheet(0), names, io::xlsb::HostFunctionRecalc{});
+    EXPECT_EQ(roles.entries().size(), 300U);
+    EXPECT_EQ(roles.entries().capacity(), 300U);
+  }
+}
+
 // Groups stacked down one column already come out in key order.
 TEST(XlsxSharedFormulaGroup, StackedGroupsHoldRolesInRowOrder) {
   for (const std::size_t threshold : Thresholds()) {
