@@ -173,17 +173,8 @@ CalculatedPlan::CalculatedPlan(const PivotTable& table, const PivotCache& cache,
       }
     }
     for (const PivotCalculatedItem& entry : cache.calculated_items()) {
-      Compiled compiled;
-      if (entry.cache_field_index < cache.fields().size()) {
-        Expected<std::uint32_t, Error> id =
-            host_->compile(strip_formula_prefix(entry.formula), FormulaScope{&cache, entry.cache_field_index},
-                           &compiled.refs, nullptr);
-        if (id) {
-          compiled.ok = true;
-          compiled.id = id.value();
-        }
-      }
-      items_.push_back(std::move(compiled));
+      items_.push_back(entry.cache_field_index < cache.fields().size() ? compile(entry.formula, entry.cache_field_index)
+                                                                       : Compiled{});
     }
   }
   calculated_slots_.assign(visible_slots_ + sum_fields_.size(), false);
@@ -193,18 +184,23 @@ CalculatedPlan::CalculatedPlan(const PivotTable& table, const PivotCache& cache,
   }
 }
 
+CalculatedPlan::Compiled CalculatedPlan::compile(std::string_view formula, std::optional<std::size_t> item_field) {
+  Compiled compiled;
+  Expected<std::uint32_t, Error> id =
+      host_->compile(strip_formula_prefix(formula), FormulaScope{cache_, item_field}, &compiled.refs, nullptr);
+  if (id) {
+    compiled.ok = true;
+    compiled.id = id.value();
+  }
+  return compiled;
+}
+
 void CalculatedPlan::compile_field(std::size_t field_index, std::vector<std::uint8_t>& state) {
   if (state[field_index] != 0U) {
     return;
   }
   state[field_index] = 1U;
-  Compiled compiled;
-  Expected<std::uint32_t, Error> id = host_->compile(strip_formula_prefix(*cache_->fields()[field_index].formula),
-                                                     FormulaScope{cache_, std::nullopt}, &compiled.refs, nullptr);
-  if (id) {
-    compiled.ok = true;
-    compiled.id = id.value();
-  }
+  Compiled compiled = compile(*cache_->fields()[field_index].formula, std::nullopt);
   for (const FormulaRef& ref : compiled.refs) {
     if (ref.kind != FormulaRef::Kind::Field || ref.field >= cache_->fields().size()) {
       continue;

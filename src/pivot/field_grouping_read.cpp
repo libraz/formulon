@@ -137,8 +137,7 @@ Value axis_cell_value(const PivotCache& cache, const PivotCacheRecord& record, s
     return value;
   }
   const FieldGroup& group = *cache.fields()[field_index].field_group;
-  const std::optional<GroupBounds> stated = stated_group_bounds(group.range, date1904);
-  const GroupBounds bounds = stated.has_value() ? *stated : resolve_bounds(cache, field_index, group.range, date1904);
+  const GroupBounds bounds = resolve_bounds(cache, field_index, group.range, date1904);
   return Value::number(range_group_item_number(group.range, bounds, group.group_items.size(), value, date1904));
 }
 

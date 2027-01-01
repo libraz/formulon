@@ -179,6 +179,8 @@ class CalculatedPlan {
   struct ItemContext;
   struct Inputs;
 
+  /// `formula` compiled for a calculated field (no `item_field`) or an item of `item_field`.
+  Compiled compile(std::string_view formula, std::optional<std::size_t> item_field);
   void compile_field(std::size_t field_index, std::vector<std::uint8_t>& state);
   Value field_value(std::size_t field_index, const std::vector<Value>& slots, std::size_t depth, Inputs& inputs,
                     PivotResult& result) const;
