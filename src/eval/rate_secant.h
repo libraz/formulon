@@ -7,6 +7,7 @@
 #define FORMULON_EVAL_RATE_SECANT_H_
 
 #include <cmath>
+#include <utility>
 
 #include "utils/subnormal_flush.h"
 
@@ -40,7 +41,7 @@ struct Result {
 
 /// Alternating secant steps on `f` from `a`: the second point sits 0.001 away,
 /// a zero difference nudges a point by 0.001, and the search stops when both
-/// the residual and the step are within 1e-7. After 100 passes a last test at
+/// the residual and the step are within 1e-7. After 200 steps a last test at
 /// 1e-4. `F` provides `double operator()(double)` and `bool failed() const`.
 template <class F>
 Result search(F& f, double a) noexcept {
@@ -52,9 +53,9 @@ Result search(F& f, double a) noexcept {
   if (f.failed()) {
     return kFailed;
   }
-  double x = fb;
-  for (int pass = 0; pass < 100; ++pass) {
-    double d = x - fa;
+  // Each step moves the older point `a` to the secant's zero, which makes it the newer one.
+  for (int step = 0; step < 200; ++step) {
+    double d = fb - fa;
     if (!is_normal(d)) {
       const double e = a - b;
       a = (!is_normal(e) || is_negative(e)) ? 0.001 + a : a - 0.001;
@@ -69,28 +70,11 @@ Result search(F& f, double a) noexcept {
     if (f.failed()) {
       return kFailed;
     }
-    if (!exceeds(fa, tol) && !exceeds(a - b, tol)) {
-      return {true, a, tol};
-    }
-    d = fa - fb;
-    if (!is_normal(d)) {
-      const double e = b - a;
-      b = (!is_normal(e) || is_negative(e)) ? 0.001 + b : b - 0.001;
-      fb = f(b);
-      d = fa - fb;
-      if (f.failed() || !is_normal(d)) {
-        return kFailed;
-      }
-    }
-    b = a - ((a - b) * fa) / d;
-    fb = f(b);
-    if (f.failed()) {
-      return kFailed;
-    }
+    std::swap(a, b);
+    std::swap(fa, fb);
     if (!exceeds(fb, tol) && !exceeds(a - b, tol)) {
       return {true, b, tol};
     }
-    x = fb;
   }
   tol = 1.0e-4;
   if (exceeds(fb, tol) || exceeds(a - b, tol)) {
