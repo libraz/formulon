@@ -538,6 +538,48 @@ TEST(DateTime1904, LegacyEomonthTextBoundaryProjections) {
   }
 }
 
+// The month step runs on the 1900 system: it stops before January 1900, not before the start of a 1904 book.
+TEST(DateTime1904, MonthStepsStopBeforeJanuary1900) {
+  struct Case {
+    const char* formula;
+    double in_1900;  // NaN for #NUM!
+    double in_1904;
+  };
+  const double num = std::nan("");
+  const Case cases[] = {
+      {"=EDATE(31,-1)", num, 0.0},
+      {"=EDATE(1,-1)", num, -30.0},
+      {"=EDATE(32,-1)", 1.0, 1.0},
+      {"=EOMONTH(31,-1)", num, 30.0},
+      {"=EDATE(\"1904-02-01\",-1)", 1462.0, num},
+      {"=EDATE(0,-1)", num, -31.0},
+      {"=EDATE(0,-48)", num, -1461.0},
+      {"=EDATE(0,-49)", num, num},
+      {"=EDATE(31,-48)", num, -1430.0},
+      {"=EOMONTH(1,-1)", num, -1.0},
+      {"=EOMONTH(0,-48)", num, -1431.0},
+      {"=EOMONTH(0,-49)", num, num},
+      {"=EDATE(0,2)", 60.0, 60.0},
+      {"=EDATE(60,0)", 59.0, 60.0},
+      {"=EDATE(\"1904-02-01\",1)", 1522.0, -1403.0},
+      {"=EOMONTH(\"1904-02-01\",-1)", 1492.0, num},
+      {"=EDATE(\"9999-12-31\",1)", num, 2955572.0},
+  };
+  const auto expect = [](const Value& v, double expected, const char* formula) {
+    if (std::isnan(expected)) {
+      ASSERT_TRUE(v.is_error()) << formula;
+      EXPECT_EQ(v.as_error(), ErrorCode::Num) << formula;
+    } else {
+      ASSERT_TRUE(v.is_number()) << formula;
+      EXPECT_EQ(v.as_number(), expected) << formula;
+    }
+  };
+  for (const Case& c : cases) {
+    expect(EvalSource(c.formula), c.in_1900, c.formula);
+    expect(EvalSource1904(c.formula), c.in_1904, c.formula);
+  }
+}
+
 TEST(DateTime1904, PreEpochRawDateTextIsValueError) {
   const Value year = EvalSource1904("=YEAR(\"1903-12-31\")");
   const Value edate = EvalSource1904("=EDATE(\"1903-12-31\",0)");

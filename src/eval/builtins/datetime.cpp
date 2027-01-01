@@ -410,103 +410,50 @@ Value Weekday_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
   return Value::number(static_cast<double>((sun0 - week_start + 7) % 7 + 1));
 }
 
-// EDATE / EOMONTH share the same month-shift preamble: parse the base
-// serial, the month delta, then compute the target (year, month) pair
-// with the day clamped to the new month's length.
-struct MonthFields {
+// The month EDATE / EOMONTH land in, and the day of the start date (0 for serial 0, Excel's 1900-01-00).
+struct ShiftedMonth {
   int y;
   unsigned m;
-  unsigned d;      // EDATE result (clamped original day)
-  unsigned eom_d;  // EOMONTH result (last day of target month)
+  unsigned d;
 };
 
-MonthFields shift_month_fields(const date_time::YMD& base, long long months) noexcept {
-  MonthFields out{base.y, base.m, base.d, 0u};
-  date_time::shift_year_month(out.y, out.m, static_cast<std::int64_t>(months));
-  out.eom_d = date_time::days_in_month(out.y, out.m);
-  out.d = base.d > out.eom_d ? out.eom_d : base.d;
-  return out;
-}
-
-struct ShiftedMonth {
-  MonthFields target;
-  bool direct_date_text;
-  long long months;
-  double workbook_serial;
-};
-
+// Steps args[0] by args[1] months. The step runs on a 1900-system serial in both date systems: the one of its day for a
+// number, the workbook serial itself for direct date text. A month before January 1900 is `#NUM!`.
 Expected<ShiftedMonth, ErrorCode> shift_months(const Value* args, bool date1904) {
-  ASSIGN_OR_RETURN(auto serial, coerce_bounded_date_arg(args[0], date1904));
+  ASSIGN_OR_RETURN(auto start, coerce_bounded_date_arg(args[0], date1904));
   ASSIGN_OR_RETURN(auto months_c, coerce_to_number(args[1]));
-  const double truncated_months = std::trunc(months_c);
-  // Serial 0 is 1900-01-00; a month shift from it may not leave January 1900.
-  const date_time::YMD base = date_time::legacy_1900_ymd(normal_date_serial(serial, date1904));
-  const long long base_months = static_cast<long long>(base.y) * 12 + static_cast<long long>(base.m - 1);
-  const long long min_target_months = (date1904 ? 1904LL : (base.d == 0u ? 1900LL : 1899LL)) * 12;
-  const double min_months = static_cast<double>(min_target_months - base_months);
-  const double max_months = static_cast<double>(10000LL * 12 - 1 - base_months);
-  if (!std::isfinite(truncated_months) || truncated_months < min_months || truncated_months > max_months) {
+  const date_time::YMD base = date_time::legacy_1900_ymd(start.direct_date_text ? workbook_date_serial(start, date1904)
+                                                                                : normal_date_serial(start, date1904));
+  const double months = std::trunc(months_c);
+  const double months_before = (base.y - 1900) * 12.0 + (base.m - 1.0);
+  constexpr double kMonthsInCalendar = (10000 - 1900) * 12.0;
+  // Also false for NaN.
+  if (!(months >= -months_before && months < kMonthsInCalendar - months_before)) {
     return ErrorCode::Num;
   }
-  const long long months = static_cast<long long>(truncated_months);
-  ShiftedMonth out;
-  out.target = shift_month_fields(base, months);
-  out.direct_date_text = serial.direct_date_text;
-  out.months = months;
-  out.workbook_serial = workbook_date_serial(serial, date1904);
+  ShiftedMonth out{base.y, base.m, base.d};
+  date_time::shift_year_month(out.y, out.m, static_cast<std::int64_t>(months));
   return out;
 }
 
-// A shifted day of 0 is the 1900-01-00 alias carried over from serial 0: one day before the month's first.
-double serial_from_month_fields(int y, unsigned m, unsigned d, bool date1904) noexcept {
-  return d == 0u ? date_time::serial_from_ymd(y, m, 1u, date1904) - 1.0 : date_time::serial_from_ymd(y, m, d, date1904);
-}
-
-MonthFields legacy_month_target(const ShiftedMonth& shifted) noexcept {
-  return shift_month_fields(date_time::legacy_1900_ymd(shifted.workbook_serial), shifted.months);
-}
-
-double legacy_edate_result(const ShiftedMonth& shifted) noexcept {
-  const MonthFields legacy_target = legacy_month_target(shifted);
-  const double serial_1900 = serial_from_month_fields(legacy_target.y, legacy_target.m, legacy_target.d, false);
-  return serial_1900 - kDate1904EpochGap;
-}
-
-double legacy_eomonth_result(const ShiftedMonth& shifted) noexcept {
-  const MonthFields legacy_target = legacy_month_target(shifted);
-  return date_time::serial_from_ymd(legacy_target.y, legacy_target.m, legacy_target.eom_d, false) - kDate1904EpochGap;
+// The workbook serial of a day of the month the step landed in; in a 1904 book it may be negative.
+Value shifted_serial(const ShiftedMonth& month, unsigned day, bool date1904) {
+  return Value::number(date_time::serial_from_ymd(month.y, month.m, 1U) + (day - 1.0) -
+                       (date1904 ? kDate1904EpochGap : 0.0));
 }
 
 /// EDATE(start, months). Returns the serial of the same day-of-month shifted
 /// by `months` calendar months; day is clamped to the new month's length.
 Value Edate_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool date1904) {
-  ASSIGN_OR_RETURN_WITH(auto shifted, shift_months(args, date1904), Value::error);
-  const double serial = serial_from_month_fields(shifted.target.y, shifted.target.m, shifted.target.d, date1904);
-  if (!date_time::is_valid_date_serial(serial, date1904)) {
-    return Value::error(ErrorCode::Num);
-  }
-  if (shifted.direct_date_text && date1904) {
-    return Value::number(legacy_edate_result(shifted));
-  }
-  return Value::number(serial);
+  ASSIGN_OR_RETURN_WITH(auto month, shift_months(args, date1904), Value::error);
+  return shifted_serial(month, std::min(month.d, date_time::days_in_month(month.y, month.m)), date1904);
 }
 
 /// EOMONTH(start, months). Returns the serial of the last day of the
 /// target month.
 Value Eomonth_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool date1904) {
-  ASSIGN_OR_RETURN_WITH(auto shifted, shift_months(args, date1904), Value::error);
-  // The target month itself must lie inside the calendar.
-  if (shifted.target.y < (date1904 ? 1904 : 1900)) {
-    return Value::error(ErrorCode::Num);
-  }
-  const double serial = date_time::serial_from_ymd(shifted.target.y, shifted.target.m, shifted.target.eom_d, date1904);
-  if (!date_time::is_valid_date_serial(serial, date1904)) {
-    return Value::error(ErrorCode::Num);
-  }
-  if (shifted.direct_date_text && date1904) {
-    return Value::number(legacy_eomonth_result(shifted));
-  }
-  return Value::number(serial);
+  ASSIGN_OR_RETURN_WITH(auto month, shift_months(args, date1904), Value::error);
+  return shifted_serial(month, date_time::days_in_month(month.y, month.m), date1904);
 }
 
 // ---------------------------------------------------------------------------
