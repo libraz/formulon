@@ -265,10 +265,6 @@ Expected<std::unique_ptr<HostFunctionEntry>, Error> HostFunctionTable::detach(st
   const HostFunctionEntry* target = checked.value();
   const auto it =
       std::find_if(entries_.begin(), entries_.end(), [target](const auto& entry) { return entry.get() == target; });
-  if (it == entries_.end()) {
-    return make_error(FormulonErrorCode::kNotFound, "name is not a registered host function",
-                      "name=\"" + std::string(name) + "\"");
-  }
   std::unique_ptr<HostFunctionEntry> removed = std::move(*it);
   entries_.erase(it);
   ++generation_;

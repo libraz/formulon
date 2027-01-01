@@ -17,10 +17,9 @@
 // `invoke_lambda` is shared between the `LambdaCall` AST case (handled
 // in walker.cpp) and the name-bound dispatch path (in dispatch.cpp); it is
 // defined in lambda_invoke.cpp.
-// Its already-evaluated-arguments siblings `invoke_lambda_values` /
-// `invoke_lambda_values_with_ast` are the single lambda-invocation entry
-// point for the lazy lambda helpers, so the arity and
-// omitted-parameter rules are stated once.
+// Its already-evaluated-arguments sibling `invoke_lambda_values_with_ast`
+// is the single lambda-invocation entry point for the lazy lambda helpers,
+// so the arity and omitted-parameter rules are stated once.
 //
 // This header is internal to the tree-walker family and is not part of
 // the public evaluator surface — production callers reach the evaluator
@@ -157,21 +156,6 @@ Value invoke_lambda(const LambdaValue* lv, std::uint32_t arity, const parser::As
 Value apply_callee(const Value& callee, std::uint32_t arity, const parser::AstNode* const* call_args, Arena& arena,
                    const FunctionRegistry& registry, const EvalContext& ctx);
 
-/// Invokes an AST-backed runtime lambda with arguments that have already
-/// been evaluated. This is the bridge used by the lazy lambda
-/// helpers (`MAP` / `BYROW` / `BYCOL` / `REDUCE` / `SCAN` / `MAKEARRAY`),
-/// which have cell payloads rather than argument AST nodes. Argument values
-/// are copied into the lambda environment and the AST body is then evaluated
-/// by the tree walker.
-///
-/// Arity follows the one rule published on `LambdaValue`:
-/// `param_count - optional_count <= arity <= param_count`. Trailing params
-/// the caller did not supply are bound to the omitted sentinel, so
-/// `ISOMITTED` inside the body sees them. Anything outside that window is
-/// `#VALUE!`; a null `body` is `#NAME?`.
-Value invoke_lambda_values(const LambdaValue* lv, std::uint32_t arity, const Value* args, Arena& arena,
-                           const FunctionRegistry& registry, const EvalContext& ctx);
-
 /// How a lambda's parameters are bound: as plain values, or as the elements a
 /// lambda helper hands its callback, which a one-value read lifts over
 /// (`lift_form.h`).
@@ -193,13 +177,26 @@ const LambdaValue* resolve_callable(const parser::AstNode& arg, std::uint32_t ca
 /// volatile argument is evaluated once. Same errors and result.
 const LambdaValue* resolve_callable_value(const Value& v, std::uint32_t call_arity, Arena& arena, Value* out_err);
 
-/// `invoke_lambda_values` with an optional parallel array of AST nodes
-/// (length `arity`) recorded alongside each binding. When non-null, the AST
-/// node lets range-aware consumers inside the lambda body see the binding as
-/// a range-shaped expression — the seam `BYROW` / `BYCOL` need so `SUM(r)`
+/// Invokes an AST-backed runtime lambda with arguments that have already
+/// been evaluated. This is the bridge used by the lazy lambda
+/// helpers (`MAP` / `BYROW` / `BYCOL` / `REDUCE` / `SCAN` / `MAKEARRAY`),
+/// which have cell payloads rather than argument AST nodes. Argument values
+/// are copied into the lambda environment and the AST body is then evaluated
+/// by the tree walker.
+///
+/// Arity follows the one rule published on `LambdaValue`:
+/// `param_count - optional_count <= arity <= param_count`. Trailing params
+/// the caller did not supply are bound to the omitted sentinel, so
+/// `ISOMITTED` inside the body sees them. Anything outside that window is
+/// `#VALUE!`; a null `body` is `#NAME?`.
+///
+/// `ast_args` is an optional parallel array of AST nodes (length `arity`)
+/// recorded alongside each binding. When non-null, the AST node lets
+/// range-aware consumers inside the lambda body see the binding as a
+/// range-shaped expression — the seam `BYROW` / `BYCOL` need so `SUM(r)`
 /// flattens a row slice instead of receiving an opaque `Value::Array`. Pass
-/// `nullptr` for scalar-only bindings. A non-null `result_is_ref` receives whether the body denoted a
-/// reference before its value was read.
+/// `nullptr` for scalar-only bindings. A non-null `result_is_ref` receives
+/// whether the body denoted a reference before its value was read.
 Value invoke_lambda_values_with_ast(const LambdaValue* lv, std::uint32_t arity, const Value* args,
                                     const parser::AstNode* const* ast_args, Arena& arena,
                                     const FunctionRegistry& registry, const EvalContext& ctx,

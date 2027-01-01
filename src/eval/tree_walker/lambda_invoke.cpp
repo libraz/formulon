@@ -230,11 +230,6 @@ Value invoke_lambda_values_impl(const LambdaValue* lv, std::uint32_t arity, cons
 
 }  // namespace
 
-Value invoke_lambda_values(const LambdaValue* lv, std::uint32_t arity, const Value* args, Arena& arena,
-                           const FunctionRegistry& registry, const EvalContext& ctx) {
-  return invoke_lambda_values_with_ast(lv, arity, args, /*ast_args=*/nullptr, arena, registry, ctx);
-}
-
 Value invoke_lambda_values_with_ast(const LambdaValue* lv, std::uint32_t arity, const Value* args,
                                     const parser::AstNode* const* ast_args, Arena& arena,
                                     const FunctionRegistry& registry, const EvalContext& ctx, bool* result_is_ref,
