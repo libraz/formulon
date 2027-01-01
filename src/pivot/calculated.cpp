@@ -149,7 +149,6 @@ struct CalculatedPlan::ItemContext {
   PathIndex row_index;
   PathIndex col_index;
   std::vector<std::vector<std::vector<Value>>> base;
-  PivotResult& result;
   /// Calculated-item cells by their row keys, column keys and slot; an empty
   /// entry is a cell still being evaluated, so reaching it again is a cycle.
   std::map<std::vector<ItemIdentity>, std::optional<Value>, IdentitySequenceLess> cells = {};
@@ -457,7 +456,9 @@ Value CalculatedPlan::item_cell_uncached(ItemContext& context, const std::vector
     (on_row ? moved_row : moved_col)[step_index].key = *key;
     args.push_back(item_cell(context, moved_row, moved_col, slot, depth + 1U));
   }
-  return keep(host_->evaluate(compiled.id, args.data(), args.size()), context.result);
+  // Excel has no text in an item's cell: a text result is #VALUE! there and in every total over it.
+  const Value value = host_->evaluate(compiled.id, args.data(), args.size());
+  return value.is_text() ? Value::error(ErrorCode::Value) : value;
 }
 
 bool CalculatedPlan::fill_item_cells(PivotResult& result, const AxisLeafPaths& rows, const AxisLeafPaths& cols) const {
@@ -478,7 +479,7 @@ bool CalculatedPlan::fill_item_cells(PivotResult& result, const AxisLeafPaths& r
   if (!any) {
     return false;
   }
-  ItemContext context{rows, cols, index_paths(rows), index_paths(cols), result.values, result};
+  ItemContext context{rows, cols, index_paths(rows), index_paths(cols), result.values};
   for (std::size_t r = 0; r < result.values.size() && r < rows.paths.size(); ++r) {
     for (std::size_t c = 0; c < result.values[r].size() && c < cols.paths.size(); ++c) {
       if (!row_calculated[r] && !col_calculated[c]) {

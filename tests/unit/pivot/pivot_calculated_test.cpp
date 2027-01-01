@@ -515,6 +515,30 @@ TEST_F(PivotCalculated, AnItemLeavesTheSumTotalsOfCancellingCells) {
   }
 }
 
+// Measured in Excel: an item whose formula gives a text is #VALUE! in its cells and in the totals over them.
+TEST_F(PivotCalculated, AnItemWithATextResultIsAValueError) {
+  for (const bool product_on_columns : {false, true}) {
+    PivotCache cache = BuildCache();
+    PivotTable table = BuildTable(product_on_columns);
+    ASSERT_TRUE(static_cast<bool>(add_calculated_item(cache, {&table}, kRegion, "X", "=\"x\"", host_)));
+    const PivotResult result = Evaluate(table, cache);
+    ASSERT_EQ(RowLabels(result).size(), 4U);
+    ASSERT_FALSE(result.values.back().empty());
+    for (const std::vector<Value>& slots : result.values.back()) {
+      for (const Value& cell : slots) {
+        ASSERT_TRUE(cell.is_error());
+        EXPECT_EQ(cell.as_error(), ErrorCode::Value);
+      }
+    }
+    ASSERT_FALSE(result.grand_totals.empty());
+    for (const Value& total : result.grand_totals) {
+      ASSERT_TRUE(total.is_error());
+      EXPECT_EQ(total.as_error(), ErrorCode::Value);
+    }
+    EXPECT_TRUE(result.values.front().front().front().is_number());
+  }
+}
+
 TEST_F(PivotCalculated, PositionalReferencesCountDisplayedItems) {
   PivotTable table = BuildTable();
   ASSERT_TRUE(static_cast<bool>(add_calculated_item(cache_, {&table}, kRegion, "Prev", "Region[-1]", host_)));
