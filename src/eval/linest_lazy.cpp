@@ -100,7 +100,7 @@ struct DesignMatrix {
   std::uint32_t m;           // observations
   std::uint32_t k;           // predictors (X columns)
   bool with_const;           // include intercept column
-  std::vector<double> data;  // row-major, m x p (p = k or k+1)
+  std::vector<double> data;  // row-major, m x k
   std::vector<double> y;     // length m
 };
 
@@ -142,7 +142,7 @@ void fit_least_squares(const DesignMatrix& dm, bool want_se, LinFit* out) {
     for (std::size_t j = 0; j < nx; ++j) {
       double s = 0.0;
       for (std::size_t r = 0; r < m; ++r) {
-        s += dm.data[r * p + j];
+        s += dm.data[r * nx + j];
       }
       means[j] = s / static_cast<double>(m);
     }
@@ -156,7 +156,7 @@ void fit_least_squares(const DesignMatrix& dm, bool want_se, LinFit* out) {
   std::vector<std::vector<double>> raw(m, std::vector<double>(width));
   for (std::size_t r = 0; r < m; ++r) {
     for (std::size_t j = 0; j < nx; ++j) {
-      raw[r][j] = dm.data[r * p + j] - means[j];
+      raw[r][j] = dm.data[r * nx + j] - means[j];
     }
     if (dm.with_const) {
       raw[r][ones] = 1.0;
@@ -404,23 +404,14 @@ bool build_design_matrix(const ArrayValue& y_arr, const ArrayValue* x_arr, bool 
       x_data[i] = static_cast<double>(i + 1U);
     }
   } else {
-    // Match orientation against y. The "observation axis" of x must
-    // equal m; the other axis becomes k. Mac Excel accepts either layout.
-    bool transpose = false;
-    if (y_is_col && x_arr->rows == m) {
-      k = x_arr->cols;  // m x k, the canonical column-y layout
-    } else if (y_is_col && x_arr->cols == m) {
-      k = x_arr->rows;  // k x m (1 x m for a single variable)
-      transpose = k > 1U;
-    } else if (!y_is_col && x_arr->cols == m) {
-      k = x_arr->rows;  // k x m, predictors stacked
-      transpose = true;
-    } else if (!y_is_col && x_arr->rows == m) {
-      k = x_arr->cols;  // m x k (m x 1 for a single variable)
-    } else {
+    // x's observations run along y's own axis when that length is m, else along the other one.
+    const bool own_axis = (y_is_col ? x_arr->rows : x_arr->cols) == m;
+    if (!own_axis && (y_is_col ? x_arr->cols : x_arr->rows) != m) {
       *out_err = Value::error(ErrorCode::Ref);
       return false;
     }
+    const bool transpose = own_axis != y_is_col;  // predictors stacked as k x m
+    k = transpose ? x_arr->rows : x_arr->cols;
     std::vector<double> x_vec;
     if (!coerce_fit_matrix(*x_arr, x_vec, *out_err)) {
       return false;
@@ -432,11 +423,7 @@ bool build_design_matrix(const ArrayValue& y_arr, const ArrayValue* x_arr, bool 
     }
   }
 
-  const std::uint32_t p = k + (with_const ? 1U : 0U);
-  // Need at least p observations for the system to be solvable, plus
-  // 1 more if we want a non-zero residual df (which LINEST always
-  // requires for the SE statistics — but not for the bare coefficients).
-  // Reject degenerate dimension up front.
+  // Reject degenerate dimensions.
   if (m == 0U || k == 0U) {
     *out_err = Value::error(ErrorCode::Ref);
     return false;
@@ -446,29 +433,20 @@ bool build_design_matrix(const ArrayValue& y_arr, const ArrayValue* x_arr, bool 
   dm->k = k;
   dm->with_const = with_const;
   dm->y = std::move(y_vec);
-  dm->data.resize(static_cast<std::size_t>(m) * p);
-  for (std::uint32_t i = 0; i < m; ++i) {
-    for (std::uint32_t j = 0; j < k; ++j) {
-      dm->data[static_cast<std::size_t>(i) * p + j] = x_data[static_cast<std::size_t>(i) * k + j];
-    }
-    if (with_const) {
-      dm->data[static_cast<std::size_t>(i) * p + k] = 1.0;
-    }
-  }
+  dm->data = std::move(x_data);
   return true;
 }
 
 ArrayValue* build_prediction_output(const std::vector<double>& coeffs, const std::vector<double>& pred_design,
-                                    std::uint32_t n_obs, std::uint32_t p, bool with_const, bool y_is_col,
+                                    std::uint32_t n_obs, std::uint32_t k, bool with_const, bool y_is_col,
                                     bool exp_result, Arena& arena) {
-  const std::uint32_t k = with_const ? p - 1U : p;
   std::vector<Value> cells;
   cells.reserve(n_obs);
   for (std::uint32_t i = 0; i < n_obs; ++i) {
     const double a = with_const ? coeffs[k] : 0.0;
     double v = exp_result ? 1.0 : 0.0;
     for (std::uint32_t j = 0; j < k; ++j) {
-      const double t = coeffs[j] * pred_design[static_cast<std::size_t>(i) * p + j];
+      const double t = coeffs[j] * pred_design[static_cast<std::size_t>(i) * k + j];
       v = exp_result ? v * elementary::exp(t) : v + t;
     }
     v = exp_result ? v * elementary::exp(a) : v + a;
@@ -647,15 +625,14 @@ Value eval_logest_lazy(const parser::AstNode& call, Arena& arena, const Function
 namespace {
 
 /// Resolves `new_x` against an already-built design matrix, producing
-/// an `N x p` row-major buffer (predictor columns followed by an
-/// intercept-1 column when `with_const`). The exact axis interpretation
+/// an `N x k` row-major predictor buffer. The exact axis interpretation
 /// mirrors `build_design_matrix`: when `known_y` is a column, `new_x`'s
 /// predictor axis is its columns; when row, its rows. A single-variable
 /// fallback (`k == 1`) accepts the orthogonal orientation as a courtesy.
 ///
 /// Returns `false` on shape mismatch (`#REF!`), then on a non-numeric
 /// cell, an error included (`#VALUE!`).
-bool resolve_new_x_design(const ArrayValue& new_x, const DesignMatrix& dm, bool y_is_col, bool with_const,
+bool resolve_new_x_design(const ArrayValue& new_x, const DesignMatrix& dm, bool y_is_col,
                           std::vector<double>* out_design, std::uint32_t* out_n, Value* out_err) {
   const std::uint32_t k = dm.k;
   std::uint32_t n = 0;
@@ -677,22 +654,10 @@ bool resolve_new_x_design(const ArrayValue& new_x, const DesignMatrix& dm, bool 
   if (!coerce_fit_matrix(new_x, raw, *out_err)) {
     return false;
   }
-  std::vector<double> features;  // N x k row-major
   if (transpose) {
-    transpose_into(raw, n, k, features);
+    transpose_into(raw, n, k, *out_design);
   } else {
-    features = std::move(raw);
-  }
-
-  const std::uint32_t p = k + (with_const ? 1U : 0U);
-  out_design->resize(static_cast<std::size_t>(n) * p);
-  for (std::uint32_t i = 0; i < n; ++i) {
-    for (std::uint32_t j = 0; j < k; ++j) {
-      (*out_design)[static_cast<std::size_t>(i) * p + j] = features[static_cast<std::size_t>(i) * k + j];
-    }
-    if (with_const) {
-      (*out_design)[static_cast<std::size_t>(i) * p + k] = 1.0;
-    }
+    *out_design = std::move(raw);
   }
   *out_n = n;
   return true;
@@ -724,7 +689,6 @@ Value eval_prediction(const parser::AstNode& call, Arena& arena, const FunctionR
     if (!fit_coefficients(*y_arr, x_arr, with_const, log_form, /*want_inv=*/false, &dm, &fit, &fit_err)) {
       return fit_err;
     }
-    const std::uint32_t p = dm.k + (with_const ? 1U : 0U);
     // Without new_x the prediction runs over the training design itself.
     const bool y_is_col = y_arr->cols == 1U && y_arr->rows >= 1U;
     std::vector<double> pred_design;
@@ -732,10 +696,10 @@ Value eval_prediction(const parser::AstNode& call, Arena& arena, const FunctionR
     if (new_x_arr == nullptr) {
       n_obs = dm.m;
       pred_design = std::move(dm.data);
-    } else if (!resolve_new_x_design(*new_x_arr, dm, y_is_col, with_const, &pred_design, &n_obs, &fit_err)) {
+    } else if (!resolve_new_x_design(*new_x_arr, dm, y_is_col, &pred_design, &n_obs, &fit_err)) {
       return fit_err;
     }
-    ArrayValue* arr = build_prediction_output(fit.coeffs, pred_design, n_obs, p, with_const, y_is_col,
+    ArrayValue* arr = build_prediction_output(fit.coeffs, pred_design, n_obs, dm.k, with_const, y_is_col,
                                               /*exp_result=*/log_form, arena);
     return arr == nullptr ? Value::error(ErrorCode::Num) : Value::array(arr);
   });
