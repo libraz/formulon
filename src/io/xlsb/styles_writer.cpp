@@ -28,6 +28,7 @@
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xlsb/xf_flags.h"
+#include "io/xml_utils.h"
 #include "pugixml.hpp"
 #include "sheet_layout.h"
 #include "utils/index_sort.h"
@@ -637,6 +638,25 @@ bool BorderHasUnwrittenFields(const BorderRecord& border) {
   return !border.leading_children_xml.empty() || !border.trailing_children_xml.empty() || !border.extra_attrs.empty();
 }
 
+/// True when the kept attributes `attrs` hold one besides namespace declarations and `written`.
+bool HoldsUnwrittenAttribute(const std::string& attrs, std::string_view written) {
+  if (attrs.empty()) {
+    return false;
+  }
+  const std::string xml = "<a" + attrs + "/>";
+  pugi::xml_document doc;
+  if (!doc.load_buffer(xml.data(), xml.size())) {
+    return true;
+  }
+  for (const pugi::xml_attribute& attr : doc.first_child().attributes()) {
+    const std::string_view name = attr.name();
+    if (name != written && !is_namespace_declaration(name)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /// The fields of the style records `write_styles_bin` has no place for: a border's `<start>` / `<end>` /
 /// `<vertical>` / `<horizontal>` and unmodelled attributes, a dxf font's family, charset and scheme, a dxf's alignment
 /// and protection, an xf's relative indent and trailing
@@ -668,16 +688,11 @@ std::size_t UnwrittenStyleFields(const StylesTable& table) {
             : 0U;
   }
   const TableStylesSection& section = table.table_styles;
-  count += section.extra_attrs.empty() ? 0U : 1U;
-  constexpr std::string_view kUid = " xr9:uid=\"";
+  count += HoldsUnwrittenAttribute(section.extra_attrs, {}) ? 1U : 0U;
   for (const CustomTableStyle& style : section.styles) {
-    const std::size_t at = style.extra_attrs.find(kUid);
-    const std::size_t uid_end = at == std::string::npos ? at : style.extra_attrs.find('"', at + kUid.size());
-    const bool only_uid = style.extra_attrs.empty() ||
-                          (at == 0U && uid_end != std::string::npos && uid_end + 1U == style.extra_attrs.size());
-    count += only_uid ? 0U : 1U;
+    count += HoldsUnwrittenAttribute(style.extra_attrs, "xr9:uid") ? 1U : 0U;
     for (const TableStyleElement& element : style.elements) {
-      count += element.extra_attrs.empty() ? 0U : 1U;
+      count += HoldsUnwrittenAttribute(element.extra_attrs, {}) ? 1U : 0U;
     }
   }
   return count;

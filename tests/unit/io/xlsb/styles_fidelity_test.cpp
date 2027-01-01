@@ -790,6 +790,14 @@ TEST(XlsbStylesFidelity, StyleRecordFieldsTheBinaryPartLeavesOutAreCountedAsDefe
   style.elements.push_back(element);
   table.table_styles.styles.push_back(style);
   EXPECT_EQ(unwritten_styles(table), base + 5U);
+  // A loaded style keeps the declaration of the prefix its uid uses.
+  constexpr const char* kDeclared =
+      " xmlns:xr9=\"http://schemas.microsoft.com/office/spreadsheetml/2016/revision9\""
+      " xr9:uid=\"{00000000-0000-0000-0000-000000000001}\"";
+  table.table_styles.styles.back().extra_attrs = std::string(kDeclared) + " future=\"1\"";
+  EXPECT_EQ(unwritten_styles(table), base + 6U);
+  table.table_styles.styles.back().extra_attrs = kDeclared;
+  EXPECT_EQ(unwritten_styles(table), base + 5U);
   table.table_styles.styles.back().elements.back().extra_attrs = " future=\"1\"";
   EXPECT_EQ(unwritten_styles(table), base + 6U);
 
