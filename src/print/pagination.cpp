@@ -560,8 +560,7 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
     AxisInput col_axis = ScaledAxis(col_widths_pt, union_box.first_col, rect.first_col, rect.last_col, scale,
                                     &manual_col_ids, body.width_pt);
     if (edge_breaks && rect.last_col < a1::kLastCol) {
-      const double chars = column_widths_chars(sheet, rect.last_col + 1U, rect.last_col + 1U, column_geometry)[0];
-      col_axis.edge_track_pt = column_chars_to_points(chars, column_geometry) * scale;
+      col_axis.edge_track_pt = effective_column_width_pt(sheet, rect.last_col + 1U, column_geometry) * scale;
     }
     const std::vector<PageSpan> col_spans = WalkAxis(col_axis, &all_v, &manual_v);
 
