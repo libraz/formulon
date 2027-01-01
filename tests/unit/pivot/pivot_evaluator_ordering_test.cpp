@@ -132,6 +132,46 @@ TEST(PivotEvaluator, FieldSortByValueFieldReordersAxisAndValues) {
   EXPECT_EQ(r.values[1][1][0].as_number(), 50.0);   // North/Gadget
 }
 
+// An item listed without data stands among the others as 0, in a sort by any function.
+TEST(PivotEvaluator, AnItemWithoutDataSortsByValueAsZero) {
+  PivotCache cache;
+  cache.set_cache_id(1);
+  cache.mutable_fields().push_back(
+      PivotCacheField{"Item", {Value::text("P"), Value::text("Q"), Value::text("R"), Value::text("S")}});
+  cache.mutable_fields().push_back(PivotCacheField{"Product", {Value::text("x")}});
+  cache.mutable_fields().push_back(PivotCacheField{"Amount", {}});
+  const auto add = [&](double item, double amount) {
+    PivotCacheRecord record;
+    record.cells = {Value::number(item), Value::number(0.0), Value::number(amount)};
+    record.cell_is_index = {true, true, false};
+    cache.mutable_records().push_back(std::move(record));
+  };
+  for (const auto& [item, amount] : std::vector<std::pair<double, double>>{
+           {0.0, 8.0}, {0.0, 12.0}, {1.0, -6.0}, {1.0, -4.0}, {3.0, 1.0}, {3.0, 7.0}}) {
+    add(item, amount);
+  }
+  const auto order = [&](Aggregation aggregation, bool ascending) {
+    PivotTable table = build_sum_amount_table(/*row=*/{0}, /*col=*/{});
+    table.mutable_data_fields()[0].aggregation = aggregation;
+    table.mutable_fields()[0].show_all = true;
+    table.mutable_fields()[0].sort.by_field = "Amount";
+    table.mutable_fields()[0].sort.ascending = ascending;
+    std::string labels;
+    const auto result = evaluate(table, cache);
+    EXPECT_TRUE(static_cast<bool>(result));
+    if (result) {
+      for (const auto& row : result.value().rows) {
+        labels += row.label;
+      }
+    }
+    return labels;
+  };
+  EXPECT_EQ(order(Aggregation::Average, false), "PSRQ");
+  EXPECT_EQ(order(Aggregation::Average, true), "QRSP");
+  EXPECT_EQ(order(Aggregation::StdDev, false), "SPQR");
+  EXPECT_EQ(order(Aggregation::StdDev, true), "RQPS");
+}
+
 TEST(HierarchyBuilder, StoresRecordIndicesOnlyForValueSortedLevels) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
   PivotCache cache = build_basic_cache();
