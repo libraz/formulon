@@ -491,15 +491,13 @@ struct ColumnInput {
 // A column without shared items stores its values inline; inline text still folds to the first spelling of its item.
 void fill_inline_column(PivotCache& cache, std::uint32_t c, const ColumnInput& column) {
   std::vector<PivotCacheRecord>& records = cache.mutable_records();
-  ItemMap<Value> first_text;
+  // The first row holding each text item.
+  ItemMap<std::uint32_t> first_row;
   for (std::size_t r = 0; r < records.size(); ++r) {
     const Value& inline_value = column.hint_values[r];
     if (inline_value.is_text()) {
-      const auto first = first_text.emplace(ItemKey{inline_value, false}, Value::blank());
-      if (first.second) {
-        first.first->second = owned(cache, inline_value);
-      }
-      records[r].cells[c] = first.first->second;
+      const auto first = first_row.emplace(ItemKey{inline_value, false}, static_cast<std::uint32_t>(r));
+      records[r].cells[c] = first.second ? owned(cache, inline_value) : records[first.first->second].cells[c];
     } else {
       records[r].cells[c] = owned(cache, inline_value);
     }
