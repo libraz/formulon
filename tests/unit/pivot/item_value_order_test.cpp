@@ -80,11 +80,27 @@ TEST(PivotItemValueOrder, TheShortcutsGiveTheOrderOfThePlainPasses) {
   }
 }
 
-// All but a few values equal costs the passes a comparison of nearly every pair; the bound still leaves them sorted.
-TEST(PivotItemValueOrder, ALongListOfNearlyEqualValuesIsSorted) {
-  Order ranks(20000U, 1U);
+// Nearly equal values stay within the bound, whatever lies above or below them.
+TEST(PivotItemValueOrder, ALongListOfNearlyEqualValuesTakesTheOrderOfThePlainPasses) {
+  constexpr std::size_t kItems = 4000U;
+  Order ranks(kItems, 1U);
   ranks.front() = 2U;
   ranks.back() = 0U;
+  for (const bool ascending : {false, true}) {
+    Order plain(kItems);
+    std::iota(plain.begin(), plain.end(), 0U);
+    PlainSort(ranks, ascending, plain, 0, static_cast<std::ptrdiff_t>(kItems) - 1);
+    EXPECT_TRUE(value_sort_order(ranks, ascending) == plain) << ascending;
+  }
+}
+
+// Values that rise and then fall put a greatest one in the middle of every range, which costs the passes a share of all
+// pairs; the bound still leaves them sorted.
+TEST(PivotItemValueOrder, ALongListThatRisesAndFallsIsSorted) {
+  Order ranks(20000U);
+  for (std::size_t i = 0; i < ranks.size(); ++i) {
+    ranks[i] = static_cast<std::uint32_t>(std::min(i, ranks.size() - i));
+  }
   for (const bool ascending : {false, true}) {
     const Order order = value_sort_order(ranks, ascending);
     EXPECT_TRUE(std::is_sorted(order.begin(), order.end(), [&](std::uint32_t lhs, std::uint32_t rhs) {

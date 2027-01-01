@@ -1,5 +1,6 @@
 #include "pivot/item_value_order.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
@@ -34,11 +35,13 @@ class ValueSorter {
       pending.push_back({0U, order_.size() - 1U});
     }
     while (!pending.empty()) {
-      const Range range = pending.back();
+      Range range = pending.back();
       pending.pop_back();
-      if (all_equal(range)) {
-        order_equal(range);
-      } else if (steps_ < range.right - range.left) {
+      take_pivot(range);
+      if (range.left == range.right) {
+        continue;
+      }
+      if (steps_ < range.right - range.left) {
         order_rest(range);
       } else {
         const std::size_t middle = partition(range);
@@ -60,19 +63,30 @@ class ValueSorter {
  private:
   std::uint32_t rank(std::size_t at) const { return ranks_[order_[at]]; }
 
-  bool all_equal(const Range& range) const {
+  // Takes the middle item to the front of `range` as its pivot. The pass around a lowest item only puts that item in
+  // its place at one end, so these are taken off `range` without the pass, which keeps equal items linear.
+  void take_pivot(Range& range) {
+    std::uint32_t lowest = rank(range.left);
     for (std::size_t i = range.left + 1U; i <= range.right; ++i) {
-      if (rank(i) != rank(range.left)) {
-        return false;
+      lowest = std::min(lowest, rank(i));
+    }
+    while (range.left < range.right) {
+      std::swap(order_[range.left], order_[range.left + (range.right - range.left) / 2U]);
+      if (rank(range.left) != lowest) {
+        return;
+      }
+      if (ascending_) {
+        ++range.left;
+      } else {
+        std::swap(order_[range.left], order_[range.right]);
+        --range.right;
       }
     }
-    return true;
   }
 
-  // One pass around the middle item, which ends at the returned position. Descending, equal items pass too.
+  // One pass around the front item, which ends at the returned position. Descending, equal items pass too.
   std::size_t partition(const Range& range) {
     steps_ -= range.right - range.left;
-    std::swap(order_[range.left], order_[range.left + (range.right - range.left) / 2U]);
     const std::uint32_t pivot = rank(range.left);
     std::size_t last = range.left;
     for (std::size_t i = range.left + 1U; i <= range.right; ++i) {
@@ -83,19 +97,6 @@ class ValueSorter {
     }
     std::swap(order_[range.left], order_[last]);
     return last;
-  }
-
-  // What the passes do to items that are all equal, without comparing: each pass places one item.
-  void order_equal(Range range) {
-    while (range.left < range.right) {
-      std::swap(order_[range.left], order_[range.left + (range.right - range.left) / 2U]);
-      if (ascending_) {
-        ++range.left;
-      } else {
-        std::swap(order_[range.left], order_[range.right]);
-        --range.right;
-      }
-    }
   }
 
   void order_rest(const Range& range) {
