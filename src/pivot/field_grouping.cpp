@@ -43,19 +43,6 @@ namespace {
 // 1900-03-01, the first serial past Excel's phantom 1900-02-29 (serial 60).
 constexpr double kFirstSerialAfterPhantomDay = 61.0;
 
-// The smallest and largest serial added; both 0 until the first.
-struct SerialRange {
-  bool any = false;
-  double lo = 0.0;
-  double hi = 0.0;
-
-  void add(double serial) {
-    lo = any ? std::min(lo, serial) : serial;
-    hi = any ? std::max(hi, serial) : serial;
-    any = true;
-  }
-};
-
 // Clamps a 1-based in-range group number onto the items between the two
 // out-of-range catch-alls.
 std::uint32_t inner_item(double number, std::uint32_t last) noexcept {
@@ -74,7 +61,7 @@ GroupBounds resolve_bounds(const PivotCache& cache, std::size_t base, const Rang
   }
   const std::optional<double> start = group_date_serial(range.start_date, date1904);
   const std::optional<double> end = group_date_serial(range.end_date, date1904);
-  SerialRange data_range;
+  detail::NumberRange data_range;
   for (const PivotCacheRecord& record : cache.records()) {
     const Value v = cell_value(cache, record, base);
     if (!v.is_number() || !is_valid_date_serial(v.as_number(), date1904)) {
@@ -527,7 +514,7 @@ Expected<GroupBounds, Error> resolve_date_group_bounds(const PivotCache& cache, 
     return group_error(FormulonErrorCode::kPreconditionFailed, "date grouping needs a database field",
                        "field=" + std::to_string(base));
   }
-  SerialRange range;
+  NumberRange range;
   for (const BaseValue& v : base_values(cache, base)) {
     if (!v.value.is_number() || !is_valid_date_serial(v.value.as_number(), date1904) || !v.is_date) {
       return group_error(FormulonErrorCode::kPreconditionFailed,
@@ -591,7 +578,7 @@ Expected<NumericGroupState, Error> resolve_numeric_group(const PivotCache& cache
     return group_error(FormulonErrorCode::kPreconditionFailed, "numeric grouping needs a database field",
                        "field=" + std::to_string(base));
   }
-  SerialRange range;
+  NumberRange range;
   for (const BaseValue& v : present_base_values(cache, base)) {
     if (!v.value.is_number() || v.is_date) {
       return group_error(FormulonErrorCode::kPreconditionFailed,
@@ -748,7 +735,7 @@ void share_base_items(PivotCache& cache, std::size_t base, bool date1904) {
     }
   }
   PivotCacheField& field = fields[base];
-  SerialRange range;
+  detail::NumberRange range;
   for (const Value& item : items) {
     range.add(item.as_number());
   }
@@ -945,6 +932,16 @@ Expected<std::size_t, Error> ungroup_cache_field(PivotCache& cache, std::size_t 
 
 namespace detail {
 
+NumericGroupState stored_numeric_state(const RangeGroup& range) {
+  NumericGroupState state;
+  state.start = range.start_num;
+  state.end = range.end_num;
+  state.interval = range.interval;
+  state.auto_start = range.auto_start;
+  state.auto_end = range.auto_end;
+  return state;
+}
+
 Expected<void, Error> set_numeric_range(PivotCache& cache, FieldGroup& group, const NumericGroupState& state,
                                         ExcelProfile profile) {
   RETURN_IF_ERROR(check_group_item_count(numeric_bucket_count(state) + 2.0, FormulonErrorCode::kPreconditionFailed));
@@ -1049,13 +1046,7 @@ std::optional<NumericGroupState> numeric_group_state(const PivotCache& cache, st
     if (group.kind != GroupKind::Range || group.range.is_date || group.range.by != GroupBy::Range) {
       continue;
     }
-    NumericGroupState state;
-    state.start = group.range.start_num;
-    state.end = group.range.end_num;
-    state.interval = group.range.interval;
-    state.auto_start = group.range.auto_start;
-    state.auto_end = group.range.auto_end;
-    return state;
+    return detail::stored_numeric_state(group.range);
   }
   return std::nullopt;
 }

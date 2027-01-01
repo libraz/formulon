@@ -215,22 +215,19 @@ Expected<void, Error> refresh_date_bounds(PivotCache& cache, FieldGroup& group, 
       range.auto_start ? std::nullopt : group_date_serial(range.start_date, context.date1904);
   const std::optional<double> stated_end =
       range.auto_end ? std::nullopt : group_date_serial(range.end_date, context.date1904);
-  std::optional<double> lo;
-  std::optional<double> hi;
+  detail::NumberRange dates;
   for (std::size_t r = 0; r < base.size(); ++r) {
     if (!base[r].is_number() || !flag_at(base_is_date, r) ||
         !is_valid_date_serial(base[r].as_number(), context.date1904)) {
       continue;
     }
-    const double v = base[r].as_number();
-    lo = lo.has_value() ? std::min(*lo, v) : v;
-    hi = hi.has_value() ? std::max(*hi, v) : v;
+    dates.add(base[r].as_number());
   }
-  if (!lo.has_value() && !(stated_start.has_value() && stated_end.has_value())) {
+  if (!dates.any && !(stated_start.has_value() && stated_end.has_value())) {
     return Expected<void, Error>::Ok();
   }
-  const GroupBounds data =
-      lo.has_value() ? auto_date_group_bounds(*lo, *hi, context.date1904) : GroupBounds{*stated_start, *stated_end};
+  const GroupBounds data = dates.any ? auto_date_group_bounds(dates.lo, dates.hi, context.date1904)
+                                     : GroupBounds{*stated_start, *stated_end};
   const double start = stated_start.value_or(data.start);
   const double end = stated_end.value_or(data.end);
   if (range.by == GroupBy::Days && range.interval > 1.0) {
@@ -286,19 +283,11 @@ Expected<void, Error> refresh_date_bounds(PivotCache& cache, FieldGroup& group, 
 // from the start.
 Expected<void, Error> refresh_numeric_range(PivotCache& cache, FieldGroup& group, const std::vector<Value>& base,
                                             ExcelProfile profile, IndexMap& items) {
-  const RangeGroup& range = group.range;
-  NumericGroupState state;
-  state.start = range.start_num;
-  state.end = range.end_num;
-  state.interval = range.interval;
-  state.auto_start = range.auto_start;
-  state.auto_end = range.auto_end;
-  std::optional<double> lo;
-  std::optional<double> hi;
+  NumericGroupState state = detail::stored_numeric_state(group.range);
+  detail::NumberRange numbers;
   for (const Value& v : base) {
     if (v.is_number()) {
-      lo = lo.has_value() ? std::min(*lo, v.as_number()) : v.as_number();
-      hi = hi.has_value() ? std::max(*hi, v.as_number()) : v.as_number();
+      numbers.add(v.as_number());
     }
   }
   const std::size_t old_count = group.group_items.size();
@@ -306,9 +295,9 @@ Expected<void, Error> refresh_numeric_range(PivotCache& cache, FieldGroup& group
   for (std::size_t k = 0; k < old_count; ++k) {
     items.push_back(static_cast<std::uint32_t>(k));
   }
-  if (lo.has_value()) {
-    state.start = state.auto_start ? *lo : state.start;
-    state.end = state.auto_end ? *hi : state.end;
+  if (numbers.any) {
+    state.start = state.auto_start ? numbers.lo : state.start;
+    state.end = state.auto_end ? numbers.hi : state.end;
   }
   const std::vector<Value> old_items = group.group_items;
   RETURN_IF_ERROR(detail::set_numeric_range(cache, group, state, profile));

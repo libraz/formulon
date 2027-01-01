@@ -1,6 +1,7 @@
 #ifndef FORMULON_PIVOT_FIELD_GROUPING_INTERNAL_H_
 #define FORMULON_PIVOT_FIELD_GROUPING_INTERNAL_H_
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -16,6 +17,19 @@ namespace formulon::pivot::detail {
 
 /// An `Error` carrying `code`, `message` and the optional `context`.
 Error group_error(FormulonErrorCode code, std::string message, std::string context = {});
+
+/// The smallest and largest number added; both 0 until the first.
+struct NumberRange {
+  bool any = false;
+  double lo = 0.0;
+  double hi = 0.0;
+
+  void add(double number) {
+    lo = any ? std::min(lo, number) : number;
+    hi = any ? std::max(hi, number) : number;
+    any = true;
+  }
+};
 
 /// Group items over `base` in index order, and whether they are the trailing
 /// fields of the cache.
@@ -47,6 +61,9 @@ double day_run_item_count(std::uint32_t interval, double start, double end) noex
 Expected<NumericGroupState, Error> resolve_numeric_group(const PivotCache& cache, std::size_t base,
                                                          std::optional<double> start, std::optional<double> end,
                                                          double interval);
+
+/// The settings a numeric range group stores.
+NumericGroupState stored_numeric_state(const RangeGroup& range);
 
 /// Makes `group` the numeric range of `state` and regenerates its group items
 /// as text in `cache`, as `set_numeric_group` describes them, with
