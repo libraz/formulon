@@ -48,7 +48,7 @@ Expected<CouponBondInputs, ErrorCode> read_coupon_bond(const Value* args, std::u
   if (settlement >= maturity) {
     return ErrorCode::Num;
   }
-  CouponBondInputs out{tail, CouponDates{}, 0.0, 0.0};
+  CouponBondInputs out{settlement, maturity, tail, CouponDates{}, 0.0, 0.0};
   if (!compute_coupon_dates(settlement, maturity, out.tail.frequency, out.tail.basis, &out.cd)) {
     return ErrorCode::Num;
   }
@@ -73,18 +73,17 @@ double bond_price_multi(double yld, double rate, double redemption, double freq,
   return (redemption_term + coupons) - ((rate / freq) * (a / e)) * 100.0;
 }
 
-// Computes the clean price per 100 face. Returns `#NUM!` on any
-// validation or numerical failure. Factored out of the Value-returning
-// `Price` so YIELD (Newton iteration over yld in `financial_yield.cpp`)
-// can call the same closed form without re-parsing arguments. Declared in
-// `financial_clean_price.h` so the YIELD TU can include only that header.
-Expected<double, ErrorCode> compute_clean_price(const Value* args, std::uint32_t arity, bool date1904) {
-  ASSIGN_OR_RETURN(auto in, read_coupon_bond(args, arity, date1904));
-  const auto& [tail, cd, freq_d, cf] = in;
+// --- PRICE(settlement, maturity, rate, yld, redemption, frequency,
+//           [basis=0]) -----------------------------------------------------
+//
+// Clean price per 100 face for a security paying periodic interest.
+Value Price(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
+  ASSIGN_OR_RETURN_WITH(auto in, read_coupon_bond(args, arity, date1904), Value::error);
+  const auto& [settlement, maturity, tail, cd, freq_d, cf] = in;
   const double yld = tail.amount;
   const double red = tail.redemption;
   if (yld < 0.0) {
-    return ErrorCode::Num;
+    return Value::error(ErrorCode::Num);
   }
 
   // DSC is the rest of the coupon period after the accrued days, E - A, so that
@@ -100,21 +99,13 @@ Expected<double, ErrorCode> compute_clean_price(const Value* args, std::uint32_t
     // Single-period branch: simple-interest discounting on the final cash flow.
     const double denom = (yfreq * (dsc / e)) + 1.0;
     if (denom == 0.0) {
-      return ErrorCode::Num;
+      return Value::error(ErrorCode::Num);
     }
     price = ((cf + red) / denom) - cf * (a / e);
   } else {
     price = bond_price_multi(yld, tail.rate, red, freq_d, e, a, n);
   }
-  return builtins_detail::finite_or_num(price);
-}
-
-// --- PRICE(settlement, maturity, rate, yld, redemption, frequency,
-//           [basis=0]) -----------------------------------------------------
-//
-// Clean price per 100 face for a security paying periodic interest.
-Value Price(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  return finalize_expected(compute_clean_price(args, arity, date1904));
+  return to_finite_value(price);
 }
 
 }  // namespace financial_detail

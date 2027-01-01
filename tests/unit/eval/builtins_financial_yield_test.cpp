@@ -147,8 +147,7 @@ TEST(FinancialYield, UnreachablePriceIsNum) {
 }
 
 TEST(FinancialYield1904, AgreesWithThe1900EquivalentCalendarDate) {
-  // Exercises the n>1 Newton branch's `newton_yield_by_steps` /
-  // `price_at` -> `compute_clean_price` -> `compute_coupon_dates` chain:
+  // Exercises the n>1 Newton branch over `read_coupon_bond` and `compute_coupon_dates`:
   // decomposing the serial without threading date1904 through every link
   // would shift the coupon schedule by the ~1462-day epoch gap.
   const Value v1900 = EvalSource("=YIELD(DATE(2008,2,15), DATE(2017,11,15), 0.0575, 94.6343616213, 100, 2, 0)");

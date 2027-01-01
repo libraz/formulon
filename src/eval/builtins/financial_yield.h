@@ -12,18 +12,8 @@
 //                - n == 1 (last coupon period remaining): closed-form
 //                  analytic solution from the simple-interest discount
 //                  branch of PRICE.
-//                - n >  1: Newton-Raphson over yld, calling
-//                  `compute_clean_price` from `financial_clean_price.h`
-//                  on each iterate. Initial guess uses Microsoft's
-//                  documented approximate-yield formula. Converges to
-//                  |f| < 1e-12*(|pr|+1) or |delta| < 1e-15 within ~100
-//                  iterations on every well-formed bond; non-convergence
-//                  surfaces as `#NUM!`.
-//
-// The implementation reuses PRICE's clean-price kernel rather than
-// re-deriving the bond cash-flow sum, so any future change to PRICE's
-// numerical behaviour automatically flows into YIELD. See the .cpp for
-// the full closed-form derivation of the n==1 branch.
+//                - n >  1: Newton's method on the multi-period PRICE;
+//                  see the .cpp.
 
 #ifndef FORMULON_EVAL_BUILTINS_FINANCIAL_YIELD_H_
 #define FORMULON_EVAL_BUILTINS_FINANCIAL_YIELD_H_

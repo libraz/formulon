@@ -84,7 +84,7 @@ namespace {
 // success or `ErrorCode::Num` on any validation / numerical failure.
 Expected<double, ErrorCode> compute_yield(const Value* args, std::uint32_t arity, bool date1904) {
   ASSIGN_OR_RETURN(auto in, read_coupon_bond(args, arity, date1904));
-  const auto& [tail, cd, freq_d, cf] = in;
+  const auto& [settlement, maturity, tail, cd, freq_d, cf] = in;
   const double rate = tail.rate;
   const double pr_v = tail.amount;
   const double red = tail.redemption;
@@ -93,20 +93,15 @@ Expected<double, ErrorCode> compute_yield(const Value* args, std::uint32_t arity
     return ErrorCode::Num;
   }
   const std::int32_t n = cd.coupons_remaining;
-  auto settlement = read_security_date(args, 0, date1904);
-  auto maturity = read_security_date(args, 1, date1904);
-  if (!settlement || !maturity) {
-    return ErrorCode::Num;
-  }
   const double accrued_days = cd.days_bs;
   double period_days = cd.period_days;
 
   // --- n == 1: closed-form inversion of the simple-interest discount branch.
   if (n == 1) {
     if (tail.basis == 2 || tail.basis == 3) {
-      period_days = maturity.value() - cd.pcd;
+      period_days = maturity - cd.pcd;
     }
-    const double dsm = date_time::basis_days_between(settlement.value(), maturity.value(), tail.basis);
+    const double dsm = date_time::basis_days_between(settlement, maturity, tail.basis);
     const double coupon = rate / freq_d;
     const double face = red / 100.0 + coupon;
     const double paid = pr_v / 100.0 + coupon * (accrued_days / period_days);
@@ -118,7 +113,7 @@ Expected<double, ErrorCode> compute_yield(const Value* args, std::uint32_t arity
   }
 
   // --- n > 1: Newton's method on the price kernel with its analytic derivative.
-  const double ny = years_to_maturity(settlement.value(), maturity.value(), tail.basis);
+  const double ny = years_to_maturity(settlement, maturity, tail.basis);
   const double yld = yield_initial_guess(rate, pr_v, ny);
   // Plain locals: a lambda cannot capture structured bindings in C++17.
   const double freq = freq_d;
