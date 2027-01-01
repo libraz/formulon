@@ -356,33 +356,21 @@ std::optional<DataBarRender> resolve_data_bar(const CFRule& rule, const Value& c
   const auto min_len = static_cast<double>(spec.min_length_pct);
   const auto max_len = static_cast<double>(spec.max_length_pct);
 
-  // OOXML's "automatic axis" semantics split mixed-sign data (min < 0 <
-  // max) at the axis instead of interpolating linearly across the whole
-  // [min, max] span: a positive value's bar grows rightward from the
-  // axis proportional to `value / max`, a negative value's bar grows
-  // leftward proportional to `value / min` (both negative, so this is a
-  // positive fraction). Using the plain whole-range linear map here
-  // would draw negative bars as if they were mirrored positive ones
-  // instead of shrinking toward the axis as their magnitude drops.
-  //
-  // Same-sign data maps linearly over [min, max]; non-positive data pinned to the right edge grows leftward, so
-  // the bar lengthens toward the minimum, as the negative side of mixed data does.
-  const bool mixed_sign = automatic && *threshold_min < 0.0 && *threshold_max > 0.0;
   double clamped_fraction;
-  if (mixed_sign) {
-    const double raw_fraction = (cell >= 0.0) ? cell / *threshold_max : cell / *threshold_min;
-    clamped_fraction = std::max(0.0, std::min(1.0, raw_fraction));
-  } else if (automatic && *threshold_max <= 0.0) {
-    const double raw_fraction = helpers::interval_fraction(cell, *threshold_max, *threshold_min);
-    clamped_fraction = std::max(0.0, std::min(1.0, raw_fraction));
-  } else if (spec.axis_position == DataBarAxisPosition::Middle) {
+  if (spec.axis_position == DataBarAxisPosition::Middle) {
     // A midpoint axis scales both sides by the larger bound magnitude, so equal magnitudes draw equal bars; a value
     // past a bound draws that bound's bar.
     const double lo = std::min(*threshold_min, *threshold_max);
     const double hi = std::max(*threshold_min, *threshold_max);
     clamped_fraction = std::abs(std::clamp(cell, lo, hi)) / std::max(std::abs(lo), std::abs(hi));
   } else {
-    const double raw_fraction = helpers::interval_fraction(cell, *threshold_min, *threshold_max);
+    // An automatic axis splits mixed-sign data at zero, each side growing toward its own bound, and non-positive data
+    // grows leftward from the maximum. Every other bar grows from the minimum to the maximum.
+    const bool leftward = automatic && *threshold_max <= 0.0;
+    const bool split = automatic && *threshold_min < 0.0 && *threshold_max > 0.0;
+    const double base = leftward ? *threshold_max : split ? 0.0 : *threshold_min;
+    const double end = leftward || (split && cell < 0.0) ? *threshold_min : *threshold_max;
+    const double raw_fraction = helpers::interval_fraction(cell, base, end);
     clamped_fraction = std::max(0.0, std::min(1.0, raw_fraction));
   }
 
