@@ -32,6 +32,17 @@
 namespace formulon::pivot {
 using namespace detail;
 
+std::optional<std::size_t> detail::entry_of_item(const PivotCache& cache, std::size_t field, std::size_t item,
+                                                 std::optional<std::size_t> skip) {
+  const std::vector<PivotCalculatedItem>& entries = cache.calculated_items();
+  for (std::size_t e = 0; e < entries.size(); ++e) {
+    if (e != skip && entries[e].cache_field_index == field && entry_item(entries[e]) == item) {
+      return e;
+    }
+  }
+  return std::nullopt;
+}
+
 namespace {
 
 Error precondition(std::string message) {
@@ -70,15 +81,15 @@ Expected<std::vector<FormulaRef>, Error> compile_refs(PivotFormulaHost& host, co
   return refs;
 }
 
-/// The entry defining shared item `item` of field `field`.
-std::optional<std::size_t> entry_of_item(const PivotCache& cache, std::size_t field, std::size_t item) {
-  const std::vector<PivotCalculatedItem>& entries = cache.calculated_items();
-  for (std::size_t e = 0; e < entries.size(); ++e) {
-    if (entries[e].cache_field_index == field && entry_item(entries[e]) == item) {
-      return e;
-    }
+/// Refuses an index that names no calculated field of `cache`.
+Expected<void, Error> check_calculated_field_index(const PivotCache& cache, std::size_t field_index) {
+  if (field_index >= cache.fields().size()) {
+    return index_out_of_range("field_index", field_index, cache.fields().size());
   }
-  return std::nullopt;
+  if (!cache.fields()[field_index].formula.has_value()) {
+    return invalid("field_index does not name a calculated field");
+  }
+  return Expected<void, Error>::Ok();
 }
 
 /// True when following calculated fields from `refs` reaches `target`.
@@ -251,12 +262,7 @@ Expected<std::size_t, Error> add_calculated_field(PivotCache& cache, const std::
 
 Expected<void, Error> check_set_calculated_field_formula(const PivotCache& cache, std::size_t field_index,
                                                          std::string_view formula, PivotFormulaHost& host) {
-  if (field_index >= cache.fields().size()) {
-    return index_out_of_range("field_index", field_index, cache.fields().size());
-  }
-  if (!cache.fields()[field_index].formula.has_value()) {
-    return invalid("field_index does not name a calculated field");
-  }
+  RETURN_IF_ERROR(check_calculated_field_index(cache, field_index));
   ASSIGN_OR_RETURN(std::vector<FormulaRef> refs, compile_refs(host, cache, std::nullopt, formula));
   if (field_refs_reach(host, cache, refs, field_index)) {
     return invalid("formula refers to its own field", formula);
@@ -277,12 +283,7 @@ Expected<void, Error> set_calculated_field_formula(PivotCache& cache, std::size_
 
 Expected<void, Error> check_remove_calculated_field(const PivotCache& cache, std::size_t field_index,
                                                     PivotFormulaHost& host) {
-  if (field_index >= cache.fields().size()) {
-    return index_out_of_range("field_index", field_index, cache.fields().size());
-  }
-  if (!cache.fields()[field_index].formula.has_value()) {
-    return invalid("field_index does not name a calculated field");
-  }
+  RETURN_IF_ERROR(check_calculated_field_index(cache, field_index));
   for (std::size_t f = 0; f < cache.fields().size(); ++f) {
     if (f == field_index || !cache.fields()[f].formula.has_value()) {
       continue;
@@ -504,28 +505,13 @@ Expected<void, Error> move_calculated_item(PivotCache& cache, std::size_t index,
   return Expected<void, Error>::Ok();
 }
 
-namespace {
-
-// True when an entry other than `index` gives a formula to `item` of `field`, as one formula per area of the report.
-bool other_entry_defines(const PivotCache& cache, std::size_t index, std::size_t field, std::uint32_t item) {
-  const std::vector<PivotCalculatedItem>& entries = cache.calculated_items();
-  for (std::size_t e = 0; e < entries.size(); ++e) {
-    if (e != index && entries[e].cache_field_index == field && entry_item(entries[e]) == item) {
-      return true;
-    }
-  }
-  return false;
-}
-
-}  // namespace
-
 Expected<void, Error> check_remove_calculated_item(const PivotCache& cache, std::size_t index, PivotFormulaHost& host) {
   if (index >= cache.calculated_items().size()) {
     return index_out_of_range("index", index, cache.calculated_items().size());
   }
   const std::size_t field = cache.calculated_items()[index].cache_field_index;
   const std::optional<std::uint32_t> item = entry_item(cache.calculated_items()[index]);
-  if (item.has_value() && !other_entry_defines(cache, index, field, *item)) {
+  if (item.has_value() && !entry_of_item(cache, field, *item, index).has_value()) {
     for (std::size_t e = 0; e < cache.calculated_items().size(); ++e) {
       const PivotCalculatedItem& other = cache.calculated_items()[e];
       if (e == index || other.cache_field_index != field) {
@@ -552,7 +538,7 @@ Expected<void, Error> remove_calculated_item(PivotCache& cache, const std::vecto
   const std::size_t field = removed_entry.cache_field_index;
   const std::optional<std::uint32_t> item = entry_item(removed_entry);
   // The item stays while another formula still gives it values.
-  const bool item_goes = item.has_value() && !other_entry_defines(cache, index, field, *item);
+  const bool item_goes = item.has_value() && !entry_of_item(cache, field, *item, index).has_value();
   std::vector<PivotCalculatedItem>& entries = cache.mutable_calculated_items();
   erase_at(entries, index);
   if (!item_goes || field >= cache.fields().size()) {

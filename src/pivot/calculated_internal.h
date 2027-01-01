@@ -29,15 +29,14 @@ inline std::optional<std::uint32_t> entry_item(const PivotCalculatedItem& entry)
   return std::nullopt;
 }
 
+/// The first `<calculatedItem>` entry of `cache`, other than `skip`, that defines shared item `item` of cache field
+/// `field`. Several can: the report holds one formula per area.
+std::optional<std::size_t> entry_of_item(const PivotCache& cache, std::size_t field, std::size_t item,
+                                         std::optional<std::size_t> skip = std::nullopt);
+
 /// Whether a `<calculatedItem>` entry of `cache` defines shared item `item` of cache field `field`.
 inline bool item_has_formula(const PivotCache& cache, std::size_t field, std::size_t item) {
-  for (const PivotCalculatedItem& entry : cache.calculated_items()) {
-    const std::optional<std::uint32_t> defined = entry_item(entry);
-    if (entry.cache_field_index == field && defined.has_value() && *defined == item) {
-      return true;
-    }
-  }
-  return false;
+  return entry_of_item(cache, field, item).has_value();
 }
 
 }  // namespace formulon::pivot::detail
