@@ -10,7 +10,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #define PCRE2_CODE_UNIT_WIDTH 8
@@ -28,31 +27,16 @@ namespace formulon::eval::detail {
 constexpr ErrorCode kMatchLimitError = ErrorCode::Value;
 constexpr ErrorCode kResourceError = ErrorCode::Calc;
 
-// --- Match-result accumulator --------------------------------------------
-//
-// The kernel is a generator: it yields one match at a time to the
-// per-function consumer. We model this by having the kernel iterate
-// internally and store offsets into a small_vector-equivalent
-// (arena-backed std::vector is fine here because the impl is a leaf
-// TU and the sizes are bounded by the subject length).
-
-struct MatchSpan {
-  std::size_t whole_start;
-  std::size_t whole_end;
-  // Per match: offsets for each capture group (group 0 is the whole
-  // match, group i = i-th `(...)`). PCRE2 uses (PCRE2_SIZE)-1 to mean
-  // "did not participate"; we map that to {0, 0} and the caller
-  // distinguishes via the `participated` bitset.
-  std::vector<std::pair<std::size_t, std::size_t>> groups;
-  std::vector<bool> participated;
-};
+// One match as a copy of its PCRE2 ovector: a (start, end) pair for the whole match, then one per capture group, both
+// offsets `PCRE2_UNSET` for a group that did not participate.
+using MatchOvector = std::vector<PCRE2_SIZE>;
 
 // Result of `regex_kernel`. `compiled` and `match_data` are owned by
 // the kernel and freed before return; the caller only sees the matches
 // vector and the capture-group count. `error` is set on any failure
 // (compile failure, match-limit hit, allocation failure).
 struct KernelResult {
-  std::vector<MatchSpan> matches;
+  std::vector<MatchOvector> matches;
   std::uint32_t capture_count = 0;  // # of `(...)` groups, EXCLUDING group 0
   bool ok = true;
   // Error to return when ok == false. Distinct from a "no match" (which

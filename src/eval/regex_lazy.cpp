@@ -69,7 +69,7 @@ using detail::expand_replacement;
 using detail::KernelResult;
 using detail::kMatchLimitError;
 using detail::kResourceError;
-using detail::MatchSpan;
+using detail::MatchOvector;
 using detail::parse_replacement;
 using detail::regex_kernel;
 using detail::ReplToken;
@@ -170,16 +170,6 @@ bool resolve_text_arg(const parser::AstNode& node, Arena& arena, const FunctionR
     out_err = v;
     return false;
   }
-  if (!v.is_array()) {
-    // Defensive fallback: eval_node_as_array always wraps to at
-    // least 1x1, but if it ever returned a raw scalar we'd treat
-    // that as the scalar path.
-    if (!text_from_value(v, out.scalar, out_err)) {
-      return false;
-    }
-    out.is_array = false;
-    return true;
-  }
   out.is_array = true;
   out.array = v.as_array();
   // 1x1 degenerates to a scalar so the result is also scalar (matches
@@ -214,8 +204,8 @@ Value extract_mode0(const KernelResult& kr, std::string_view subject, Arena& are
   if (kr.matches.empty()) {
     return no_match_error();
   }
-  const MatchSpan& m = kr.matches.front();
-  return text_from_span(subject, m.whole_start, m.whole_end, arena);
+  const MatchOvector& m = kr.matches.front();
+  return text_from_span(subject, m[0], m[1], arena);
 }
 
 // mode 1: row array (1 x N) of all whole matches.
@@ -226,8 +216,8 @@ Value extract_mode1(const KernelResult& kr, std::string_view subject, Arena& are
   const std::uint32_t n = static_cast<std::uint32_t>(kr.matches.size());
   return build_derived_array_value(1U, n, arena, [&](Value* cells) {
     for (std::uint32_t i = 0; i < n; ++i) {
-      const MatchSpan& m = kr.matches[i];
-      cells[i] = text_from_span(subject, m.whole_start, m.whole_end, arena);
+      const MatchOvector& m = kr.matches[i];
+      cells[i] = text_from_span(subject, m[0], m[1], arena);
     }
   });
 }
@@ -247,16 +237,10 @@ Value extract_mode2(const KernelResult& kr, std::string_view subject, Arena& are
     return no_match_error();
   }
   return build_derived_array_value(1U, kr.capture_count, arena, [&](Value* cells) {
-    const MatchSpan& m = kr.matches.front();
+    const MatchOvector& m = kr.matches.front();
     for (std::uint32_t g = 0; g < kr.capture_count; ++g) {
-      if (!m.participated[g]) {
-        // Non-participating group: Excel surfaces an empty string for
-        // optional groups that didn't capture (e.g. `(a)?b` matching
-        // "b").
-        cells[g] = Value::text(arena.intern(""));
-      } else {
-        cells[g] = text_from_span(subject, m.groups[g].first, m.groups[g].second, arena);
-      }
+      // A group that did not participate (`(a)?b` matching "b") has equal unset offsets, which read as "".
+      cells[g] = text_from_span(subject, m[2U * (g + 1U)], m[2U * (g + 1U) + 1U], arena);
     }
   });
 }
@@ -267,10 +251,8 @@ Value extract_dispatch(const KernelResult& kr, std::string_view subject, long lo
       return extract_mode0(kr, subject, arena);
     case 1:
       return extract_mode1(kr, subject, arena);
-    case 2:
-      return extract_mode2(kr, subject, arena);
     default:
-      return Value::error(ErrorCode::Value);
+      return extract_mode2(kr, subject, arena);
   }
 }
 
@@ -333,21 +315,12 @@ Value substitute_nth(const CompiledPattern& program, std::string_view subject, c
   if (index < 0 || static_cast<std::size_t>(index) >= count) {
     return Value::text(arena.intern(subject));
   }
-  const MatchSpan& m = kr.matches[static_cast<std::size_t>(index)];
-  std::vector<PCRE2_SIZE> ovec(2U * (static_cast<std::size_t>(kr.capture_count) + 1U), PCRE2_UNSET);
-  ovec[0] = m.whole_start;
-  ovec[1] = m.whole_end;
-  for (std::uint32_t g = 0; g < kr.capture_count; ++g) {
-    if (m.participated[g]) {
-      ovec[2U * (g + 1U)] = m.groups[g].first;
-      ovec[2U * (g + 1U) + 1U] = m.groups[g].second;
-    }
-  }
-  std::string out(subject.substr(0, m.whole_start));
-  if (!expand_replacement(tokens, program, subject, ovec.data(), out)) {
+  const MatchOvector& m = kr.matches[static_cast<std::size_t>(index)];
+  std::string out(subject.substr(0, m[0]));
+  if (!expand_replacement(tokens, program, subject, m.data(), out)) {
     return Value::error(ErrorCode::Value);
   }
-  out.append(subject.substr(std::max(m.whole_end, m.whole_start)));
+  out.append(subject.substr(std::max(m[1], m[0])));
   return finish_replacement(out, arena);
 }
 

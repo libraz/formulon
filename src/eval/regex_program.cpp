@@ -126,23 +126,7 @@ KernelResult regex_kernel(const CompiledPattern& program, std::string_view subje
       budget_exhausted = true;
       return false;
     }
-    MatchSpan ms;
-    ms.whole_start = static_cast<std::size_t>(ovec[0]);
-    ms.whole_end = static_cast<std::size_t>(ovec[1]);
-    ms.groups.reserve(capture_count);
-    ms.participated.reserve(capture_count);
-    for (std::uint32_t g = 1; g <= capture_count; ++g) {
-      const PCRE2_SIZE gs = ovec[2 * g];
-      const PCRE2_SIZE ge = ovec[2 * g + 1];
-      if (gs == PCRE2_UNSET) {
-        ms.groups.emplace_back(0U, 0U);
-        ms.participated.push_back(false);
-      } else {
-        ms.groups.emplace_back(static_cast<std::size_t>(gs), static_cast<std::size_t>(ge));
-        ms.participated.push_back(true);
-      }
-    }
-    result.matches.push_back(std::move(ms));
+    result.matches.emplace_back(ovec, ovec + 2U * (static_cast<std::size_t>(capture_count) + 1U));
     return true;
   });
 
