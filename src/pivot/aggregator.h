@@ -21,6 +21,7 @@
 
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_types.h"
+#include "utils/function_ref.h"
 #include "value.h"
 
 namespace formulon::pivot {
@@ -32,13 +33,11 @@ using RecordBuckets = std::vector<std::vector<std::vector<std::size_t>>>;
 class PivotTable;
 struct PivotResult;
 
-/// One borrowed run of record indices. `cumulative_end` is the exclusive
-/// end position of this run in the concatenated view. Spans point into the
-/// cache's bucket / surviving-index storage and never own their data.
+/// One borrowed run of record indices. Spans point into the cache's bucket /
+/// surviving-index storage and never own their data.
 struct RecordIndexSpan {
   const std::size_t* data = nullptr;
   std::size_t count = 0;
-  std::size_t cumulative_end = 0;
 };
 
 /// Borrowed record-index sequence used by record aggregations. A direct
@@ -64,10 +63,8 @@ class RecordIndexView {
   std::size_t size() const { return total_count_; }
   bool empty() const { return total_count_ == 0; }
 
-  /// Returns the source record index at the view position. Sequential reads
-  /// stay in the cached span; a non-sequential read searches the cumulative
-  /// ends and resets that cache. Callers only pass positions below `size()`.
-  std::size_t record_at(std::size_t position) const;
+  /// Calls `visit` with each source record index, in view order.
+  void for_each_record(FunctionRef<void(std::size_t)> visit) const;
 
  private:
   const std::size_t* direct_data_ = nullptr;
@@ -75,10 +72,6 @@ class RecordIndexView {
   const RecordIndexSpan* spans_ = nullptr;
   std::size_t span_count_ = 0;
   std::size_t total_count_ = 0;
-
-  mutable std::size_t cached_span_ = 0;
-  mutable std::size_t cached_begin_ = 0;
-  mutable std::size_t cached_end_ = 0;
 };
 
 /// A custom subtotal's aggregation, else the data field's own.

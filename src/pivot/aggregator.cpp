@@ -20,45 +20,18 @@
 
 namespace formulon::pivot {
 
-std::size_t RecordIndexView::record_at(std::size_t position) const {
+void RecordIndexView::for_each_record(FunctionRef<void(std::size_t)> visit) const {
   if (spans_ == nullptr) {
-    return direct_data_ != nullptr && position < direct_count_ ? direct_data_[position] : 0U;
-  }
-  if (position >= total_count_ || span_count_ == 0U) {
-    return 0U;
-  }
-
-  std::size_t span_index = 0U;
-  if (position >= cached_begin_ && position < cached_end_ && cached_span_ < span_count_) {
-    span_index = cached_span_;
-  } else if (position >= cached_end_ && cached_span_ < span_count_) {
-    // Source-order reads advance to the next span in amortized O(1).
-    span_index = cached_span_;
-    while (span_index < span_count_ && position >= spans_[span_index].cumulative_end) {
-      ++span_index;
+    for (std::size_t i = 0; i < direct_count_; ++i) {
+      visit(direct_data_[i]);
     }
-  } else {
-    // A restart or random read binary-searches the cumulative ends.
-    std::size_t begin = 0U;
-    std::size_t end = span_count_;
-    while (begin < end) {
-      const std::size_t middle = begin + (end - begin) / 2U;
-      if (position < spans_[middle].cumulative_end) {
-        end = middle;
-      } else {
-        begin = middle + 1U;
-      }
+    return;
+  }
+  for (std::size_t s = 0; s < span_count_; ++s) {
+    for (std::size_t i = 0; i < spans_[s].count; ++i) {
+      visit(spans_[s].data[i]);
     }
-    span_index = begin;
   }
-  if (span_index >= span_count_) {
-    return 0U;
-  }
-  const RecordIndexSpan& span = spans_[span_index];
-  cached_span_ = span_index;
-  cached_end_ = span.cumulative_end;
-  cached_begin_ = cached_end_ - span.count;
-  return span.data[position - cached_begin_];
 }
 
 namespace {
@@ -208,20 +181,18 @@ class AggregateState {
   double s2_ = 0.0;
 };
 
-/// Borrowed source of Values. The getter may resolve a cache record or read
-/// an already-materialized vector; aggregation never stores the returned
+/// Borrowed source of Values. `each` visits cache records or an
+/// already-materialized vector in order; aggregation never stores a visited
 /// Value beyond the current synchronous pass.
 struct ValueInputView {
   const void* context = nullptr;
-  std::size_t size = 0;
-  Value (*get)(const void* context, std::size_t index) = nullptr;
-
-  Value at(std::size_t index) const { return get == nullptr ? Value::blank() : get(context, index); }
+  void (*each)(const void* context, FunctionRef<void(const Value&)> visit) = nullptr;
 };
 
-Value vector_value_get(const void* context, std::size_t index) {
-  const auto& values = *static_cast<const std::vector<Value>*>(context);
-  return values[index];
+void vector_value_each(const void* context, FunctionRef<void(const Value&)> visit) {
+  for (const Value& value : *static_cast<const std::vector<Value>*>(context)) {
+    visit(value);
+  }
 }
 
 struct RecordValueContext {
@@ -237,19 +208,20 @@ Value record_cell(const PivotCache& cache, std::size_t record_index, std::uint32
   return cell_value(cache, cache.records()[record_index], field_index);
 }
 
-Value record_value_get(const void* context, std::size_t index) {
+void record_value_each(const void* context, FunctionRef<void(const Value&)> visit) {
   const auto& source = *static_cast<const RecordValueContext*>(context);
-  return record_cell(*source.cache, source.records->record_at(index), source.field_index);
+  auto cell = [&](std::size_t record) { visit(record_cell(*source.cache, record, source.field_index)); };
+  source.records->for_each_record(cell);
 }
 
 ValueInputView vector_value_view(const std::vector<Value>& values) {
-  return ValueInputView{&values, values.size(), &vector_value_get};
+  return ValueInputView{&values, &vector_value_each};
 }
 
 ValueInputView record_value_view(const PivotCache& cache, const RecordIndexView& records, std::uint32_t field_index,
                                  RecordValueContext& context) {
   context = RecordValueContext{&cache, &records, field_index};
-  return ValueInputView{&context, records.size(), &record_value_get};
+  return ValueInputView{&context, &record_value_each};
 }
 
 // A non-finite aggregate is #NUM!, as Excel reports it.
@@ -263,17 +235,25 @@ Value finite_number(double value) {
 Value aggregate_sum(const ValueInputView& values, bool blank_if_all_blank = false) {
   double sum = 0.0;
   bool any_non_blank = false;
-  for (std::size_t index = 0; index < values.size; ++index) {
-    const Value value = values.at(index);
+  Value error = Value::blank();
+  auto add = [&](const Value& value) {
+    if (error.is_error()) {
+      return;
+    }
     if (blank_if_all_blank && !value.is_blank()) {
       any_non_blank = true;
     }
     if (value.is_error()) {
-      return value;
+      error = value;
+      return;
     }
     if (const std::optional<double> number = numeric_aggregate_value(value); number.has_value()) {
       sum = snapped_add(*number, sum);
     }
+  };
+  values.each(values.context, add);
+  if (error.is_error()) {
+    return error;
   }
   if (blank_if_all_blank && !any_non_blank) {
     return Value::blank();
@@ -286,9 +266,8 @@ Value apply_value_aggregation(Aggregation aggregation, const ValueInputView& val
     return aggregate_sum(values);
   }
   AggregateState state(aggregation);
-  for (std::size_t index = 0; index < values.size; ++index) {
-    state.add(values.at(index));
-  }
+  auto add = [&](const Value& value) { state.add(value); };
+  values.each(values.context, add);
   return state.finish();
 }
 
@@ -330,7 +309,7 @@ void append_bucket_span(const RecordBuckets& buckets, std::size_t row_leaf, std:
     return;
   }
   total_count += records.size();
-  spans.push_back(RecordIndexSpan{records.data(), records.size(), total_count});
+  spans.push_back(RecordIndexSpan{records.data(), records.size()});
 }
 
 }  // namespace
@@ -359,9 +338,8 @@ Value aggregate_records_or_blank(Aggregation aggregation, const PivotCache& cach
     return aggregate_sum(values, /*blank_if_all_blank=*/true);
   }
   AggregateState state(aggregation);
-  for (std::size_t i = 0; i < records.size(); ++i) {
-    state.add(record_cell(cache, records.record_at(i), field_index));
-  }
+  auto add = [&](std::size_t record) { state.add(record_cell(cache, record, field_index)); };
+  records.for_each_record(add);
   if (state.all_blank()) {
     return Value::blank();
   }
