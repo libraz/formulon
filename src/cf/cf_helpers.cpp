@@ -29,7 +29,6 @@
 #include "parser/ast.h"
 #include "parser/ast_shift.h"
 #include "sheet.h"
-#include "utils/date_time.h"
 #include "utils/double_parse.h"
 #include "utils/formula_text.h"
 #include "utils/index_sort.h"
@@ -447,20 +446,6 @@ std::optional<double> parse_double(std::string_view source) {
     return parsed;
   }
   return std::nullopt;
-}
-
-// ---------------------------------------------------------------------------
-// Date helpers.
-// ---------------------------------------------------------------------------
-
-YearMonth year_month_from_serial(double serial_floor, bool date1904) {
-  const date_time::YMD ymd = date_time::ymd_from_serial(serial_floor, date1904);
-  return {ymd.y, ymd.m};
-}
-
-YearMonth shift_year_month(YearMonth anchor, int delta_months) {
-  date_time::shift_year_month(anchor.year, anchor.month, delta_months);
-  return anchor;
 }
 
 }  // namespace formulon::cf::helpers

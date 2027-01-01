@@ -219,25 +219,6 @@ double interpolate_interval(double low, double high, double fraction);
 /// Used by the CFVO threshold resolver and `parse_literal`.
 std::optional<double> parse_double(std::string_view source);
 
-// ---------------------------------------------------------------------------
-// Month arithmetic used by the `TimePeriod` `LastMonth` / `NextMonth` buckets.
-// ---------------------------------------------------------------------------
-
-struct YearMonth {
-  int year;
-  unsigned month;  // 1..12
-
-  friend bool operator==(YearMonth lhs, YearMonth rhs) noexcept {
-    return lhs.year == rhs.year && lhs.month == rhs.month;
-  }
-};
-
-YearMonth year_month_from_serial(double serial_floor, bool date1904 = false);
-
-/// Shifts `anchor` by `delta_months`, normalising the result back into
-/// the canonical `1..12` month range.
-YearMonth shift_year_month(YearMonth anchor, int delta_months);
-
 }  // namespace helpers
 }  // namespace formulon::cf
 

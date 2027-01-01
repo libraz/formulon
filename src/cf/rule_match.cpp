@@ -147,10 +147,16 @@ bool match_expression(const CFRule& rule, const CFEvalContext& ctx) {
 // bucket for `2024-03-15` regardless of fractional time.
 // ---------------------------------------------------------------------------
 
-constexpr int kDaysPerWeek = 7;
-constexpr double kLast7DaysSpan = 6.0;       // today - 6 ... today inclusive
-constexpr double kWeekLastDayOffset = 6.0;   // Sunday + 6 = Saturday
-constexpr double kPriorWeekDayOffset = 1.0;  // Sunday - 1 = prior Saturday
+date_time::DayRange time_period_days(TimePeriod period, double today, bool date1904) {
+  if (period == TimePeriod::Last7Days) {
+    return {today - 6.0, today + 1.0};
+  }
+  // Days, weeks and months, each as this, last and next; `Last7Days` stands between the days and the weeks.
+  const unsigned index = static_cast<unsigned>(period) - (period > TimePeriod::Last7Days ? 1U : 0U);
+  constexpr int kShift[] = {0, -1, 1};
+  return date_time::calendar_period(static_cast<date_time::CalendarUnit>(index / 3U), kShift[index % 3U], today,
+                                    date1904);
+}
 
 bool match_time_period(const CFRule& rule, const Value& cell_value, const CFEvalContext& ctx) {
   if (!rule.time_period.has_value() || !ctx.today_serial.has_value()) {
@@ -181,37 +187,8 @@ bool match_time_period(const CFRule& rule, const Value& cell_value, const CFEval
   }
   const double today = std::floor(*ctx.today_serial);
 
-  switch (*rule.time_period) {
-    case TimePeriod::Today:
-      return cell_serial == today;
-    case TimePeriod::Yesterday:
-      return cell_serial == today - 1.0;
-    case TimePeriod::Tomorrow:
-      return cell_serial == today + 1.0;
-    case TimePeriod::Last7Days:
-      return cell_serial >= today - kLast7DaysSpan && cell_serial <= today;
-    case TimePeriod::ThisWeek: {
-      const double sunday = date_time::sunday_of_week(today, date1904);
-      return cell_serial >= sunday && cell_serial <= sunday + kWeekLastDayOffset;
-    }
-    case TimePeriod::LastWeek: {
-      const double sunday = date_time::sunday_of_week(today, date1904);
-      return cell_serial >= sunday - kDaysPerWeek && cell_serial <= sunday - kPriorWeekDayOffset;
-    }
-    case TimePeriod::NextWeek: {
-      const double sunday = date_time::sunday_of_week(today, date1904);
-      return cell_serial >= sunday + kDaysPerWeek && cell_serial <= sunday + kDaysPerWeek + kWeekLastDayOffset;
-    }
-    case TimePeriod::ThisMonth:
-      return helpers::year_month_from_serial(cell_serial, date1904) == helpers::year_month_from_serial(today, date1904);
-    case TimePeriod::LastMonth:
-      return helpers::year_month_from_serial(cell_serial, date1904) ==
-             helpers::shift_year_month(helpers::year_month_from_serial(today, date1904), -1);
-    case TimePeriod::NextMonth:
-      return helpers::year_month_from_serial(cell_serial, date1904) ==
-             helpers::shift_year_month(helpers::year_month_from_serial(today, date1904), 1);
-  }
-  return false;
+  const date_time::DayRange days = time_period_days(*rule.time_period, today, date1904);
+  return cell_serial >= days.first && cell_serial < days.next;
 }
 
 // ---------------------------------------------------------------------------

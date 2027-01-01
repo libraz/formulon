@@ -241,6 +241,24 @@ inline double sunday_of_week(double serial_floor, bool date1904 = false) noexcep
   return serial_floor - weekday_sun0(serial_floor, date1904);
 }
 
+enum class CalendarUnit : std::uint8_t { kDay, kWeek, kMonth, kQuarter, kYear };
+
+/// The serials `[first, next)` of a run of whole days.
+struct DayRange {
+  double first;
+  double next;
+};
+
+/// The day, Sunday-to-Saturday week, month, quarter or year that lies `shift` units from the one holding `today`.
+DayRange calendar_period(CalendarUnit unit, int shift, double today, bool date1904) noexcept;
+
+/// Number of relative periods a date filter can name.
+inline constexpr unsigned kRelativeFilterPeriods = 16U;
+
+/// The relative period at `index` in the order SpreadsheetML lists them: next, this and last of each `CalendarUnit`,
+/// then the year to date, which ends with `today`.
+DayRange relative_filter_period(unsigned index, double today, bool date1904) noexcept;
+
 /// Extracts hour/minute/second from the fractional part of a serial. The
 /// total seconds in the day are rounded to the nearest integer; this
 /// matches observed Excel behaviour for common values like `TIME(0,0,1)`

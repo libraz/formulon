@@ -220,67 +220,21 @@ std::optional<double> top10_threshold(const Top10Filter& f, std::vector<double>&
   return numbers[index];
 }
 
-/// Half-open serial interval `[lo, hi)` of a calendar-relative filter.
-struct Period {
-  double lo;
-  double hi;
-};
-
-double month_start(int y, int m, bool date1904) {
-  // Normalises month offsets outside 1..12 into the neighbouring years.
-  int ny = y;
-  unsigned nm = 1U;
-  date_time::shift_year_month(ny, nm, m - 1);
-  return date_time::serial_from_ymd(ny, nm, 1U, date1904);
-}
-
-std::optional<Period> relative_period(DynamicFilterType type, double today, bool date1904) {
-  const date_time::YMD t = date_time::ymd_from_serial(today, date1904);
-  const int y = t.y;
-  const int m = static_cast<int>(t.m);
-  const double week = date_time::sunday_of_week(today, date1904);
-  const int quarter_month = (((m - 1) / 3) * 3) + 1;
-  switch (type) {
-    case DynamicFilterType::kYesterday:
-      return Period{today - 1.0, today};
-    case DynamicFilterType::kToday:
-      return Period{today, today + 1.0};
-    case DynamicFilterType::kTomorrow:
-      return Period{today + 1.0, today + 2.0};
-    case DynamicFilterType::kLastWeek:
-      return Period{week - 7.0, week};
-    case DynamicFilterType::kThisWeek:
-      return Period{week, week + 7.0};
-    case DynamicFilterType::kNextWeek:
-      return Period{week + 7.0, week + 14.0};
-    case DynamicFilterType::kLastMonth:
-      return Period{month_start(y, m - 1, date1904), month_start(y, m, date1904)};
-    case DynamicFilterType::kThisMonth:
-      return Period{month_start(y, m, date1904), month_start(y, m + 1, date1904)};
-    case DynamicFilterType::kNextMonth:
-      return Period{month_start(y, m + 1, date1904), month_start(y, m + 2, date1904)};
-    case DynamicFilterType::kLastQuarter:
-      return Period{month_start(y, quarter_month - 3, date1904), month_start(y, quarter_month, date1904)};
-    case DynamicFilterType::kThisQuarter:
-      return Period{month_start(y, quarter_month, date1904), month_start(y, quarter_month + 3, date1904)};
-    case DynamicFilterType::kNextQuarter:
-      return Period{month_start(y, quarter_month + 3, date1904), month_start(y, quarter_month + 6, date1904)};
-    case DynamicFilterType::kLastYear:
-      return Period{month_start(y - 1, 1, date1904), month_start(y, 1, date1904)};
-    case DynamicFilterType::kThisYear:
-      return Period{month_start(y, 1, date1904), month_start(y + 1, 1, date1904)};
-    case DynamicFilterType::kNextYear:
-      return Period{month_start(y + 1, 1, date1904), month_start(y + 2, 1, date1904)};
-    case DynamicFilterType::kYearToDate:
-      return Period{month_start(y, 1, date1904), today + 1.0};
-    default:
-      return std::nullopt;
+/// The days of a calendar-relative filter; nothing for the other types.
+std::optional<date_time::DayRange> relative_period(DynamicFilterType type, double today, bool date1904) {
+  constexpr unsigned kFirst = static_cast<unsigned>(DynamicFilterType::kTomorrow);
+  static_assert(
+      static_cast<unsigned>(DynamicFilterType::kYearToDate) - kFirst + 1U == date_time::kRelativeFilterPeriods,
+      "the relative periods follow the shared order");
+  if (type < DynamicFilterType::kTomorrow || type > DynamicFilterType::kYearToDate) {
+    return std::nullopt;
   }
+  return date_time::relative_filter_period(static_cast<unsigned>(type) - kFirst, today, date1904);
 }
 
 /// `period` is the filter's relative period for `run.today`, prepared once per column.
 bool match_dynamic(const DynamicFilter& f, const Value& v, const Run& run, std::optional<double> average,
-                   const std::optional<Period>& period) {
+                   const std::optional<date_time::DayRange>& period) {
   if (f.type == DynamicFilterType::kNull) {
     return true;
   }
@@ -312,7 +266,7 @@ bool match_dynamic(const DynamicFilter& f, const Value& v, const Run& run, std::
     const unsigned want = static_cast<unsigned>(f.type) - static_cast<unsigned>(DynamicFilterType::kM1) + 1U;
     return date_time::ymd_from_serial(std::floor(x), date1904).m == want;
   }
-  return period.has_value() && x >= period->lo && x < period->hi;
+  return period.has_value() && x >= period->first && x < period->next;
 }
 
 // --- Colour and icon filters ------------------------------------------------
@@ -462,7 +416,7 @@ Expected<void, Error> apply_column(const FilterColumn& column, const Run& run, s
   if (column.kind == FilterKind::kDynamic && !numbers.empty()) {
     average = cf::helpers::mean_of(numbers);
   }
-  std::optional<Period> period;
+  std::optional<date_time::DayRange> period;
   if (column.kind == FilterKind::kDynamic) {
     period = relative_period(column.dynamic.type, run.today, run.wb.date1904());
   }

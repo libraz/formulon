@@ -705,83 +705,13 @@ std::optional<std::size_t> filter_field_index(const PivotTable& table, const Piv
 }
 
 DateWindow resolve_relative_period(FilterType type, const date_time::CivilTime& now, bool date1904) {
-  const auto serial = [date1904](int year, unsigned month, unsigned day) {
-    return date_time::serial_from_ymd(year, month, day, date1904);
-  };
-  // Normalised (year, month) arithmetic. `serial_from_ymd` normalises an
-  // out-of-range *day*, but a month of 0 would fall outside the era math it
-  // is built on, so the rollover is done here instead.
-  const auto add_months = [](int year, unsigned month, int delta) {
-    date_time::shift_year_month(year, month, delta);
-    return std::pair<int, unsigned>{year, month};
-  };
-  // A whole-month window, given the month it starts in and its length.
-  const auto span = [&](int year, unsigned month, int months) {
-    const auto [end_year, end_month] = add_months(year, month, months);
-    return DateWindow{serial(year, month, 1U), serial(end_year, end_month, 1U) - 1.0};
-  };
-
-  const int year = now.date.y;
-  const unsigned month = now.date.m;
-  const double today = serial(year, month, now.date.d);
-  // The calendar quarter's first month: 1, 4, 7 or 10.
-  const unsigned quarter_start = ((month - 1U) / 3U) * 3U + 1U;
-  // A whole calendar week, `weeks` away from the one holding today. Excel
-  // anchors these on the calendar week running Sunday through Saturday,
-  // not on a rolling seven days, so `ThisWeek` read on a Friday still
-  // starts the preceding Sunday and the three windows tile exactly.
-  const auto week_span = [&](int weeks) {
-    const double start = date_time::sunday_of_week(today, date1904) + static_cast<double>(weeks) * 7.0;
-    return DateWindow{start, start + 6.0};
-  };
-
-  switch (type) {
-    case FilterType::DateToday:
-      return DateWindow{today, today};
-    case FilterType::DateYesterday:
-      return DateWindow{today - 1.0, today - 1.0};
-    case FilterType::DateTomorrow:
-      return DateWindow{today + 1.0, today + 1.0};
-    case FilterType::DateThisMonth:
-      return span(year, month, 1);
-    case FilterType::DateLastMonth: {
-      const auto [prev_year, prev_month] = add_months(year, month, -1);
-      return span(prev_year, prev_month, 1);
-    }
-    case FilterType::DateNextMonth: {
-      const auto [next_year, next_month] = add_months(year, month, 1);
-      return span(next_year, next_month, 1);
-    }
-    case FilterType::DateThisQuarter:
-      return span(year, quarter_start, 3);
-    case FilterType::DateLastQuarter: {
-      const auto [prev_year, prev_month] = add_months(year, quarter_start, -3);
-      return span(prev_year, prev_month, 3);
-    }
-    case FilterType::DateNextQuarter: {
-      const auto [next_year, next_month] = add_months(year, quarter_start, 3);
-      return span(next_year, next_month, 3);
-    }
-    case FilterType::DateThisYear:
-      return span(year, 1U, 12);
-    case FilterType::DateLastYear:
-      return span(year - 1, 1U, 12);
-    case FilterType::DateNextYear:
-      return span(year + 1, 1U, 12);
-    case FilterType::DateYearToDate:
-      // Excel's "year to date" runs from January 1 through today inclusive,
-      // not through the end of the year.
-      return DateWindow{serial(year, 1U, 1U), today};
-    case FilterType::DateThisWeek:
-      return week_span(0);
-    case FilterType::DateLastWeek:
-      return week_span(-1);
-    case FilterType::DateNextWeek:
-      return week_span(1);
-    default:
-      break;
-  }
-  return DateWindow{today, today};
+  constexpr unsigned kFirst = static_cast<unsigned>(FilterType::DateTomorrow);
+  static_assert(static_cast<unsigned>(FilterType::DateYearToDate) - kFirst + 1U == date_time::kRelativeFilterPeriods,
+                "the relative periods follow the shared order");
+  const double today = date_time::serial_from_ymd(now.date.y, now.date.m, now.date.d, date1904);
+  const date_time::DayRange days =
+      date_time::relative_filter_period(static_cast<unsigned>(type) - kFirst, today, date1904);
+  return DateWindow{days.first, days.next - 1.0};
 }
 
 std::optional<std::vector<bool>> build_value_filter_keep(const PivotFilter& f, const AxisScores& axis) {

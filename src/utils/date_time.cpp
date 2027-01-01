@@ -166,6 +166,30 @@ int weekday_sun0(double serial_floor, bool date1904) noexcept {
   return static_cast<int>((s % 7 + 7) % 7);
 }
 
+DayRange calendar_period(CalendarUnit unit, int shift, double today, bool date1904) noexcept {
+  if (unit == CalendarUnit::kDay) {
+    return {today + shift, today + shift + 1.0};
+  }
+  if (unit == CalendarUnit::kWeek) {
+    const double sunday = sunday_of_week(today, date1904) + shift * 7.0;
+    return {sunday, sunday + 7.0};
+  }
+  const int months = unit == CalendarUnit::kMonth ? 1 : (unit == CalendarUnit::kQuarter ? 3 : 12);
+  YMD start = ymd_from_serial(today, date1904);
+  const int into_unit = static_cast<int>(start.m - 1U) % months;
+  shift_year_month(start.y, start.m, shift * months - into_unit);
+  YMD next = start;
+  shift_year_month(next.y, next.m, months);
+  return {serial_from_ymd(start.y, start.m, 1U, date1904), serial_from_ymd(next.y, next.m, 1U, date1904)};
+}
+
+DayRange relative_filter_period(unsigned index, double today, bool date1904) noexcept {
+  if (index + 1U == kRelativeFilterPeriods) {
+    return {calendar_period(CalendarUnit::kYear, 0, today, date1904).first, today + 1.0};
+  }
+  return calendar_period(static_cast<CalendarUnit>(index / 3U), 1 - static_cast<int>(index % 3U), today, date1904);
+}
+
 double yearfrac_us30_360(int y1, unsigned m1, unsigned d1, int y2, unsigned m2, unsigned d2) noexcept {
   // NASD rule set (Excel's implementation):
   //   if d1 == 31                         -> d1 = 30
