@@ -93,6 +93,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/utils/budget_charge_test.cpp
   unit/utils/case_map_test.cpp
   unit/utils/date_time_test.cpp
+  unit/utils/dense_key_index_test.cpp
   unit/utils/double_format_test.cpp
   unit/utils/double_parse_test.cpp
   unit/utils/index_sort_test.cpp

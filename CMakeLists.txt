@@ -110,6 +110,7 @@ set(FORMULON_CORE_SOURCES
   src/utils/case_map.cpp
   src/utils/case_map_table.cpp
   src/utils/date_time.cpp
+  src/utils/dense_key_index.cpp
   src/utils/derived_guid.cpp
   src/utils/double_format.cpp
   src/utils/double_parse.cpp

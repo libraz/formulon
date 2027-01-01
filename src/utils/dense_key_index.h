@@ -28,7 +28,7 @@ class DenseKeyIndex {
   /// The id of `key`, numbering it next when new.
   std::uint32_t intern(std::uint64_t key) {
     if (2U * (keys_.size() + 1U) > slots_.size()) {
-      Rehash(2U * (keys_.size() + 1U));
+      Rehash(keys_.size() + 1U);
     }
     Slot& slot = slots_[Probe(key)];
     if (slot.id == kAbsent) {
@@ -50,6 +50,8 @@ class DenseKeyIndex {
 
   std::uint64_t key(std::uint32_t id) const { return keys_[id]; }
   std::size_t size() const noexcept { return keys_.size(); }
+  /// Slots of the table; at least twice `size()`.
+  std::size_t slot_count() const noexcept { return slots_.size(); }
 
   /// Forgets every key, keeping the table's capacity; a sparse table costs its keys, not its capacity.
   void clear() {
@@ -86,18 +88,7 @@ class DenseKeyIndex {
   }
 
   // Sizes the table for `keys` keys at half load and re-files the keys numbered so far under their ids.
-  void Rehash(std::size_t keys) {
-    unsigned bits = kBlockBits;
-    while ((std::size_t{1} << bits) < keys * 2U) {
-      ++bits;
-    }
-    shift_ = 64U - bits;
-    mask_ = (std::size_t{1} << bits) - 1U;
-    slots_.assign(mask_ + 1U, Slot{0U, kAbsent});
-    for (std::uint32_t id = 0; id < keys_.size(); ++id) {
-      slots_[Probe(keys_[id])] = Slot{keys_[id], id};
-    }
-  }
+  void Rehash(std::size_t keys);
 
   std::vector<Slot> slots_;
   std::vector<std::uint64_t> keys_;
