@@ -28,32 +28,12 @@
 namespace formulon::pivot::detail {
 namespace {
 
+// `PivotLineType` lists its function lines from `kSum` on in `SubtotalFn` order.
+static_assert(static_cast<int>(PivotLineType::kVarP) - static_cast<int>(PivotLineType::kSum) ==
+              static_cast<int>(SubtotalFn::VarP));
+
 PivotLineType line_type_for(SubtotalFn fn) {
-  switch (fn) {
-    case SubtotalFn::Sum:
-      return PivotLineType::kSum;
-    case SubtotalFn::Count:
-      return PivotLineType::kCountA;
-    case SubtotalFn::Average:
-      return PivotLineType::kAverage;
-    case SubtotalFn::Max:
-      return PivotLineType::kMax;
-    case SubtotalFn::Min:
-      return PivotLineType::kMin;
-    case SubtotalFn::Product:
-      return PivotLineType::kProduct;
-    case SubtotalFn::CountNumbers:
-      return PivotLineType::kCount;
-    case SubtotalFn::StdDev:
-      return PivotLineType::kStdDev;
-    case SubtotalFn::StdDevP:
-      return PivotLineType::kStdDevP;
-    case SubtotalFn::Var:
-      return PivotLineType::kVar;
-    case SubtotalFn::VarP:
-      return PivotLineType::kVarP;
-  }
-  return PivotLineType::kDefault;
+  return static_cast<PivotLineType>(static_cast<int>(PivotLineType::kSum) + static_cast<int>(fn));
 }
 
 /// What one axis contributes to its item list.
