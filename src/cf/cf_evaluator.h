@@ -7,27 +7,15 @@
 //   * `ContainsBlanks` / `NotContainsBlanks`
 //   * `ContainsErrors` / `NotContainsErrors`
 //   * `ContainsText` / `NotContainsText` / `BeginsWith` / `EndsWith` —
-//     ASCII case-insensitive substring / prefix / suffix matching of
-//     `rule.text` against the cell's displayed text. Non-text cells
-//     (numbers, booleans, blanks) are coerced to their General rendering
-//     first, so the positive variants match when that rendering carries
-//     the needle and `NotContainsText` fires when it does not (a blank
-//     or numeric cell "does not contain" a needle absent from its text).
-//     Error cells have no searchable display text and match neither
-//     variant. Empty `rule.text` matches every cell for the positive
-//     variants and never matches for `NotContainsText`.
-//   * `CellIs` against a literal `formula1` / `formula2` (the value-
-//     only `match_rule(rule, cell_value)` overload), and against an
-//     evaluated formula expression (the context-aware
-//     `match_rule(rule, cell_value, ctx)` overload).
+//     judged by the stored formula; `rule.text` is only the dialog operand.
+//   * `CellIs` against a literal or an evaluated `formula1` / `formula2`.
 //   * `Expression` rules whose `formula1` evaluates to a truthy
 //     scalar, with relative references shifted from the rule's anchor
 //     to the target cell.
 //   * `TimePeriod` — bucket-tests the cell's date serial against the
 //     `today_serial` carried by `CFEvalContext` (Today / Yesterday /
 //     Tomorrow / Last7Days / ThisWeek / LastWeek / NextWeek /
-//     ThisMonth / LastMonth / NextMonth). Sunday-start weeks. Only
-//     reachable through the context-aware overload.
+//     ThisMonth / LastMonth / NextMonth). Sunday-start weeks.
 //   * `DuplicateValues` / `UniqueValues` — count occurrences of the
 //     cell's value across `CFEvalContext::sqref` and match when the
 //     count is >= 2 (Duplicate) or == 1 (Unique). Cross-kind equality
@@ -135,35 +123,6 @@ struct DuplicateValuePopulation;
 /// evaluation.
 struct PreparedCfFormulaCache;
 
-/// Returns `true` when `rule` matches the cell carrying `cell_value`.
-///
-/// Value-only overload. Resolves rule kinds whose decision depends
-/// solely on the cell's `Value`:
-///   * `ContainsBlanks`     — `cell_value.is_blank()`
-///   * `NotContainsBlanks`  — `!cell_value.is_blank()`
-///   * `ContainsErrors`     — `cell_value.is_error()`
-///   * `NotContainsErrors`  — `!cell_value.is_error()`
-///   * `CellIs`             — compares `cell_value` against the literal
-///                            parsed from `rule.formula1` (and
-///                            `rule.formula2` for `Between` /
-///                            `NotBetween`) using `rule.op`. Operands
-///                            that need formula evaluation (references,
-///                            arithmetic, function calls) fall through
-///                            to `false`; use the context-aware
-///                            overload below to evaluate them.
-///   * `ContainsText` / `NotContainsText` / `BeginsWith` / `EndsWith`
-///                          — ASCII case-insensitive substring /
-///                            prefix / suffix match of `rule.text`
-///                            against the cell's displayed text.
-///                            Non-text cells are coerced to their General
-///                            rendering first, so `NotContainsText` fires
-///                            on a numeric / blank cell whose rendering
-///                            lacks the needle. Error cells never match.
-///
-/// All other rule types return `false`; a caller that must tell them apart
-/// from a real non-match gates on the rule's `type`.
-bool match_rule(const CFRule& rule, const Value& cell_value);
-
 /// Returns the `CFMatch` payload for a rule that has been determined
 /// to match. Used by the integration helpers to convert a positive
 /// match into the result list. The value-only overload covers
@@ -229,16 +188,18 @@ struct CFEvalContext {
   PreparedCfFormulaCache* formula_cache = nullptr;
 };
 
-/// Context-aware overload that handles every rule type the value-only
-/// overload handles, plus:
+/// Returns `true` when `rule` matches the cell carrying `cell_value`:
 ///
-///   * `Expression` rules — `formula1` is parsed, shifted, evaluated,
-///     and tested for truthiness. A truthy scalar (boolean `true` or
-///     non-zero number) matches; everything else (including text and
-///     errors) does not.
-///   * `CellIs` rules whose `formula1` / `formula2` are not bare
-///     literals — the evaluated value is folded into the same
-///     comparison machinery the literal-only overload uses.
+///   * `Expression` and the text types — `formula1` is parsed, shifted,
+///     evaluated, and tested for truthiness. A truthy scalar (boolean
+///     `true` or non-zero number) matches; everything else (including
+///     text, errors and a missing formula) does not.
+///   * `ContainsBlanks` / `ContainsErrors` — by `formula1` when the rule
+///     stores one, by the cell's value otherwise.
+///   * `NotContainsBlanks` / `NotContainsErrors` — by the cell's value.
+///   * `CellIs` — compares `cell_value` with `formula1` (and `formula2`
+///     for `Between` / `NotBetween`), literals or evaluated formulas, by
+///     `rule.op`.
 ///   * `TimePeriod` rules — the cell value (a date serial) is bucketed
 ///     against `ctx.today_serial`. Buckets follow Excel's Sunday-start
 ///     week convention. Cells that are not numeric do not match.
@@ -250,8 +211,8 @@ struct CFEvalContext {
 ///     `DuplicateValues` matches when the count is 2 or more,
 ///     `UniqueValues` when the count is exactly 1. Cells whose value
 ///     is not number / boolean / text never match.
-///
-/// All other rule types delegate to the simple overload.
+///   * The remaining types — whether `make_match` resolves a render
+///     payload, or the rank / average test on `ctx.sqref`.
 bool match_rule(const CFRule& rule, const Value& cell_value, const CFEvalContext& ctx);
 
 /// Stable inputs for the `evaluate_cf_at` cross-block walker. Every

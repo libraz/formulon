@@ -282,8 +282,7 @@ TEST(CFEvaluator, CellIsBetweenWithReferenceOperands) {
   EXPECT_FALSE(match_rule(r, Value::number(11.0), harness.context(At(0, 0), At(0, 0))));
 }
 
-TEST(CFEvaluator, CellIsLiteralPathStillWorksThroughEvaluatorOverload) {
-  // Verify the context-aware overload doesn't regress the literal path.
+TEST(CFEvaluator, CellIsReadsALiteralOperand) {
   CFEvalHarness harness;
   CFRule r = MakeRule(RuleType::CellIs);
   r.op = CellIsOperator::Equal;
@@ -316,10 +315,7 @@ TEST(CFEvaluator, CellIsReferenceShiftsWithTarget) {
   EXPECT_TRUE(match_rule(r, Value::number(50.0), harness.context(At(0, 0), At(1, 0))));
 }
 
-TEST(CFEvaluator, ContextAwareOverloadDelegatesValueOnlyKinds) {
-  // Verify the context-aware overload routes value-only rules to the
-  // simple overload. This is a regression guard: if the dispatcher
-  // ever forgets to delegate, the rule would silently return false.
+TEST(CFEvaluator, BlanksErrorsAndTextRulesMatchThroughTheContext) {
   CFEvalHarness harness;
   CFRule blanks = MakeRule(RuleType::ContainsBlanks);
   EXPECT_TRUE(match_rule(blanks, Value::blank(), harness.context(At(0, 0), At(0, 0))));
@@ -573,14 +569,6 @@ TEST(CFEvaluator, TimePeriodThisMonthHonorsDate1904Epoch) {
   EXPECT_TRUE(match_rule(r, Value::number(Date1904Serial(2024, 3, 31)), ctx));
   EXPECT_FALSE(match_rule(r, Value::number(Date1904Serial(2024, 2, 29)), ctx));
   EXPECT_FALSE(match_rule(r, Value::number(Date1904Serial(2024, 4, 1)), ctx));
-}
-
-TEST(CFEvaluator, TimePeriodValueOnlyOverloadStillReturnsFalse) {
-  // The value-only overload has no today reference, so TimePeriod
-  // continues to return false there. Pin the contract.
-  CFRule r = MakeRule(RuleType::TimePeriod);
-  r.time_period = TimePeriod::Today;
-  EXPECT_FALSE(match_rule(r, Value::number(Serial(2024, 3, 13))));
 }
 
 // ---------------------------------------------------------------------------

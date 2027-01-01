@@ -1,7 +1,7 @@
 //
 // Per-rule-kind matching for the CF evaluator. See rule_match.h /
-// cf/cf_evaluator.h for the contract; the public `match_rule(...)`
-// overloads are defined here.
+// cf/cf_evaluator.h for the contract; the public `match_rule(...)` is
+// defined here.
 
 #include "cf/rule_match.h"
 
@@ -17,13 +17,8 @@
 #include "cf/scale_evaluator.h"
 #include "eval/builtins/text_detail.h"
 #include "eval/coerce.h"
-#include "eval/collation.h"
 #include "eval/eval_context.h"
-#include "eval/eval_profile_scope.h"
 #include "utils/date_time.h"
-#include "utils/strings.h"
-#include "utils/text_ops.h"
-#include "utils/utf8_length.h"
 #include "value.h"
 
 namespace formulon::cf {
@@ -34,17 +29,12 @@ namespace {
 // CellIs.
 // ---------------------------------------------------------------------------
 
-// Shared cellIs comparison; formula1 / formula2 text resolves through the
-// evaluator when `ctx` is given, otherwise as a literal.
-bool match_cell_is_with(const CFRule& rule, const Value& cell_value, const CFEvalContext* ctx) {
-  const auto resolve_operand = [ctx](const std::string& source) {
-    return ctx != nullptr ? helpers::cell_is_operand(source, *ctx) : helpers::parse_literal(source);
-  };
+bool match_cell_is(const CFRule& rule, const Value& cell_value, const CFEvalContext& ctx) {
   if (!rule.op.has_value() || !rule.formula1.has_value()) {
     return false;
   }
 
-  const auto operand1 = resolve_operand(*rule.formula1);
+  const auto operand1 = helpers::cell_is_operand(*rule.formula1, ctx);
   if (!operand1.has_value()) {
     return false;
   }
@@ -54,7 +44,7 @@ bool match_cell_is_with(const CFRule& rule, const Value& cell_value, const CFEva
     if (!rule.formula2.has_value()) {
       return false;
     }
-    const auto operand2 = resolve_operand(*rule.formula2);
+    const auto operand2 = helpers::cell_is_operand(*rule.formula2, ctx);
     if (!operand2.has_value()) {
       return false;
     }
@@ -122,64 +112,6 @@ bool is_cf_blank(const Value& cell_value) {
     return false;
   }
   return true;
-}
-
-// ---------------------------------------------------------------------------
-// Text family — containsText / notContainsText / beginsWith / endsWith.
-// ---------------------------------------------------------------------------
-
-// Used for a loaded rule that carries no stored formula; with one, the
-// formula decides (see the context-aware `match_rule`).
-//
-// Excel's text-family rules are built on the displayed text of the cell,
-// not its raw kind. A number or blank cell is coerced to its General
-// rendering (`512`, ``) before the test. Each rule means the formula Excel
-// stores with it: `SEARCH(text, cell)` for the contains forms (wildcards
-// included), `LEFT(cell, LEN(text)) = text` / `RIGHT(...)` for the others.
-//
-// The negative form (`NotContainsText`) is the predicate complement: a
-// cell that does not contain the needle matches. A non-text cell never
-// contains a non-empty needle, so the negation fires on numeric / blank
-// cells — Excel highlights them. Error cells follow the stored formulas:
-// `ISERROR(SEARCH(..))` is TRUE for an error, so NotContainsText matches,
-// while the other three propagate the error and do not match.
-bool match_text_rule(const CFRule& rule, const Value& cell_value) {
-  if (!rule.text.has_value()) {
-    return false;
-  }
-  if (cell_value.is_error()) {
-    return rule.type == RuleType::NotContainsText;
-  }
-  const auto coerced = eval::coerce_to_text(cell_value);
-  if (!coerced.has_value()) {
-    // Arrays / refs / lambdas have no scalar rendering; treat as inert.
-    return false;
-  }
-  const std::string& cell_text = coerced.value();
-  const std::string& needle = *rule.text;
-  const auto contains = [&]() {
-    return needle.empty() || eval::text_detail::find_folded(cell_text, needle, 0U,
-                                                            eval::text_detail::SearchUnit::Utf16) != std::string::npos;
-  };
-  const auto edge_equals = [&](bool from_end) {
-    const std::uint32_t width = utf16_units_in(needle);
-    const std::uint32_t total = utf16_units_in(cell_text);
-    const std::uint32_t start = from_end && total > width ? total - width : 0U;
-    return eval::collate(utf16_substring(cell_text, start, width), needle, eval::current_eval_profile(),
-                         eval::CollationStrength::kCompare) == 0;
-  };
-  switch (rule.type) {
-    case RuleType::ContainsText:
-      return contains();
-    case RuleType::NotContainsText:
-      return !contains();
-    case RuleType::BeginsWith:
-      return edge_equals(false);
-    case RuleType::EndsWith:
-      return edge_equals(true);
-    default:
-      return false;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -393,49 +325,15 @@ bool match_top10(const CFRule& rule, const Value& cell_value, const CFEvalContex
 }  // namespace
 
 // ---------------------------------------------------------------------------
-// Public `match_rule` overloads.
+// Public `match_rule`.
 // ---------------------------------------------------------------------------
-
-bool match_rule(const CFRule& rule, const Value& cell_value) {
-  switch (rule.type) {
-    case RuleType::ContainsBlanks:
-      return is_cf_blank(cell_value);
-    case RuleType::NotContainsBlanks:
-      // An error cell is not blank, so it matches.
-      return !is_cf_blank(cell_value);
-    case RuleType::ContainsErrors:
-      return cell_value.is_error();
-    case RuleType::NotContainsErrors:
-      return !cell_value.is_error();
-    case RuleType::CellIs:
-      return match_cell_is_with(rule, cell_value, nullptr);
-    case RuleType::ContainsText:
-    case RuleType::NotContainsText:
-    case RuleType::BeginsWith:
-    case RuleType::EndsWith:
-      return match_text_rule(rule, cell_value);
-    // Rule types that need a context-aware evaluation never match in the
-    // value-only overload.
-    case RuleType::Expression:
-    case RuleType::ColorScale:
-    case RuleType::DataBar:
-    case RuleType::IconSet:
-    case RuleType::Top10:
-    case RuleType::AboveAverage:
-    case RuleType::TimePeriod:
-    case RuleType::DuplicateValues:
-    case RuleType::UniqueValues:
-      return false;
-  }
-  return false;
-}
 
 bool match_rule(const CFRule& rule, const Value& cell_value, const CFEvalContext& ctx) {
   switch (rule.type) {
     case RuleType::Expression:
       return match_expression(rule, ctx);
     case RuleType::CellIs:
-      return match_cell_is_with(rule, cell_value, &ctx);
+      return match_cell_is(rule, cell_value, ctx);
     case RuleType::TimePeriod:
       return match_time_period(rule, cell_value, ctx);
     case RuleType::DuplicateValues:
@@ -458,13 +356,16 @@ bool match_rule(const CFRule& rule, const Value& cell_value, const CFEvalContext
       // Excel formats by the stored formula; `text` is only the dialog
       // operand, so a rule with no formula formats nothing.
       return match_expression(rule, ctx);
+    // Excel draws the two positive types by the stored formula; a rule stored without one draws by its type.
     case RuleType::ContainsBlanks:
+      return rule.formula1.has_value() ? match_expression(rule, ctx) : is_cf_blank(cell_value);
     case RuleType::ContainsErrors:
-      // Excel draws these by the stored formula; a rule stored without one draws by its type.
-      return rule.formula1.has_value() ? match_expression(rule, ctx) : match_rule(rule, cell_value);
+      return rule.formula1.has_value() ? match_expression(rule, ctx) : cell_value.is_error();
     case RuleType::NotContainsBlanks:
+      // An error cell is not blank, so it matches.
+      return !is_cf_blank(cell_value);
     case RuleType::NotContainsErrors:
-      return match_rule(rule, cell_value);
+      return !cell_value.is_error();
   }
   return false;
 }

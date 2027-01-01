@@ -171,15 +171,6 @@ TEST(CFEvaluator, UniqueValuesNonStorableValueKindDoesNotMatch) {
   EXPECT_FALSE(match_rule(r, Value::blank(), ctx));
 }
 
-TEST(CFEvaluator, DuplicateUniqueValueOnlyOverloadStillReturnsFalse) {
-  // Pin the staging contract: value-only overload has no sqref access,
-  // so DuplicateValues / UniqueValues continue to return false there.
-  CFRule dup = MakeRule(RuleType::DuplicateValues);
-  EXPECT_FALSE(match_rule(dup, Value::number(1.0)));
-  CFRule uniq = MakeRule(RuleType::UniqueValues);
-  EXPECT_FALSE(match_rule(uniq, Value::number(1.0)));
-}
-
 // ---------------------------------------------------------------------------
 // AboveAverage
 // ---------------------------------------------------------------------------
@@ -461,13 +452,6 @@ TEST(CFEvaluator, OversizedSparsePopulationPreservesSpillsFormulaValuesAndOverla
   EXPECT_EQ(helpers::count_matches_in_population(Value::boolean(true), duplicates), 2U);
 }
 
-TEST(CFEvaluator, AboveAverageValueOnlyOverloadStillReturnsFalse) {
-  // Pin the staging contract: AboveAverage continues to return false on
-  // the value-only overload (no sqref access).
-  CFRule r = MakeRule(RuleType::AboveAverage);
-  EXPECT_FALSE(match_rule(r, Value::number(50.0)));
-}
-
 // ---------------------------------------------------------------------------
 // Top10
 // ---------------------------------------------------------------------------
@@ -616,14 +600,6 @@ TEST(CFEvaluator, Top10DefaultRankIsTen) {
   const auto ctx = SqrefContext(harness, sqref);
   EXPECT_TRUE(match_rule(r, Value::number(50.0), ctx));
   EXPECT_TRUE(match_rule(r, Value::number(10.0), ctx));
-}
-
-TEST(CFEvaluator, Top10ValueOnlyOverloadStillReturnsFalse) {
-  // Pin the staging contract: Top10 continues to return false on the
-  // value-only overload (no sqref access).
-  CFRule r = MakeRule(RuleType::Top10);
-  r.rank = 5;
-  EXPECT_FALSE(match_rule(r, Value::number(50.0)));
 }
 
 }  // namespace

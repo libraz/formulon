@@ -499,14 +499,9 @@ TEST(CFEvaluator, ColorScaleStatedThresholdFormulaErrorDoesNotResolve) {
   EXPECT_FALSE(make_match(r, Value::number(30.0), ctx).resolved_fill_color.has_value());
 }
 
-TEST(CFEvaluator, ColorScaleValueOnlyOverloadStillReturnsFalse) {
-  // Pin the staging contract: ColorScale returns false on the
-  // value-only overload (no sqref / population access). The value-only
-  // make_match still returns a DifferentialFormat match.
+TEST(CFEvaluator, ColorScaleMatchWithoutAContextCarriesNoRender) {
   CFRule r = MakeRule(RuleType::ColorScale);
   r.color_scale = TwoStopMinMax(RGB(255, 0, 0), RGB(0, 255, 0));
-  EXPECT_FALSE(match_rule(r, Value::number(30.0)));
-
   CFMatch match = make_match(r);
   EXPECT_EQ(match.kind, CFMatchKind::DifferentialFormat);
   EXPECT_FALSE(match.resolved_fill_color.has_value());
@@ -1003,10 +998,9 @@ TEST(CFEvaluator, DataBarDegenerateRangeUsesFullLength) {
   EXPECT_EQ(match.data_bar_render->length_pct, 100.0);
 }
 
-TEST(CFEvaluator, DataBarValueOnlyOverloadStillReturnsFalse) {
+TEST(CFEvaluator, DataBarMatchWithoutAContextCarriesNoRender) {
   CFRule r = MakeRule(RuleType::DataBar);
   r.data_bar = MakeDataBarSpec(Cfvo(CfvoType::Min), Cfvo(CfvoType::Max));
-  EXPECT_FALSE(match_rule(r, Value::number(30.0)));
   CFMatch match = make_match(r);
   EXPECT_EQ(match.kind, CFMatchKind::DifferentialFormat);
   EXPECT_FALSE(match.data_bar_render.has_value());
@@ -1330,10 +1324,9 @@ TEST(CFEvaluator, IconSetEmptyThresholdsDoesNotResolve) {
   EXPECT_FALSE(match_rule(r, Value::number(30.0), ctx));
 }
 
-TEST(CFEvaluator, IconSetValueOnlyOverloadStillReturnsFalse) {
+TEST(CFEvaluator, IconSetMatchWithoutAContextCarriesNoRender) {
   CFRule r = MakeRule(RuleType::IconSet);
   r.icon_set = ThreeIconNumberSet("20", "40");
-  EXPECT_FALSE(match_rule(r, Value::number(30.0)));
   CFMatch match = make_match(r);
   EXPECT_EQ(match.kind, CFMatchKind::DifferentialFormat);
   EXPECT_FALSE(match.icon_render.has_value());

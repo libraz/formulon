@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "cell.h"
+#include "cf/cf_authoring.h"
 #include "cf/cf_match.h"
 #include "cf/cf_types.h"
 #include "cf_evaluator_fixtures.h"
@@ -33,11 +34,25 @@ using test::RGB;
 using test::SqrefContext;
 using test::TwoStopMinMax;
 
+// Judges `rule` on A1 of a sheet holding `cell`; a text rule carries the formula stored with it.
+bool EvalCfRule(CFRule rule, const Value& cell) {
+  const eval::ScopedEvalProfile scope(eval::current_eval_profile());
+  CFEvalHarness harness;
+  harness.sheet.set_cell_value(0, 0, cell);
+  if (rule.text.has_value()) {
+    rule.formula1 = derived_rule_formula(rule, At(0, 0));
+  }
+  const eval::EvalContext eval_ctx = harness.eval_ctx.with_excel_profile(eval::current_eval_profile());
+  CFEvalContext ctx = harness.context(At(0, 0), At(0, 0));
+  ctx.eval_ctx = &eval_ctx;
+  return match_rule(rule, cell, ctx);
+}
+
 TEST(CFEvaluator, ContainsBlanksMatchesBlank) {
   CFRule r = MakeRule(RuleType::ContainsBlanks);
-  EXPECT_TRUE(match_rule(r, Value::blank()));
-  EXPECT_FALSE(match_rule(r, Value::number(0.0)));
-  EXPECT_FALSE(match_rule(r, Value::boolean(false)));
+  EXPECT_TRUE(EvalCfRule(r, Value::blank()));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(0.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::boolean(false)));
 }
 
 // Excel stores/evaluates the Blanks CF rule as LEN(TRIM(A1))=0, so a
@@ -45,10 +60,10 @@ TEST(CFEvaluator, ContainsBlanksMatchesBlank) {
 // not only a true blank cell.
 TEST(CFEvaluator, ContainsBlanksMatchesEmptyAndWhitespaceOnlyText) {
   CFRule r = MakeRule(RuleType::ContainsBlanks);
-  EXPECT_TRUE(match_rule(r, Value::text("")));
-  EXPECT_TRUE(match_rule(r, Value::text("   ")));
-  EXPECT_FALSE(match_rule(r, Value::text("x")));
-  EXPECT_FALSE(match_rule(r, Value::text(" x ")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("   ")));
+  EXPECT_FALSE(EvalCfRule(r, Value::text("x")));
+  EXPECT_FALSE(EvalCfRule(r, Value::text(" x ")));
 }
 
 // TRIM strips the ideographic space U+3000 only under a DBCS profile, so it is blank there and text elsewhere.
@@ -58,111 +73,107 @@ TEST(CFEvaluator, BlanksRuleTreatsIdeographicSpaceAsTrimDoes) {
   const Value ideographic = Value::text("\xE3\x80\x80");
   {
     const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
-    EXPECT_TRUE(match_rule(blanks, ideographic));
-    EXPECT_FALSE(match_rule(not_blanks, ideographic));
+    EXPECT_TRUE(EvalCfRule(blanks, ideographic));
+    EXPECT_FALSE(EvalCfRule(not_blanks, ideographic));
   }
   {
     const eval::ScopedEvalProfile scope(mac_365_en_us_profile());
-    EXPECT_FALSE(match_rule(blanks, ideographic));
-    EXPECT_TRUE(match_rule(not_blanks, ideographic));
+    EXPECT_FALSE(EvalCfRule(blanks, ideographic));
+    EXPECT_TRUE(EvalCfRule(not_blanks, ideographic));
   }
 }
 
 TEST(CFEvaluator, NotContainsBlanksIsComplementOfContainsBlanks) {
   CFRule r = MakeRule(RuleType::NotContainsBlanks);
-  EXPECT_FALSE(match_rule(r, Value::blank()));
-  EXPECT_FALSE(match_rule(r, Value::text("")));
-  EXPECT_FALSE(match_rule(r, Value::text("   ")));
-  EXPECT_TRUE(match_rule(r, Value::number(1.0)));
-  EXPECT_TRUE(match_rule(r, Value::text("x")));
-  EXPECT_TRUE(match_rule(r, Value::boolean(true)));
+  EXPECT_FALSE(EvalCfRule(r, Value::blank()));
+  EXPECT_FALSE(EvalCfRule(r, Value::text("")));
+  EXPECT_FALSE(EvalCfRule(r, Value::text("   ")));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(1.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("x")));
+  EXPECT_TRUE(EvalCfRule(r, Value::boolean(true)));
   // An error cell is not blank (Mac Excel 365 ja-JP draws `=NA()` under the rule).
-  EXPECT_TRUE(match_rule(r, Value::error(ErrorCode::Div0)));
-  EXPECT_TRUE(match_rule(r, Value::error(ErrorCode::NA)));
+  EXPECT_TRUE(EvalCfRule(r, Value::error(ErrorCode::Div0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::error(ErrorCode::NA)));
 }
 
 TEST(CFEvaluator, ContainsErrorsMatchesAnyError) {
   CFRule r = MakeRule(RuleType::ContainsErrors);
-  EXPECT_TRUE(match_rule(r, Value::error(ErrorCode::Div0)));
-  EXPECT_TRUE(match_rule(r, Value::error(ErrorCode::Value)));
-  EXPECT_TRUE(match_rule(r, Value::error(ErrorCode::NA)));
-  EXPECT_FALSE(match_rule(r, Value::number(0.0)));
-  EXPECT_FALSE(match_rule(r, Value::blank()));
-  EXPECT_FALSE(match_rule(r, Value::text("not error")));
+  EXPECT_TRUE(EvalCfRule(r, Value::error(ErrorCode::Div0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::error(ErrorCode::Value)));
+  EXPECT_TRUE(EvalCfRule(r, Value::error(ErrorCode::NA)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(0.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::blank()));
+  EXPECT_FALSE(EvalCfRule(r, Value::text("not error")));
 }
 
 TEST(CFEvaluator, NotContainsErrorsIsComplementOfContainsErrors) {
   CFRule r = MakeRule(RuleType::NotContainsErrors);
-  EXPECT_FALSE(match_rule(r, Value::error(ErrorCode::Div0)));
-  EXPECT_TRUE(match_rule(r, Value::number(1.0)));
-  EXPECT_TRUE(match_rule(r, Value::blank()));
+  EXPECT_FALSE(EvalCfRule(r, Value::error(ErrorCode::Div0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(1.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::blank()));
 }
 
-TEST(CFEvaluator, RuleTypesNotYetImplementedReturnFalse) {
-  // Pinning the staging contract: the value-only overload returns
-  // false for any rule kind that needs evaluation context (formula
-  // evaluator, today_serial, sqref population) or that lands in a
-  // later PR. A test here catches accidental fall-through.
+TEST(CFEvaluator, ARuleWithoutItsOperandsMatchesNothing) {
   for (auto t : {RuleType::Expression, RuleType::ColorScale, RuleType::DataBar, RuleType::IconSet, RuleType::Top10,
                  RuleType::AboveAverage, RuleType::TimePeriod, RuleType::DuplicateValues, RuleType::UniqueValues}) {
     CFRule r = MakeRule(t);
-    EXPECT_FALSE(match_rule(r, Value::number(1.0))) << "type=" << static_cast<int>(t);
-    EXPECT_FALSE(match_rule(r, Value::blank())) << "type=" << static_cast<int>(t);
-    EXPECT_FALSE(match_rule(r, Value::text("x"))) << "type=" << static_cast<int>(t);
+    EXPECT_FALSE(EvalCfRule(r, Value::number(1.0))) << "type=" << static_cast<int>(t);
+    EXPECT_FALSE(EvalCfRule(r, Value::blank())) << "type=" << static_cast<int>(t);
+    EXPECT_FALSE(EvalCfRule(r, Value::text("x"))) << "type=" << static_cast<int>(t);
   }
 }
 TEST(CFEvaluator, CellIsLessThanNumeric) {
   CFRule r = MakeRule(RuleType::CellIs);
   r.op = CellIsOperator::LessThan;
   r.formula1 = "10";
-  EXPECT_TRUE(match_rule(r, Value::number(5.0)));
-  EXPECT_FALSE(match_rule(r, Value::number(10.0)));
-  EXPECT_FALSE(match_rule(r, Value::number(15.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(5.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(10.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(15.0)));
 }
 
 TEST(CFEvaluator, CellIsLessThanOrEqualNumeric) {
   CFRule r = MakeRule(RuleType::CellIs);
   r.op = CellIsOperator::LessThanOrEqual;
   r.formula1 = "10";
-  EXPECT_TRUE(match_rule(r, Value::number(5.0)));
-  EXPECT_TRUE(match_rule(r, Value::number(10.0)));
-  EXPECT_FALSE(match_rule(r, Value::number(15.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(5.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(10.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(15.0)));
 }
 
 TEST(CFEvaluator, CellIsEqualNumeric) {
   CFRule r = MakeRule(RuleType::CellIs);
   r.op = CellIsOperator::Equal;
   r.formula1 = "42";
-  EXPECT_TRUE(match_rule(r, Value::number(42.0)));
-  EXPECT_FALSE(match_rule(r, Value::number(41.0)));
-  EXPECT_FALSE(match_rule(r, Value::number(43.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(42.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(41.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(43.0)));
 }
 
 TEST(CFEvaluator, CellIsNotEqualNumeric) {
   CFRule r = MakeRule(RuleType::CellIs);
   r.op = CellIsOperator::NotEqual;
   r.formula1 = "42";
-  EXPECT_FALSE(match_rule(r, Value::number(42.0)));
-  EXPECT_TRUE(match_rule(r, Value::number(41.0)));
-  EXPECT_TRUE(match_rule(r, Value::number(43.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(42.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(41.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(43.0)));
 }
 
 TEST(CFEvaluator, CellIsGreaterThanOrEqualNumeric) {
   CFRule r = MakeRule(RuleType::CellIs);
   r.op = CellIsOperator::GreaterThanOrEqual;
   r.formula1 = "10";
-  EXPECT_FALSE(match_rule(r, Value::number(5.0)));
-  EXPECT_TRUE(match_rule(r, Value::number(10.0)));
-  EXPECT_TRUE(match_rule(r, Value::number(15.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(5.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(10.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(15.0)));
 }
 
 TEST(CFEvaluator, CellIsGreaterThanNumeric) {
   CFRule r = MakeRule(RuleType::CellIs);
   r.op = CellIsOperator::GreaterThan;
   r.formula1 = "10";
-  EXPECT_FALSE(match_rule(r, Value::number(5.0)));
-  EXPECT_FALSE(match_rule(r, Value::number(10.0)));
-  EXPECT_TRUE(match_rule(r, Value::number(15.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(5.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(10.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(15.0)));
 }
 
 TEST(CFEvaluator, CellIsBetweenNumericIsInclusive) {
@@ -170,11 +181,11 @@ TEST(CFEvaluator, CellIsBetweenNumericIsInclusive) {
   r.op = CellIsOperator::Between;
   r.formula1 = "5";
   r.formula2 = "10";
-  EXPECT_FALSE(match_rule(r, Value::number(4.999)));
-  EXPECT_TRUE(match_rule(r, Value::number(5.0)));
-  EXPECT_TRUE(match_rule(r, Value::number(7.5)));
-  EXPECT_TRUE(match_rule(r, Value::number(10.0)));
-  EXPECT_FALSE(match_rule(r, Value::number(10.001)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(4.999)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(5.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(7.5)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(10.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(10.001)));
 }
 
 TEST(CFEvaluator, CellIsNotBetweenNumericIsExclusive) {
@@ -182,11 +193,11 @@ TEST(CFEvaluator, CellIsNotBetweenNumericIsExclusive) {
   r.op = CellIsOperator::NotBetween;
   r.formula1 = "5";
   r.formula2 = "10";
-  EXPECT_TRUE(match_rule(r, Value::number(4.999)));
-  EXPECT_FALSE(match_rule(r, Value::number(5.0)));
-  EXPECT_FALSE(match_rule(r, Value::number(7.5)));
-  EXPECT_FALSE(match_rule(r, Value::number(10.0)));
-  EXPECT_TRUE(match_rule(r, Value::number(10.001)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(4.999)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(5.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(7.5)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(10.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(10.001)));
 }
 
 // Excel ignores the bound order.
@@ -195,24 +206,24 @@ TEST(CFEvaluator, CellIsBetweenBoundsAreUnordered) {
   r.op = CellIsOperator::Between;
   r.formula1 = "10";
   r.formula2 = "1";
-  EXPECT_FALSE(match_rule(r, Value::number(0.0)));
-  EXPECT_TRUE(match_rule(r, Value::number(1.0)));
-  EXPECT_TRUE(match_rule(r, Value::number(5.0)));
-  EXPECT_TRUE(match_rule(r, Value::number(10.0)));
-  EXPECT_FALSE(match_rule(r, Value::number(11.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(0.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(1.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(5.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(10.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(11.0)));
   r.op = CellIsOperator::NotBetween;
-  EXPECT_TRUE(match_rule(r, Value::number(0.0)));
-  EXPECT_FALSE(match_rule(r, Value::number(5.0)));
-  EXPECT_TRUE(match_rule(r, Value::number(11.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(0.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(5.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(11.0)));
 }
 
 TEST(CFEvaluator, CellIsAcceptsSignedAndDecimalLiterals) {
   CFRule r = MakeRule(RuleType::CellIs);
   r.op = CellIsOperator::LessThan;
   r.formula1 = "-1.5";
-  EXPECT_TRUE(match_rule(r, Value::number(-2.0)));
-  EXPECT_FALSE(match_rule(r, Value::number(-1.5)));
-  EXPECT_FALSE(match_rule(r, Value::number(0.0)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(-2.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(-1.5)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(0.0)));
 }
 
 TEST(CFEvaluator, CellIsEqualTextIsCaseInsensitive) {
@@ -222,10 +233,10 @@ TEST(CFEvaluator, CellIsEqualTextIsCaseInsensitive) {
   CFRule r = MakeRule(RuleType::CellIs);
   r.op = CellIsOperator::Equal;
   r.formula1 = "\"hello\"";
-  EXPECT_TRUE(match_rule(r, Value::text("hello")));
-  EXPECT_TRUE(match_rule(r, Value::text("HELLO")));
-  EXPECT_TRUE(match_rule(r, Value::text("HeLLo")));
-  EXPECT_FALSE(match_rule(r, Value::text("world")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("hello")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("HELLO")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("HeLLo")));
+  EXPECT_FALSE(EvalCfRule(r, Value::text("world")));
 }
 
 TEST(CFEvaluator, CellIsEqualNonAsciiTextRoutesThroughEngineCompare) {
@@ -238,11 +249,11 @@ TEST(CFEvaluator, CellIsEqualNonAsciiTextRoutesThroughEngineCompare) {
   CFRule r = MakeRule(RuleType::CellIs);
   r.op = CellIsOperator::Equal;
   r.formula1 = "\"\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\"";  // "日本語"
-  EXPECT_TRUE(match_rule(r, Value::text("\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E")));
-  EXPECT_FALSE(match_rule(r, Value::text("\xE6\x97\xA5\xE6\x9C\xAC")));  // "日本"
+  EXPECT_TRUE(EvalCfRule(r, Value::text("\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E")));
+  EXPECT_FALSE(EvalCfRule(r, Value::text("\xE6\x97\xA5\xE6\x9C\xAC")));  // "日本"
   // ASCII letters embedded with the non-ASCII run still fold case-insensitively.
   r.formula1 = "\"caf\xC3\xA9 A\"";                          // "café A"
-  EXPECT_TRUE(match_rule(r, Value::text("caf\xC3\xA9 a")));  // "café a"
+  EXPECT_TRUE(EvalCfRule(r, Value::text("caf\xC3\xA9 a")));  // "café a"
 }
 
 TEST(CFEvaluator, CellIsTextLiteralUnescapesDoubledQuotes) {
@@ -251,20 +262,20 @@ TEST(CFEvaluator, CellIsTextLiteralUnescapesDoubledQuotes) {
   CFRule r = MakeRule(RuleType::CellIs);
   r.op = CellIsOperator::Equal;
   r.formula1 = "\"say \"\"hi\"\"\"";  // source = "say ""hi"""  →  say "hi"
-  EXPECT_TRUE(match_rule(r, Value::text("say \"hi\"")));
-  EXPECT_FALSE(match_rule(r, Value::text("say hi")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("say \"hi\"")));
+  EXPECT_FALSE(EvalCfRule(r, Value::text("say hi")));
 }
 
 TEST(CFEvaluator, CellIsBooleanLiteral) {
   CFRule r = MakeRule(RuleType::CellIs);
   r.op = CellIsOperator::Equal;
   r.formula1 = "TRUE";
-  EXPECT_TRUE(match_rule(r, Value::boolean(true)));
-  EXPECT_FALSE(match_rule(r, Value::boolean(false)));
+  EXPECT_TRUE(EvalCfRule(r, Value::boolean(true)));
+  EXPECT_FALSE(EvalCfRule(r, Value::boolean(false)));
 
   r.formula1 = "false";  // Excel emits uppercase, but be lenient.
-  EXPECT_FALSE(match_rule(r, Value::boolean(true)));
-  EXPECT_TRUE(match_rule(r, Value::boolean(false)));
+  EXPECT_FALSE(EvalCfRule(r, Value::boolean(true)));
+  EXPECT_TRUE(EvalCfRule(r, Value::boolean(false)));
 }
 
 TEST(CFEvaluator, CellIsBoolIsNotLiftedToNumber) {
@@ -272,11 +283,11 @@ TEST(CFEvaluator, CellIsBoolIsNotLiftedToNumber) {
   CFRule r = MakeRule(RuleType::CellIs);
   r.op = CellIsOperator::Equal;
   r.formula1 = "1";
-  EXPECT_FALSE(match_rule(r, Value::boolean(true)));
-  EXPECT_TRUE(match_rule(r, Value::number(1.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::boolean(true)));
+  EXPECT_TRUE(EvalCfRule(r, Value::number(1.0)));
 
   r.formula1 = "0";
-  EXPECT_FALSE(match_rule(r, Value::boolean(false)));
+  EXPECT_FALSE(EvalCfRule(r, Value::boolean(false)));
 }
 
 // Cell Value rules follow the worksheet comparison operators: blank is 0
@@ -293,59 +304,59 @@ TEST(CFEvaluator, CellIsFollowsWorksheetComparison) {
   const Value blank = Value::blank();
 
   const CFRule lt10 = rule(CellIsOperator::LessThan, "10");
-  EXPECT_TRUE(match_rule(lt10, Value::number(5.0)));
-  EXPECT_TRUE(match_rule(lt10, blank));
-  EXPECT_TRUE(match_rule(lt10, Value::number(0.0)));
-  EXPECT_FALSE(match_rule(lt10, Value::number(20.0)));
-  EXPECT_FALSE(match_rule(lt10, Value::text("abc")));
-  EXPECT_FALSE(match_rule(lt10, Value::boolean(false)));
+  EXPECT_TRUE(EvalCfRule(lt10, Value::number(5.0)));
+  EXPECT_TRUE(EvalCfRule(lt10, blank));
+  EXPECT_TRUE(EvalCfRule(lt10, Value::number(0.0)));
+  EXPECT_FALSE(EvalCfRule(lt10, Value::number(20.0)));
+  EXPECT_FALSE(EvalCfRule(lt10, Value::text("abc")));
+  EXPECT_FALSE(EvalCfRule(lt10, Value::boolean(false)));
 
   const CFRule eq0 = rule(CellIsOperator::Equal, "0");
-  EXPECT_TRUE(match_rule(eq0, blank));
-  EXPECT_TRUE(match_rule(eq0, Value::number(0.0)));
-  EXPECT_FALSE(match_rule(eq0, Value::text("0")));
+  EXPECT_TRUE(EvalCfRule(eq0, blank));
+  EXPECT_TRUE(EvalCfRule(eq0, Value::number(0.0)));
+  EXPECT_FALSE(EvalCfRule(eq0, Value::text("0")));
 
   const CFRule gt10 = rule(CellIsOperator::GreaterThan, "10");
-  EXPECT_TRUE(match_rule(gt10, Value::number(20.0)));
-  EXPECT_TRUE(match_rule(gt10, Value::text("abc")));
-  EXPECT_TRUE(match_rule(gt10, Value::text("0")));
-  EXPECT_TRUE(match_rule(gt10, Value::boolean(true)));
-  EXPECT_TRUE(match_rule(gt10, Value::boolean(false)));
-  EXPECT_FALSE(match_rule(gt10, blank));
+  EXPECT_TRUE(EvalCfRule(gt10, Value::number(20.0)));
+  EXPECT_TRUE(EvalCfRule(gt10, Value::text("abc")));
+  EXPECT_TRUE(EvalCfRule(gt10, Value::text("0")));
+  EXPECT_TRUE(EvalCfRule(gt10, Value::boolean(true)));
+  EXPECT_TRUE(EvalCfRule(gt10, Value::boolean(false)));
+  EXPECT_FALSE(EvalCfRule(gt10, blank));
 
   const CFRule ne0 = rule(CellIsOperator::NotEqual, "0");
-  EXPECT_TRUE(match_rule(ne0, Value::number(5.0)));
-  EXPECT_TRUE(match_rule(ne0, Value::text("0")));
-  EXPECT_TRUE(match_rule(ne0, Value::boolean(false)));
-  EXPECT_FALSE(match_rule(ne0, blank));
+  EXPECT_TRUE(EvalCfRule(ne0, Value::number(5.0)));
+  EXPECT_TRUE(EvalCfRule(ne0, Value::text("0")));
+  EXPECT_TRUE(EvalCfRule(ne0, Value::boolean(false)));
+  EXPECT_FALSE(EvalCfRule(ne0, blank));
 
   CFRule between = rule(CellIsOperator::Between, "0");
   between.formula2 = "10";
-  EXPECT_TRUE(match_rule(between, Value::number(5.0)));
-  EXPECT_TRUE(match_rule(between, blank));
-  EXPECT_FALSE(match_rule(between, Value::text("abc")));
+  EXPECT_TRUE(EvalCfRule(between, Value::number(5.0)));
+  EXPECT_TRUE(EvalCfRule(between, blank));
+  EXPECT_FALSE(EvalCfRule(between, Value::text("abc")));
 
-  EXPECT_TRUE(match_rule(rule(CellIsOperator::Equal, "TRUE"), Value::boolean(true)));
-  EXPECT_FALSE(match_rule(rule(CellIsOperator::Equal, "TRUE"), Value::number(1.0)));
+  EXPECT_TRUE(EvalCfRule(rule(CellIsOperator::Equal, "TRUE"), Value::boolean(true)));
+  EXPECT_FALSE(EvalCfRule(rule(CellIsOperator::Equal, "TRUE"), Value::number(1.0)));
 
   const CFRule gt_a = rule(CellIsOperator::GreaterThan, "\"a\"");
-  EXPECT_TRUE(match_rule(gt_a, Value::text("abc")));
-  EXPECT_TRUE(match_rule(gt_a, Value::boolean(true)));
-  EXPECT_TRUE(match_rule(gt_a, Value::boolean(false)));
-  EXPECT_FALSE(match_rule(gt_a, Value::number(5.0)));
+  EXPECT_TRUE(EvalCfRule(gt_a, Value::text("abc")));
+  EXPECT_TRUE(EvalCfRule(gt_a, Value::boolean(true)));
+  EXPECT_TRUE(EvalCfRule(gt_a, Value::boolean(false)));
+  EXPECT_FALSE(EvalCfRule(gt_a, Value::number(5.0)));
 
   const CFRule lt_a = rule(CellIsOperator::LessThan, "\"a\"");
-  EXPECT_TRUE(match_rule(lt_a, Value::number(5.0)));
-  EXPECT_TRUE(match_rule(lt_a, blank));
-  EXPECT_TRUE(match_rule(lt_a, Value::text("0")));
-  EXPECT_FALSE(match_rule(lt_a, Value::boolean(true)));
+  EXPECT_TRUE(EvalCfRule(lt_a, Value::number(5.0)));
+  EXPECT_TRUE(EvalCfRule(lt_a, blank));
+  EXPECT_TRUE(EvalCfRule(lt_a, Value::text("0")));
+  EXPECT_FALSE(EvalCfRule(lt_a, Value::boolean(true)));
 
   const CFRule eq_text5 = rule(CellIsOperator::Equal, "\"5\"");
-  EXPECT_TRUE(match_rule(eq_text5, Value::text("5")));
-  EXPECT_FALSE(match_rule(eq_text5, Value::number(5.0)));
+  EXPECT_TRUE(EvalCfRule(eq_text5, Value::text("5")));
+  EXPECT_FALSE(EvalCfRule(eq_text5, Value::number(5.0)));
 
   for (const CFRule* r : {&lt10, &eq0, &gt10, &ne0, &gt_a}) {
-    EXPECT_FALSE(match_rule(*r, Value::error(ErrorCode::Div0)));
+    EXPECT_FALSE(EvalCfRule(*r, Value::error(ErrorCode::Div0)));
   }
 }
 
@@ -353,14 +364,14 @@ TEST(CFEvaluator, CellIsMissingOperatorReturnsFalse) {
   CFRule r = MakeRule(RuleType::CellIs);
   // op is left unset
   r.formula1 = "10";
-  EXPECT_FALSE(match_rule(r, Value::number(5.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(5.0)));
 }
 
 TEST(CFEvaluator, CellIsMissingFormula1ReturnsFalse) {
   CFRule r = MakeRule(RuleType::CellIs);
   r.op = CellIsOperator::Equal;
   // formula1 absent
-  EXPECT_FALSE(match_rule(r, Value::number(0.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(0.0)));
 }
 
 TEST(CFEvaluator, CellIsBetweenMissingFormula2ReturnsFalse) {
@@ -368,23 +379,7 @@ TEST(CFEvaluator, CellIsBetweenMissingFormula2ReturnsFalse) {
   r.op = CellIsOperator::Between;
   r.formula1 = "1";
   // formula2 absent
-  EXPECT_FALSE(match_rule(r, Value::number(0.5)));
-}
-
-TEST(CFEvaluator, CellIsNonLiteralFormulaReturnsFalse) {
-  // PR7 only handles literal operands. Anything that needs the formula
-  // evaluator (references, arithmetic) lands with PR8 and silently
-  // does not match for now.
-  CFRule r = MakeRule(RuleType::CellIs);
-  r.op = CellIsOperator::Equal;
-  r.formula1 = "$A$1";
-  EXPECT_FALSE(match_rule(r, Value::number(0.0)));
-
-  r.formula1 = "5+5";
-  EXPECT_FALSE(match_rule(r, Value::number(10.0)));
-
-  r.formula1 = "AVERAGE(A1:A10)";
-  EXPECT_FALSE(match_rule(r, Value::number(5.0)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(0.5)));
 }
 
 // ---------------------------------------------------------------------------
@@ -394,19 +389,19 @@ TEST(CFEvaluator, CellIsNonLiteralFormulaReturnsFalse) {
 TEST(CFEvaluator, ContainsTextMatchesSubstring) {
   CFRule r = MakeRule(RuleType::ContainsText);
   r.text = "foo";
-  EXPECT_TRUE(match_rule(r, Value::text("foobar")));
-  EXPECT_TRUE(match_rule(r, Value::text("hello foo world")));
-  EXPECT_TRUE(match_rule(r, Value::text("barfoo")));
-  EXPECT_FALSE(match_rule(r, Value::text("bar")));
-  EXPECT_FALSE(match_rule(r, Value::text("")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("foobar")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("hello foo world")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("barfoo")));
+  EXPECT_FALSE(EvalCfRule(r, Value::text("bar")));
+  EXPECT_FALSE(EvalCfRule(r, Value::text("")));
 }
 
 TEST(CFEvaluator, ContainsTextIsAsciiCaseInsensitive) {
   CFRule r = MakeRule(RuleType::ContainsText);
   r.text = "FOO";
-  EXPECT_TRUE(match_rule(r, Value::text("foobar")));
-  EXPECT_TRUE(match_rule(r, Value::text("FoObAr")));
-  EXPECT_TRUE(match_rule(r, Value::text("XfOoY")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("foobar")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("FoObAr")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("XfOoY")));
 }
 
 // The text rules mean the formulas Excel stores with them: SEARCH for the
@@ -415,29 +410,29 @@ TEST(CFEvaluator, TextRulesFoldLikeTheirStoredFormulas) {
   const eval::ScopedEvalProfile scope(mac_365_en_us_profile());
   CFRule contains = MakeRule(RuleType::ContainsText);
   contains.text = "ä";
-  EXPECT_TRUE(match_rule(contains, Value::text("ÄPFEL")));
-  EXPECT_FALSE(match_rule(contains, Value::text("Apfel")));
+  EXPECT_TRUE(EvalCfRule(contains, Value::text("ÄPFEL")));
+  EXPECT_FALSE(EvalCfRule(contains, Value::text("Apfel")));
   contains.text = "ａ";
-  EXPECT_TRUE(match_rule(contains, Value::text("Abc")));
+  EXPECT_TRUE(EvalCfRule(contains, Value::text("Abc")));
   contains.text = "ア";
-  EXPECT_TRUE(match_rule(contains, Value::text("あいう")));
-  EXPECT_TRUE(match_rule(contains, Value::text("ｱｲｳ")));
+  EXPECT_TRUE(EvalCfRule(contains, Value::text("あいう")));
+  EXPECT_TRUE(EvalCfRule(contains, Value::text("ｱｲｳ")));
   contains.text = "a*c";
-  EXPECT_TRUE(match_rule(contains, Value::text("abc")));
+  EXPECT_TRUE(EvalCfRule(contains, Value::text("abc")));
   CFRule not_contains = MakeRule(RuleType::NotContainsText);
   not_contains.text = "ä";
-  EXPECT_FALSE(match_rule(not_contains, Value::text("Äpfel")));
-  EXPECT_TRUE(match_rule(not_contains, Value::text("Apfel")));
+  EXPECT_FALSE(EvalCfRule(not_contains, Value::text("Äpfel")));
+  EXPECT_TRUE(EvalCfRule(not_contains, Value::text("Apfel")));
   CFRule begins = MakeRule(RuleType::BeginsWith);
   begins.text = "ä";
-  EXPECT_TRUE(match_rule(begins, Value::text("Äpfel")));
-  EXPECT_FALSE(match_rule(begins, Value::text("Apfel")));
+  EXPECT_TRUE(EvalCfRule(begins, Value::text("Äpfel")));
+  EXPECT_FALSE(EvalCfRule(begins, Value::text("Apfel")));
   begins.text = "a";
-  EXPECT_TRUE(match_rule(begins, Value::text("ＡＢＣ")));
+  EXPECT_TRUE(EvalCfRule(begins, Value::text("ＡＢＣ")));
   CFRule ends = MakeRule(RuleType::EndsWith);
   ends.text = "é";
-  EXPECT_TRUE(match_rule(ends, Value::text("CAFÉ")));
-  EXPECT_FALSE(match_rule(ends, Value::text("cafe")));
+  EXPECT_TRUE(EvalCfRule(ends, Value::text("CAFÉ")));
+  EXPECT_FALSE(EvalCfRule(ends, Value::text("cafe")));
 }
 
 TEST(CFEvaluator, ContainsTextEmptyNeedleMatchesAnyText) {
@@ -445,14 +440,8 @@ TEST(CFEvaluator, ContainsTextEmptyNeedleMatchesAnyText) {
   // generated formula.
   CFRule r = MakeRule(RuleType::ContainsText);
   r.text = "";
-  EXPECT_TRUE(match_rule(r, Value::text("anything")));
-  EXPECT_TRUE(match_rule(r, Value::text("")));
-}
-
-TEST(CFEvaluator, ContainsTextMissingTextFieldReturnsFalse) {
-  CFRule r = MakeRule(RuleType::ContainsText);
-  // r.text not set
-  EXPECT_FALSE(match_rule(r, Value::text("foobar")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("anything")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("")));
 }
 
 TEST(CFEvaluator, ContainsTextCoercesNonTextCellToDisplayedText) {
@@ -462,28 +451,28 @@ TEST(CFEvaluator, ContainsTextCoercesNonTextCellToDisplayedText) {
   // not. Error cells have no searchable display text and never match.
   CFRule r = MakeRule(RuleType::ContainsText);
   r.text = "foo";
-  EXPECT_FALSE(match_rule(r, Value::number(42.0)));  // "42" lacks "foo"
-  EXPECT_FALSE(match_rule(r, Value::boolean(true)));
-  EXPECT_FALSE(match_rule(r, Value::error(ErrorCode::NA)));
-  EXPECT_FALSE(match_rule(r, Value::blank()));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(42.0)));  // "42" lacks "foo"
+  EXPECT_FALSE(EvalCfRule(r, Value::boolean(true)));
+  EXPECT_FALSE(EvalCfRule(r, Value::error(ErrorCode::NA)));
+  EXPECT_FALSE(EvalCfRule(r, Value::blank()));
 
   CFRule digit = MakeRule(RuleType::ContainsText);
   digit.text = "2";
-  EXPECT_TRUE(match_rule(digit, Value::number(42.0)));   // "42" contains "2"
-  EXPECT_FALSE(match_rule(digit, Value::number(99.0)));  // "99" lacks "2"
+  EXPECT_TRUE(EvalCfRule(digit, Value::number(42.0)));   // "42" contains "2"
+  EXPECT_FALSE(EvalCfRule(digit, Value::number(99.0)));  // "99" lacks "2"
 
   CFRule rue = MakeRule(RuleType::ContainsText);
   rue.text = "RUE";
-  EXPECT_TRUE(match_rule(rue, Value::boolean(true)));  // "TRUE" contains "RUE"
+  EXPECT_TRUE(EvalCfRule(rue, Value::boolean(true)));  // "TRUE" contains "RUE"
 }
 
 TEST(CFEvaluator, NotContainsTextIsComplementOnTextCells) {
   CFRule r = MakeRule(RuleType::NotContainsText);
   r.text = "foo";
-  EXPECT_TRUE(match_rule(r, Value::text("bar")));
-  EXPECT_TRUE(match_rule(r, Value::text("")));
-  EXPECT_FALSE(match_rule(r, Value::text("foobar")));
-  EXPECT_FALSE(match_rule(r, Value::text("FOO")));  // case-insensitive
+  EXPECT_TRUE(EvalCfRule(r, Value::text("bar")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("")));
+  EXPECT_FALSE(EvalCfRule(r, Value::text("foobar")));
+  EXPECT_FALSE(EvalCfRule(r, Value::text("FOO")));  // case-insensitive
 }
 
 TEST(CFEvaluator, NotContainsTextEmptyNeedleNeverMatchesTextCell) {
@@ -491,8 +480,8 @@ TEST(CFEvaluator, NotContainsTextEmptyNeedleNeverMatchesTextCell) {
   // matches.
   CFRule r = MakeRule(RuleType::NotContainsText);
   r.text = "";
-  EXPECT_FALSE(match_rule(r, Value::text("anything")));
-  EXPECT_FALSE(match_rule(r, Value::text("")));
+  EXPECT_FALSE(EvalCfRule(r, Value::text("anything")));
+  EXPECT_FALSE(EvalCfRule(r, Value::text("")));
 }
 
 TEST(CFEvaluator, NotContainsTextMatchesNonTextCellLackingNeedle) {
@@ -502,88 +491,88 @@ TEST(CFEvaluator, NotContainsTextMatchesNonTextCellLackingNeedle) {
   // it. A number whose rendering does contain the needle does not match.
   CFRule r = MakeRule(RuleType::NotContainsText);
   r.text = "foo";
-  EXPECT_TRUE(match_rule(r, Value::number(42.0)));  // "42" lacks "foo" -> match
-  EXPECT_TRUE(match_rule(r, Value::blank()));       // "" lacks "foo" -> match
+  EXPECT_TRUE(EvalCfRule(r, Value::number(42.0)));  // "42" lacks "foo" -> match
+  EXPECT_TRUE(EvalCfRule(r, Value::blank()));       // "" lacks "foo" -> match
 
   CFRule digit = MakeRule(RuleType::NotContainsText);
   digit.text = "2";
-  EXPECT_FALSE(match_rule(digit, Value::number(42.0)));  // "42" contains "2"
-  EXPECT_TRUE(match_rule(digit, Value::number(99.0)));   // "99" lacks "2"
+  EXPECT_FALSE(EvalCfRule(digit, Value::number(42.0)));  // "42" contains "2"
+  EXPECT_TRUE(EvalCfRule(digit, Value::number(99.0)));   // "99" lacks "2"
 
   // ISERROR(SEARCH(..)) is TRUE for an error cell; the other text forms
   // propagate the error and do not match.
-  EXPECT_TRUE(match_rule(r, Value::error(ErrorCode::NA)));
+  EXPECT_TRUE(EvalCfRule(r, Value::error(ErrorCode::NA)));
   for (const RuleType type : {RuleType::ContainsText, RuleType::BeginsWith, RuleType::EndsWith}) {
     CFRule positive = MakeRule(type);
     positive.text = "foo";
-    EXPECT_FALSE(match_rule(positive, Value::error(ErrorCode::NA)));
+    EXPECT_FALSE(EvalCfRule(positive, Value::error(ErrorCode::NA)));
   }
 }
 
 TEST(CFEvaluator, BeginsWithMatchesPrefix) {
   CFRule r = MakeRule(RuleType::BeginsWith);
   r.text = "Hello";
-  EXPECT_TRUE(match_rule(r, Value::text("Hello, World")));
-  EXPECT_TRUE(match_rule(r, Value::text("hello world")));  // case-insensitive
-  EXPECT_FALSE(match_rule(r, Value::text("World, Hello")));
-  EXPECT_FALSE(match_rule(r, Value::text("xHello")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("Hello, World")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("hello world")));  // case-insensitive
+  EXPECT_FALSE(EvalCfRule(r, Value::text("World, Hello")));
+  EXPECT_FALSE(EvalCfRule(r, Value::text("xHello")));
 }
 
 TEST(CFEvaluator, BeginsWithEmptyPrefixMatchesAnyText) {
   CFRule r = MakeRule(RuleType::BeginsWith);
   r.text = "";
-  EXPECT_TRUE(match_rule(r, Value::text("anything")));
-  EXPECT_TRUE(match_rule(r, Value::text("")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("anything")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("")));
 }
 
 TEST(CFEvaluator, BeginsWithLongerPrefixDoesNotMatch) {
   CFRule r = MakeRule(RuleType::BeginsWith);
   r.text = "longerthancell";
-  EXPECT_FALSE(match_rule(r, Value::text("short")));
+  EXPECT_FALSE(EvalCfRule(r, Value::text("short")));
 }
 
 TEST(CFEvaluator, BeginsWithCoercesNonTextCellToDisplayedText) {
   CFRule r = MakeRule(RuleType::BeginsWith);
   r.text = "foo";
-  EXPECT_FALSE(match_rule(r, Value::number(42.0)));  // "42" lacks the prefix
-  EXPECT_FALSE(match_rule(r, Value::blank()));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(42.0)));  // "42" lacks the prefix
+  EXPECT_FALSE(EvalCfRule(r, Value::blank()));
 
   CFRule prefix = MakeRule(RuleType::BeginsWith);
   prefix.text = "4";
-  EXPECT_TRUE(match_rule(prefix, Value::number(42.0)));  // "42" begins with "4"
+  EXPECT_TRUE(EvalCfRule(prefix, Value::number(42.0)));  // "42" begins with "4"
 }
 
 TEST(CFEvaluator, EndsWithMatchesSuffix) {
   CFRule r = MakeRule(RuleType::EndsWith);
   r.text = "World";
-  EXPECT_TRUE(match_rule(r, Value::text("Hello, World")));
-  EXPECT_TRUE(match_rule(r, Value::text("hello world")));  // case-insensitive
-  EXPECT_FALSE(match_rule(r, Value::text("World, Hello")));
-  EXPECT_FALSE(match_rule(r, Value::text("Worldx")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("Hello, World")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("hello world")));  // case-insensitive
+  EXPECT_FALSE(EvalCfRule(r, Value::text("World, Hello")));
+  EXPECT_FALSE(EvalCfRule(r, Value::text("Worldx")));
 }
 
 TEST(CFEvaluator, EndsWithEmptySuffixMatchesAnyText) {
   CFRule r = MakeRule(RuleType::EndsWith);
   r.text = "";
-  EXPECT_TRUE(match_rule(r, Value::text("anything")));
-  EXPECT_TRUE(match_rule(r, Value::text("")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("anything")));
+  EXPECT_TRUE(EvalCfRule(r, Value::text("")));
 }
 
 TEST(CFEvaluator, EndsWithLongerSuffixDoesNotMatch) {
   CFRule r = MakeRule(RuleType::EndsWith);
   r.text = "longerthancell";
-  EXPECT_FALSE(match_rule(r, Value::text("short")));
+  EXPECT_FALSE(EvalCfRule(r, Value::text("short")));
 }
 
 TEST(CFEvaluator, EndsWithCoercesNonTextCellToDisplayedText) {
   CFRule r = MakeRule(RuleType::EndsWith);
   r.text = "foo";
-  EXPECT_FALSE(match_rule(r, Value::number(42.0)));  // "42" lacks the suffix
-  EXPECT_FALSE(match_rule(r, Value::error(ErrorCode::NA)));
+  EXPECT_FALSE(EvalCfRule(r, Value::number(42.0)));  // "42" lacks the suffix
+  EXPECT_FALSE(EvalCfRule(r, Value::error(ErrorCode::NA)));
 
   CFRule suffix = MakeRule(RuleType::EndsWith);
   suffix.text = "2";
-  EXPECT_TRUE(match_rule(suffix, Value::number(42.0)));  // "42" ends with "2"
+  EXPECT_TRUE(EvalCfRule(suffix, Value::number(42.0)));  // "42" ends with "2"
 }
 
 TEST(CFEvaluator, MakeMatchPopulatesIdentityFields) {
