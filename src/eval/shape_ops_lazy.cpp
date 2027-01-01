@@ -528,16 +528,6 @@ Value eval_row_or_column(const parser::AstNode& call, Arena& arena, const Functi
     // A reference into another workbook: its coordinates, not its (possibly uncached) cells.
     return index_array(ext_top, ext_left, ext_bottom, ext_right);
   }
-  if (k == parser::NodeKind::Call && is_reference_call_name(arg.as_call_name())) {
-    std::string_view sheet;
-    RefArea area{};
-    Value err = Value::blank();
-    if (eval_reference_area(arg, arena, registry, ctx.without_area_reads(), &sheet, &area, &err)) {
-      return index_array(area.row_first, area.col_first, area.row_last, area.col_last);
-    }
-    // Fall through to the scalar fallback so subtree errors propagate
-    // and non-reference calls still surface `#VALUE!`.
-  }
   // A value that is no reference: errors surface, anything else is #VALUE!, element by element over an array. An
   // array constant is refused at entry, so it is one #VALUE!.
   if (k == parser::NodeKind::ArrayLiteral) {
@@ -769,30 +759,14 @@ Value eval_transpose_lazy(const parser::AstNode& call, Arena& arena, const Funct
   }
   const parser::AstNode& arg = call.as_call_arg(0);
 
-  // ArrayLiteral arg: materialise cells one-by-one preserving error cells
-  // verbatim. The `resolve_error_free_range` helper shared with SUMPRODUCT
-  // short-circuits on the first error to match SUMPRODUCT semantics, but
-  // TRANSPOSE must keep error cells in place — Mac Excel returns
-  // `=TRANSPOSE({1,#N/A;2,3})` as an array containing #N/A at the
-  // corresponding transposed position.
-  if (arg.kind() == parser::NodeKind::ArrayLiteral) {
-    ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(arg, arena, registry, ctx), Value::error);
-    const RangeResult& values = resolved;
-    // Errors land at their transposed position rather than short-circuiting the whole call.
-    return array_by_cell(values.cols, values.rows, arena, [&](std::uint32_t r, std::uint32_t c) {
-      return values.cells[static_cast<std::size_t>(c) * values.cols + r];
-    });
-  }
-
-  // For range-shaped args (Ref / RangeOp / reference-producing calls)
-  // route through `eval_node_as_array` so the underlying 2D shape is
-  // preserved. For every other arg shape (scalar literals, arithmetic,
-  // calls returning scalars), evaluate directly via `eval_node` so a
-  // scalar error short-circuits the whole TRANSPOSE — matching the eager
-  // dispatcher's `propagate_errors=true` rule that would otherwise apply.
+  // Range-shaped args (Ref / RangeOp / reference-producing calls) and array constants go through
+  // `eval_node_as_array`, which keeps the 2D shape and an array constant's error cells in place, as Mac Excel
+  // does for `=TRANSPOSE({1,#N/A;2,3})`. Every other arg shape (scalar literals, arithmetic, calls returning
+  // scalars) is read by `eval_node`, so a scalar error short-circuits the whole TRANSPOSE.
   Value v = Value::blank();
   if (arg.kind() == parser::NodeKind::Ref || arg.kind() == parser::NodeKind::RangeOp ||
-      arg.kind() == parser::NodeKind::SpillRef || is_range_producing_call(arg)) {
+      arg.kind() == parser::NodeKind::SpillRef || arg.kind() == parser::NodeKind::ArrayLiteral ||
+      is_range_producing_call(arg)) {
     v = eval_node_as_array(arg, arena, registry, ctx);
   } else {
     v = eval_node(arg, arena, registry, ctx);
