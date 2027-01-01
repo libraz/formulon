@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -399,6 +400,38 @@ TEST(XlsbPtgCodec, LegacyFormulaStoresNoImpliedAt) {
     EXPECT_EQ(encode(pair.first, PtgEvaluation::kLegacy), encode(pair.second, PtgEvaluation::kLegacy)) << pair.first;
   }
 }
+// A call over single values is judged alike whether or not an area elsewhere in the formula makes it walk every node.
+TEST(XlsbPtgCodec, LegacyIntersectionsOfACallDoNotDependOnAnAreaBesideIt) {
+  std::vector<std::string> names;
+  eval::default_registry().for_each_name(
+      [](std::string_view name, void* ctx) { static_cast<std::vector<std::string>*>(ctx)->emplace_back(name); },
+      &names);
+  for (const char* const* lazy = eval::lazy_form_names(); *lazy != nullptr; ++lazy) {
+    names.emplace_back(*lazy);
+  }
+  ASSERT_FALSE(names.empty());
+  std::size_t intersected = 0;
+  for (const std::string& name : names) {
+    for (const char* arguments : {"()", "(A1)", "(A1,1)", "(1,A1,-B1)", "(A1,1,1,1)", "(A1,B1,C1,1,1)"}) {
+      const std::string call = name + arguments;
+      const auto count = [&call](const char* before) -> std::optional<std::size_t> {
+        Arena arena;
+        const std::string formula = before + call;  // outlives the parser, which only views it
+        parser::Parser p(formula, arena);
+        const parser::AstNode* root = p.parse();
+        if (root == nullptr || !p.errors().empty()) {
+          return std::nullopt;
+        }
+        return legacy_intersections(*root, NameShapes()).size();
+      };
+      const std::optional<std::size_t> alone = count("0+");
+      EXPECT_EQ(alone, count("SUM(D1:D2)+")) << call;
+      intersected += alone.value_or(0U);
+    }
+  }
+  EXPECT_GT(intersected, 0U);
+}
+
 TEST(XlsbPtgCodec, LegacyIntersectionsFollowExcelsFormula2) {
   // Each listed node's source text, in document order.
   auto listed = [](const char* formula) {

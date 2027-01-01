@@ -386,6 +386,33 @@ class LegacyIntersections {
   bool array_ok_ = false;
 };
 
+/// True when every node of `node` is one value by its kind alone, so no `@` can stand in it. A kind or a built-in not
+/// listed here may still be one value; `LegacyIntersections` judges it.
+bool HoldsSingleValuesOnly(const parser::AstNode& node) {
+  using parser::NodeKind;
+  switch (node.kind()) {
+    case NodeKind::Literal:
+    case NodeKind::ErrorLiteral:
+      return true;
+    case NodeKind::Ref:
+      return !node.as_ref().is_full_col && !node.as_ref().is_full_row;
+    case NodeKind::Call: {
+      const std::string_view name = node.as_call_name();
+      if (!IsBuiltin(name) || IsOneOf(name, {"INDEX", "OFFSET", "INDIRECT", "XLOOKUP"}) ||
+          parser::xlsb_returns_array(name)) {
+        return false;
+      }
+      break;
+    }
+    case NodeKind::UnaryOp:
+    case NodeKind::BinaryOp:
+      break;
+    default:
+      return false;
+  }
+  return !parser::any_child_node(node, [](const parser::AstNode& child) { return !HoldsSingleValuesOnly(child); });
+}
+
 }  // namespace
 
 bool formula_is_dynamic_array(const parser::AstNode& root, const NameShapes& names) {
@@ -652,6 +679,9 @@ FormulaRecalcFlags formula_recalc_flags(const parser::AstNode& root, const NameS
 
 std::vector<const parser::AstNode*> legacy_intersections(const parser::AstNode& root, const NameShapes& names) {
   std::vector<const parser::AstNode*> out;
+  if (HoldsSingleValuesOnly(root)) {
+    return out;
+  }
   LegacyIntersections(names, out).walk(root, Slot{}, /*root=*/true);
   return out;
 }
