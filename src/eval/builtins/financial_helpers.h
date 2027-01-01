@@ -46,15 +46,14 @@ using builtins_detail::to_finite_value;
 // @limit: excel
 inline constexpr double kMaxDepreciationPeriods = static_cast<double>(::formulon::a1::kMaxRows);
 
-// Reads a required date argument, truncating toward zero. A serial below 0 or past 9999-12-31 in the workbook's date
-// system is `#NUM!` before coupon / day-count loops consume it.
+// Reads a required date argument as a whole day. A number below 0, however close, or past 9999-12-31 in the workbook's
+// date system is `#NUM!` before coupon / day-count loops consume it.
 inline Expected<double, ErrorCode> read_financial_date(const Value* args, std::uint32_t index, bool date1904) {
   ASSIGN_OR_RETURN(auto raw, read_required_number(args, index));
-  const double t = std::trunc(raw);
-  if (!std::isfinite(t) || t < 0.0 || t > date_time::max_date_serial(date1904)) {
+  if (!date_time::is_valid_date_serial(raw, date1904)) {
     return ErrorCode::Num;
   }
-  return t;
+  return std::trunc(raw);
 }
 
 // Days from a serial to the 1900-system serial the security functions compute on. In a 1904 book they take the day

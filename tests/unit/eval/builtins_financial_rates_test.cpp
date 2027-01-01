@@ -74,6 +74,23 @@ TEST(FinancialDisc, DefaultBasisZero) {
   EXPECT_LT(v.as_number(), 0.1);
 }
 
+// A date of -0.5 is before the calendar, not day 0.
+TEST(FinancialDateArguments, ANegativeFractionIsNumErrorInBothDateSystems) {
+  for (const std::string_view formula :
+       {"=DISC(-0.5,100,97,100)", "=PRICE(-0.5,1000,0.05,0.06,100,2)", "=YIELDMAT(10,100,-0.5,0.05,99)",
+        "=ACCRINTM(-0.5,100,0.05,1000)", "=COUPNUM(-0.5,1000,2)", "=TBILLPRICE(-0.5,100,0.05)",
+        "=RECEIVED(-0.5,100,97,0.05)", "=WORKDAY(-0.5,5)", "=WORKDAY.INTL(-0.5,5,1)", "=NETWORKDAYS(-0.5,5)"}) {
+    for (const Value& v : {EvalSource(formula), EvalSource1904(formula)}) {
+      ASSERT_TRUE(v.is_error()) << formula;
+      EXPECT_EQ(v.as_error(), ErrorCode::Num) << formula;
+    }
+  }
+  for (const std::string_view formula : {"=DISC(0.5,100,97,100)", "=ACCRINTM(0,100,0.05,1000)", "=WORKDAY(0.5,5)"}) {
+    EXPECT_TRUE(EvalSource(formula).is_number()) << formula;
+    EXPECT_TRUE(EvalSource1904(formula).is_number()) << formula;
+  }
+}
+
 TEST(FinancialDisc1904, AgreesWithThe1900EquivalentCalendarDate) {
   // Exercises DISC's `yearfrac_for_basis` choke point: decomposing the
   // serial without threading date1904 would shift the computed year

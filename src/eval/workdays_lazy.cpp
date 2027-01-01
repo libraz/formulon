@@ -295,11 +295,8 @@ Value invalid_weekend_for_errors(const Value& weekend, bool add_days, Arena& are
 
 // `a[0]` is the start, `a[1]` the day count or end date and, for the .INTL forms, `a[2]` the weekend.
 Value workday_cell(const WorkdayCall& c, const Value* a, std::uint32_t n) {
-  ASSIGN_OR_RETURN_WITH(auto first_n, coerce_to_number(a[0]), Value::error);
-  ASSIGN_OR_RETURN_WITH(auto second_n, coerce_to_number(a[1]), Value::error);
-  // WORKDAY truncates a fractional start before the range check.
-  const double start = c.add_days ? std::trunc(first_n) : first_n;
-  const double second = second_n;
+  ASSIGN_OR_RETURN_WITH(const double start, coerce_to_number(a[0]), Value::error);
+  ASSIGN_OR_RETURN_WITH(const double second, coerce_to_number(a[1]), Value::error);
   if (!date_time::is_valid_date_serial(start, c.date1904) ||
       !(c.add_days ? is_valid_workday_count(second, c.date1904)
                    : date_time::is_valid_date_serial(second, c.date1904))) {
