@@ -504,6 +504,14 @@ set_target_properties(formulon_wasm_stack_probe PROPERTIES
 # always-active SAX). Native builds keep the threshold at 256 KiB.
 target_compile_definitions(formulon_core PRIVATE FORMULON_WASM=1)
 
+# The shipped modules never exit their runtime, so a static's destructor is
+# registered with a stub and never runs: leave both out. Thread-local objects
+# keep theirs, because the recalculation workers do end.
+foreach(_FM_WASM_TARGET formulon_core formulon_wasm)
+  target_compile_options(${_FM_WASM_TARGET} PRIVATE
+    $<$<COMPILE_LANGUAGE:CXX>:-fc++-static-destructors=thread-local>)
+endforeach()
+
 # The standalone module asks its host for the local UTC offset, as WASI
 # carries no time zone; the embind build keeps libc's localtime.
 if(FM_WASM_VARIANT STREQUAL "capi")
