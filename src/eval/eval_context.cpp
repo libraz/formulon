@@ -63,32 +63,6 @@ const Sheet* referenced_sheet(const Workbook& workbook, std::string_view sheet_n
   return target != nullptr && target->kind() != SheetKind::kChartsheet ? target : nullptr;
 }
 
-// Resolves the target sheet for a reference given a (possibly empty) sheet
-// name, the bound current sheet, and the bound workbook.
-//
-// On success, returns a non-null `Sheet*`. On failure — the ref is
-// qualified but no workbook is bound, or the named sheet is not present —
-// returns `nullptr` and writes the error code (`Ref`) into `*out_err`.
-//
-// Assumes `current_sheet` is non-null when `sheet_name` is empty; callers
-// must short-circuit the unbound-context case before invoking this helper.
-const Sheet* resolve_target_sheet(std::string_view sheet_name, const Sheet* current_sheet, const Workbook* workbook,
-                                  ErrorCode* out_err) {
-  if (sheet_name.empty()) {
-    return current_sheet;
-  }
-  if (workbook == nullptr) {
-    *out_err = ErrorCode::Ref;
-    return nullptr;
-  }
-  const Sheet* target = referenced_sheet(*workbook, sheet_name);
-  if (target == nullptr) {
-    *out_err = ErrorCode::Ref;
-    return nullptr;
-  }
-  return target;
-}
-
 // Writes the computed shape into the optional out-params, tolerating null.
 void set_shape(std::uint32_t* out_rows, std::uint32_t* out_cols, std::uint32_t rows, std::uint32_t cols) {
   if (out_rows != nullptr) {
@@ -105,19 +79,17 @@ void set_shape(std::uint32_t* out_rows, std::uint32_t* out_cols, std::uint32_t r
 // unqualified refs, or the workbook-looked-up sheet for qualified ones); on
 // any short circuit the function returns `nullptr` and writes the Excel
 // error sentinel the caller must return into `*out_value`.
-const Sheet* resolve_ref_target(const Sheet* current_sheet, const Workbook* workbook, const parser::Reference& ref,
-                                Value* out_value) {
-  if (current_sheet == nullptr) {
+const Sheet* resolve_ref_target(const EvalContext& ctx, const parser::Reference& ref, Value* out_value) {
+  if (ctx.current_sheet() == nullptr) {
     *out_value = Value::error(ErrorCode::Name);
     return nullptr;
   }
   // Cross-sheet resolution: without a workbook or a known target sheet,
   // `#REF!`. With a match, the target becomes the current sheet for the
   // remainder of the preamble.
-  ErrorCode sheet_err = ErrorCode::Ref;
-  const Sheet* target = resolve_target_sheet(ref.sheet, current_sheet, workbook, &sheet_err);
+  const Sheet* target = ctx.sheet_for_qualifier(ref.sheet);
   if (target == nullptr) {
-    *out_value = Value::error(sheet_err);
+    *out_value = Value::error(ErrorCode::Ref);
     return nullptr;
   }
   if (ref.is_full_col || ref.is_full_row) {
@@ -270,7 +242,7 @@ std::optional<Sheet::PopulatedExtent> EvalContext::populated_extent(const Sheet&
 
 Value EvalContext::resolve_ref(const parser::Reference& ref) const {
   Value short_circuit = Value::blank();
-  const Sheet* target = resolve_ref_target(current_sheet_, workbook_, ref, &short_circuit);
+  const Sheet* target = resolve_ref_target(*this, ref, &short_circuit);
   if (target == nullptr) {
     return short_circuit;
   }
@@ -330,8 +302,7 @@ bool EvalContext::read_spill_region(const Sheet& sheet, std::uint32_t row, std::
   }
   // A proposal at the anchor replaces the spilling formula and a non-blank one at a phantom blocks the spill.
   const CellValueOverlay* overlay = cell_value_overlay_;
-  if (overlay != nullptr && overlay->value != nullptr && overlay->sheet == &sheet && overlay->row >= row &&
-      overlay->col >= col && overlay->row - row < rows && overlay->col - col < cols &&
+  if (overlay != nullptr && overlay->within(sheet, row, col, row + rows - 1U, col + cols - 1U) &&
       ((overlay->row == row && overlay->col == col) || !overlay->value->is_blank())) {
     out_cells.erase(out_cells.begin() + static_cast<std::ptrdiff_t>(first_cell), out_cells.end());
     return false;
@@ -353,7 +324,7 @@ EvalContext EvalContext::without_read_observer() const noexcept {
 
 Value EvalContext::resolve_ref(const parser::Reference& ref, Arena& arena, const FunctionRegistry& registry) const {
   Value short_circuit = Value::blank();
-  const Sheet* target = resolve_ref_target(current_sheet_, workbook_, ref, &short_circuit);
+  const Sheet* target = resolve_ref_target(*this, ref, &short_circuit);
   if (target == nullptr) {
     return short_circuit;
   }
@@ -515,102 +486,6 @@ Value EvalContext::dispatch_array_result(Value v) const {
       .commit(std::move(v));
 }
 
-namespace {
-
-// The rectangle range expansion walks for `[lhs : rhs]`, together with the
-// sheet it walks and that sheet's qualifier as the expansion resolves it.
-struct WalkedRange {
-  const Sheet* sheet = nullptr;
-  std::string_view sheet_name;
-  // Empty for a whole-axis reference with nothing to walk.
-  std::optional<DeclaredRect> rect;
-};
-
-// `shared_extent(context)` yields the call's shared extent; it is consulted
-// only for a whole-axis reference.
-Expected<WalkedRange, ErrorCode> walk_range(const parser::Reference& lhs, const parser::Reference& rhs,
-                                            const Sheet* current_sheet, const Workbook* workbook,
-                                            WholeAxisExtent (*shared_extent)(const void*), const void* context,
-                                            const CellValueOverlay* overlay) {
-  if (current_sheet == nullptr) {
-    return ErrorCode::Name;
-  }
-
-  ASSIGN_OR_RETURN(auto effective_sheet, merge_sheet_qualifiers(lhs.sheet, rhs.sheet, workbook, current_sheet));
-  WalkedRange walked;
-  walked.sheet_name = effective_sheet;
-
-  ErrorCode sheet_err = ErrorCode::Ref;
-  walked.sheet = resolve_target_sheet(walked.sheet_name, current_sheet, workbook, &sheet_err);
-  if (walked.sheet == nullptr) {
-    return sheet_err;
-  }
-
-  // The rectangle the endpoints declare, derived where every other consumer
-  // of a static reference derives it. Endpoint ordering is normalised there,
-  // so A3:A1 describes the same rectangle as A1:A3.
-  ASSIGN_OR_RETURN(const auto declared, declared_rect(lhs, rhs));
-  DeclaredRect rect = declared;
-  if (!rect.whole_axis) {
-    walked.rect = rect;
-    return walked;
-  }
-  // Enumeration-only narrowing. A whole-column (`A:A` / `A:C`) or
-  // whole-row (`1:1` / `1:3`) reference declares a whole grid axis; the
-  // values worth walking end at the target sheet's populated extent, so
-  // the unbounded axis is clamped to it and the expansion never physically
-  // touches all `kMaxRows` / `kMaxCols` cells. `SUM(A:A)` on an empty
-  // sheet is 0 without any per-row work.
-  //
-  // The bounded axis keeps its natural origin (row 0 for a column, column
-  // 0 for a row) so positional consumers (INDEX / VLOOKUP column offsets)
-  // see the reference's true top-left.
-  //
-  // The clamp is invisible to a consumer of the values — the cells it
-  // drops are empty — and must stay invisible to everything else. It is
-  // not the reference's shape, and `declared_range_rect` exists so that no
-  // caller needing a shape has to reach for it. Where one call reads several
-  // whole-axis references, `shared` walks them all to one length so they
-  // stay the same shape as each other.
-  const WholeAxisExtent shared = shared_extent(context);
-  const bool column_span = rect.rows() == Sheet::kMaxRows;
-  const std::uint32_t axis_len = column_span ? Sheet::kMaxRows : Sheet::kMaxCols;
-  const std::uint32_t shared_len = std::min(column_span ? shared.rows : shared.cols, axis_len);
-  const Sheet* band_sheet = column_span ? shared.rows_sheet : shared.cols_sheet;
-  const std::uint32_t band_first = column_span ? shared.rows_band_first : shared.cols_band_first;
-  const std::uint32_t band_last = column_span ? shared.rows_band_last : shared.cols_band_last;
-  const std::uint32_t span_first = column_span ? rect.col_first : rect.row_first;
-  const std::uint32_t span_last = column_span ? rect.col_last : rect.row_last;
-  const bool covered =
-      shared_len == axis_len || (band_sheet == walked.sheet && span_first >= band_first && span_last <= band_last);
-  std::uint32_t walk_len = shared_len;
-  if (!covered) {
-    const std::optional<Sheet::PopulatedExtent> extent =
-        walked.sheet->populated_extent(rect.row_first, rect.col_first, rect.row_last, rect.col_last);
-    if (extent.has_value()) {
-      walk_len = std::max(walk_len, (column_span ? extent->last_row : extent->last_col) + 1U);
-    }
-  }
-  // A whole-axis walk reaches the overlay coordinate, blank proposals included, as positional consumers expect.
-  if (overlay != nullptr && overlay->value != nullptr && overlay->sheet == walked.sheet &&
-      Sheet::coord_in_grid(overlay->row, overlay->col)) {
-    const bool overlay_in_band = column_span ? (overlay->col >= rect.col_first && overlay->col <= rect.col_last)
-                                             : (overlay->row >= rect.row_first && overlay->row <= rect.row_last);
-    if (overlay_in_band) {
-      const std::uint32_t overlay_axis = column_span ? overlay->row : overlay->col;
-      walk_len = std::max(walk_len, overlay_axis + 1U);
-    }
-  }
-  if (walk_len == 0U) {
-    return walked;
-  }
-  (column_span ? rect.row_last : rect.col_last) = walk_len - 1U;
-  walked.rect = rect;
-  return walked;
-}
-
-}  // namespace
-
 Expected<std::vector<Value>, ErrorCode> EvalContext::expand_range(const parser::Reference& lhs,
                                                                   const parser::Reference& rhs, Arena& arena,
                                                                   const FunctionRegistry& registry,
@@ -703,9 +578,8 @@ Expected<DeclaredRect, ErrorCode> EvalContext::declared_range_rect(const parser:
   // The rectangle itself is sheet-independent, but a qualifier naming a
   // sheet the workbook does not hold is still `#REF!` — a shape must not be
   // reported for a reference that cannot be resolved at all.
-  ErrorCode sheet_err = ErrorCode::Ref;
-  if (resolve_target_sheet(effective_sheet, current_sheet_, workbook_, &sheet_err) == nullptr) {
-    return sheet_err;
+  if (sheet_for_qualifier(effective_sheet) == nullptr) {
+    return ErrorCode::Ref;
   }
   return declared_rect(lhs, rhs);
 }
@@ -726,16 +600,73 @@ WholeAxisExtent EvalContext::shared_whole_axis_extent() const {
 Expected<std::optional<DeclaredRect>, ErrorCode> EvalContext::walked_range_rect(const parser::Reference& lhs,
                                                                                 const parser::Reference& rhs,
                                                                                 const Sheet** out_sheet) const {
-  ASSIGN_OR_RETURN(auto walked, walk_range(
-                                    lhs, rhs, current_sheet_, workbook_,
-                                    [](const void* self) {
-                                      return static_cast<const EvalContext*>(self)->shared_whole_axis_extent();
-                                    },
-                                    this, cell_value_overlay_));
-  if (out_sheet != nullptr) {
-    *out_sheet = walked.sheet;
+  if (current_sheet_ == nullptr) {
+    return ErrorCode::Name;
   }
-  return walked.rect;
+  ASSIGN_OR_RETURN(auto effective_sheet, merge_sheet_qualifiers(lhs.sheet, rhs.sheet, workbook_, current_sheet_));
+  const Sheet* sheet = sheet_for_qualifier(effective_sheet);
+  if (sheet == nullptr) {
+    return ErrorCode::Ref;
+  }
+
+  // The rectangle the endpoints declare, derived where every other consumer
+  // of a static reference derives it. Endpoint ordering is normalised there,
+  // so A3:A1 describes the same rectangle as A1:A3.
+  ASSIGN_OR_RETURN(const auto declared, declared_rect(lhs, rhs));
+  if (out_sheet != nullptr) {
+    *out_sheet = sheet;
+  }
+  DeclaredRect rect = declared;
+  if (!rect.whole_axis) {
+    return std::optional<DeclaredRect>(rect);
+  }
+  // Enumeration-only narrowing. A whole-column (`A:A` / `A:C`) or
+  // whole-row (`1:1` / `1:3`) reference declares a whole grid axis; the
+  // values worth walking end at the target sheet's populated extent, so
+  // the unbounded axis is clamped to it and the expansion never physically
+  // touches all `kMaxRows` / `kMaxCols` cells. `SUM(A:A)` on an empty
+  // sheet is 0 without any per-row work.
+  //
+  // The bounded axis keeps its natural origin (row 0 for a column, column
+  // 0 for a row) so positional consumers (INDEX / VLOOKUP column offsets)
+  // see the reference's true top-left.
+  //
+  // The clamp is invisible to a consumer of the values — the cells it
+  // drops are empty — and must stay invisible to everything else. It is
+  // not the reference's shape, and `declared_range_rect` exists so that no
+  // caller needing a shape has to reach for it. Where one call reads several
+  // whole-axis references, `shared` walks them all to one length so they
+  // stay the same shape as each other.
+  const WholeAxisExtent shared = shared_whole_axis_extent();
+  const bool column_span = rect.rows() == Sheet::kMaxRows;
+  const std::uint32_t axis_len = column_span ? Sheet::kMaxRows : Sheet::kMaxCols;
+  const std::uint32_t shared_len = std::min(column_span ? shared.rows : shared.cols, axis_len);
+  const Sheet* band_sheet = column_span ? shared.rows_sheet : shared.cols_sheet;
+  const std::uint32_t band_first = column_span ? shared.rows_band_first : shared.cols_band_first;
+  const std::uint32_t band_last = column_span ? shared.rows_band_last : shared.cols_band_last;
+  const std::uint32_t span_first = column_span ? rect.col_first : rect.row_first;
+  const std::uint32_t span_last = column_span ? rect.col_last : rect.row_last;
+  const bool covered =
+      shared_len == axis_len || (band_sheet == sheet && span_first >= band_first && span_last <= band_last);
+  std::uint32_t walk_len = shared_len;
+  if (!covered) {
+    const std::optional<Sheet::PopulatedExtent> extent =
+        sheet->populated_extent(rect.row_first, rect.col_first, rect.row_last, rect.col_last);
+    if (extent.has_value()) {
+      walk_len = std::max(walk_len, (column_span ? extent->last_row : extent->last_col) + 1U);
+    }
+  }
+  // A whole-axis walk reaches the overlay coordinate, blank proposals included, as positional consumers expect.
+  const CellValueOverlay* overlay = cell_value_overlay_;
+  if (overlay != nullptr && overlay->within(*sheet, rect.row_first, rect.col_first, rect.row_last, rect.col_last)) {
+    const std::uint32_t overlay_axis = column_span ? overlay->row : overlay->col;
+    walk_len = std::max(walk_len, overlay_axis + 1U);
+  }
+  if (walk_len == 0U) {
+    return std::optional<DeclaredRect>();
+  }
+  (column_span ? rect.row_last : rect.col_last) = walk_len - 1U;
+  return std::optional<DeclaredRect>(rect);
 }
 
 }  // namespace eval
