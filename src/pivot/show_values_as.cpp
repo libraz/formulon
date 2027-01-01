@@ -26,79 +26,46 @@ namespace {
 
 using Path = std::vector<std::string>;
 
+Value make_num(double n) {
+  return Value::number(n == 0.0 ? 0.0 : n);  // Excel never renders -0
+}
+
 // One rendered cell as the transforms see it: blank, number or error.
-struct Cell {
-  enum class Kind { Blank, Num, Err };
-  Kind kind = Kind::Blank;
-  double n = 0.0;
-  ErrorCode err = ErrorCode::Null;
-
-  bool blank() const { return kind == Kind::Blank; }
-  bool num() const { return kind == Kind::Num; }
-  bool error() const { return kind == Kind::Err; }
-};
-
-Cell make_num(double n) {
-  Cell c;
-  c.kind = Cell::Kind::Num;
-  c.n = n == 0.0 ? 0.0 : n;  // Excel never renders -0
-  return c;
-}
-
-Cell make_err(ErrorCode e) {
-  Cell c;
-  c.kind = Cell::Kind::Err;
-  c.err = e;
-  return c;
-}
-
-Cell from_value(const Value& v) {
+Value from_value(const Value& v) {
   if (v.is_number()) {
     return make_num(v.as_number());
   }
   if (v.is_error()) {
-    return make_err(v.as_error());
-  }
-  return Cell{};
-}
-
-Value to_value(const Cell& c) {
-  switch (c.kind) {
-    case Cell::Kind::Num:
-      return Value::number(c.n);
-    case Cell::Kind::Err:
-      return Value::error(c.err);
-    case Cell::Kind::Blank:
-      break;
+    return Value::error(v.as_error());
   }
   return Value::blank();
 }
 
 // Blank reads as 0; numbers and errors pass through.
-Cell zero_if_blank(const Cell& c) {
-  return c.blank() ? make_num(0.0) : c;
+Value zero_if_blank(const Value& c) {
+  return c.is_blank() ? make_num(0.0) : c;
 }
 
 // a / b: an error operand wins (a first), a zero or blank divisor is #DIV/0!.
-Cell divide(const Cell& a, const Cell& b) {
-  if (a.error()) {
+Value divide(const Value& a, const Value& b) {
+  if (a.is_error()) {
     return a;
   }
-  if (b.error()) {
+  if (b.is_error()) {
     return b;
   }
-  if (b.blank() || b.n == 0.0) {
-    return make_err(ErrorCode::Div0);
+  if (b.is_blank() || b.as_number() == 0.0) {
+    return Value::error(ErrorCode::Div0);
   }
-  return make_num(a.n / b.n);
+  return make_num(a.as_number() / b.as_number());
 }
 
 /// `c` over its parent's value `pv`; blank when the parent cannot divide.
-Cell share_of_parent(const Cell& c, const Cell& pv) {
-  if (pv.error() || pv.blank() || pv.n == 0.0) {
-    return Cell{};
+Value share_of_parent(const Value& c, const Value& pv) {
+  if (pv.is_error() || pv.is_blank() || pv.as_number() == 0.0) {
+    return Value::blank();
   }
-  return c.error() ? c : make_num(zero_if_blank(c).n / pv.n);
+  return c.is_error() ? c : make_num(zero_if_blank(c).as_number() / pv.as_number());
 }
 
 struct Line {
@@ -315,10 +282,10 @@ std::optional<BaseRef> resolve_base(const PivotTable& table, const PivotDataFiel
 struct Grid {
   const Axis& rows;
   const Axis& cols;
-  std::vector<std::vector<Cell>> n;  // n[row line][col line]
+  std::vector<std::vector<Value>> n;  // n[row line][col line]
 
-  const Cell& at(std::size_t ri, std::size_t ci) const { return n[ri][ci]; }
-  Cell grand() const { return n[rows.grand][cols.grand]; }
+  const Value& at(std::size_t ri, std::size_t ci) const { return n[ri][ci]; }
+  Value grand() const { return n[rows.grand][cols.grand]; }
 };
 
 struct BaseSpec {
@@ -344,28 +311,28 @@ std::size_t other_line_count(const Grid& g, const BaseSpec& s) {
 }
 
 // Cell on the base axis at line `li`, other axis fixed at the current cell.
-Cell base_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci, std::size_t li) {
+Value base_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci, std::size_t li) {
   return s.base.on_row ? g.at(li, ci) : g.at(ri, li);
 }
 
-Cell base_cell_by_path(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci, const Path& q) {
+Value base_cell_by_path(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci, const Path& q) {
   const Axis& ax = s.base.on_row ? g.rows : g.cols;
   const std::optional<std::size_t> li = ax.find(q);
-  return li.has_value() ? base_cell(g, s, ri, ci, *li) : Cell{};
+  return li.has_value() ? base_cell(g, s, ri, ci, *li) : Value::blank();
 }
 
 // Sum of the base-axis cells at the lines in [first, last), left to right; the first error wins, blanks are
 // skipped, and a sum with no value is blank.
 template <class It>
-Cell sum_base_cells(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci, It first, It last) {
-  Cell sum;
+Value sum_base_cells(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci, It first, It last) {
+  Value sum = Value::blank();
   for (; first != last; ++first) {
-    const Cell x = base_cell(g, s, ri, ci, *first);
-    if (x.error()) {
+    const Value x = base_cell(g, s, ri, ci, *first);
+    if (x.is_error()) {
       return x;
     }
-    if (!x.blank()) {
-      sum = sum.blank() ? x : make_num(sum.n + x.n);
+    if (!x.is_blank()) {
+      sum = sum.is_blank() ? x : make_num(sum.as_number() + x.as_number());
     }
   }
   return sum;
@@ -379,9 +346,9 @@ void build_rank_values(const Grid& g, BaseSpec& s) {
     for (std::size_t other = 0; other < others; ++other) {
       std::vector<double>& distinct = s.rank_values[group * others + other];
       for (const std::size_t li : s.siblings.groups[group]) {
-        const Cell x = s.base.on_row ? g.at(li, other) : g.at(other, li);
-        if (x.num() && !std::isnan(x.n)) {
-          distinct.push_back(x.n);
+        const Value x = s.base.on_row ? g.at(li, other) : g.at(other, li);
+        if (x.is_number() && !std::isnan(x.as_number())) {
+          distinct.push_back(x.as_number());
         }
       }
       sort_by_index(distinct, [](double a, double b) { return a < b; });
@@ -391,13 +358,13 @@ void build_rank_values(const Grid& g, BaseSpec& s) {
 }
 
 // Running total, or percent of running total, of the current cell over its siblings up to `pos`.
-Cell running_total_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci,
-                        const std::vector<std::size_t>& sib, std::size_t pos) {
-  Cell run = sum_base_cells(g, s, ri, ci, sib.begin(), sib.begin() + static_cast<std::ptrdiff_t>(pos) + 1);
-  if (run.blank()) {
+Value running_total_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci,
+                         const std::vector<std::size_t>& sib, std::size_t pos) {
+  Value run = sum_base_cells(g, s, ri, ci, sib.begin(), sib.begin() + static_cast<std::ptrdiff_t>(pos) + 1);
+  if (run.is_blank()) {
     run = make_num(0.0);
   }
-  if (s.mode != ShowValuesAs::PercentOfRunningTotal || run.error()) {
+  if (s.mode != ShowValuesAs::PercentOfRunningTotal || run.is_error()) {
     return run;
   }
   // At the base level the total across the base field is the cell with that level collapsed;
@@ -405,39 +372,40 @@ Cell running_total_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::s
   const Axis& ax = s.base.on_row ? g.rows : g.cols;
   const Path& p = ax.lines[s.base.on_row ? ri : ci].path;
   const std::size_t d = s.base.depth;
-  Cell total;
+  Value total = Value::blank();
   if (p.size() == d + 1) {
     total = base_cell_by_path(g, s, ri, ci, Path(p.begin(), p.begin() + static_cast<std::ptrdiff_t>(d)));
   } else {
     total = sum_base_cells(g, s, ri, ci, sib.begin(), sib.end());
   }
-  if (total.blank()) {
-    return Cell{};
+  if (total.is_blank()) {
+    return Value::blank();
   }
-  if (total.error() || total.n == 0.0) {
-    return make_err(ErrorCode::Div0);
+  if (total.is_error() || total.as_number() == 0.0) {
+    return Value::error(ErrorCode::Div0);
   }
-  return make_num(run.n / total.n);
+  return make_num(run.as_number() / total.as_number());
 }
 
 // Rank of `c` among its siblings in sibling group `group`; ties share a rank.
-Cell rank_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci, const Cell& c, std::size_t group) {
-  if (!c.num()) {
-    return Cell{};
+Value rank_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci, const Value& c, std::size_t group) {
+  if (!c.is_number()) {
+    return Value::blank();
   }
   const std::vector<double>& distinct = s.rank_values[group * other_line_count(g, s) + other_line(s, ri, ci)];
   std::size_t rank = 1;
-  if (!std::isnan(c.n)) {
+  const double n = c.as_number();
+  if (!std::isnan(n)) {
     rank += s.mode == ShowValuesAs::RankAscending
-                ? static_cast<std::size_t>(std::lower_bound(distinct.begin(), distinct.end(), c.n) - distinct.begin())
-                : static_cast<std::size_t>(distinct.end() - std::upper_bound(distinct.begin(), distinct.end(), c.n));
+                ? static_cast<std::size_t>(std::lower_bound(distinct.begin(), distinct.end(), n) - distinct.begin())
+                : static_cast<std::size_t>(distinct.end() - std::upper_bound(distinct.begin(), distinct.end(), n));
   }
   return make_num(static_cast<double>(rank));
 }
 
 // Difference / percent difference / percent of a base item.
-Cell base_item_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci, const Cell& c,
-                    const std::vector<std::size_t>& sib, std::size_t pos) {
+Value base_item_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci, const Value& c,
+                     const std::vector<std::size_t>& sib, std::size_t pos) {
   const Axis& ax = s.base.on_row ? g.rows : g.cols;
   const std::size_t cur = s.base.on_row ? ri : ci;
   std::optional<std::size_t> bq;
@@ -446,7 +414,7 @@ Cell base_item_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_
   } else if (s.item == kShowAsBaseNext) {
     bq = pos + 1 < sib.size() ? sib[pos + 1] : cur;
   } else if (s.item_undrawn) {
-    return make_err(ErrorCode::NA);
+    return Value::error(ErrorCode::NA);
   } else if (s.item_label.has_value()) {
     for (const std::size_t li : sib) {
       if (ax.lines[li].path[s.base.depth] == *s.item_label) {
@@ -456,66 +424,68 @@ Cell base_item_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_
     }
     // A named base item this group does not draw, hidden ones included, has no value to compare with.
     if (!bq.has_value()) {
-      return make_err(ErrorCode::NA);
+      return Value::error(ErrorCode::NA);
     }
   }
-  const Cell b = bq.has_value() ? base_cell(g, s, ri, ci, *bq) : Cell{};
+  const Value b = bq.has_value() ? base_cell(g, s, ri, ci, *bq) : Value::blank();
   const bool self = bq.has_value() && *bq == cur;
   if (s.mode == ShowValuesAs::DifferenceFrom) {
     if (self) {
-      return Cell{};
+      return Value::blank();
     }
-    if (c.error()) {
+    if (c.is_error()) {
       return c;
     }
-    if (b.error()) {
+    if (b.is_error()) {
       return b;
     }
-    return make_num(zero_if_blank(c).n - zero_if_blank(b).n);
+    return make_num(zero_if_blank(c).as_number() - zero_if_blank(b).as_number());
   }
   if (self && s.mode == ShowValuesAs::PercentDifferenceFrom) {
-    return Cell{};
+    return Value::blank();
   }
-  if (c.error()) {
+  if (c.is_error()) {
     return c;
   }
-  if (b.blank()) {
-    return Cell{};
+  if (b.is_blank()) {
+    return Value::blank();
   }
-  if (c.blank()) {
-    return make_err(ErrorCode::Null);
+  if (c.is_blank()) {
+    return Value::error(ErrorCode::Null);
   }
-  if (b.error()) {
-    return Cell{};
+  if (b.is_error()) {
+    return Value::blank();
   }
-  if (b.n == 0.0) {
-    return make_err(ErrorCode::Div0);
+  const double divisor = b.as_number();
+  if (divisor == 0.0) {
+    return Value::error(ErrorCode::Div0);
   }
-  return make_num(s.mode == ShowValuesAs::PercentDifferenceFrom ? (c.n - b.n) / b.n : c.n / b.n);
+  const double n = c.as_number();
+  return make_num(s.mode == ShowValuesAs::PercentDifferenceFrom ? (n - divisor) / divisor : n / divisor);
 }
 
-Cell base_mode_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci) {
+Value base_mode_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_t ci) {
   const Axis& ax = s.base.on_row ? g.rows : g.cols;
   const std::size_t cur = s.base.on_row ? ri : ci;
   const Line& line = ax.lines[cur];
   const Path& p = line.path;
   const std::size_t d = s.base.depth;
-  const Cell c = g.at(ri, ci);
+  const Value c = g.at(ri, ci);
   const ShowValuesAs mode = s.mode;
   if (line.kind == Line::Kind::Grand || p.size() <= d) {
-    if (mode == ShowValuesAs::PercentOfRunningTotal && c.error()) {
+    if (mode == ShowValuesAs::PercentOfRunningTotal && c.is_error()) {
       return c;
     }
-    return Cell{};
+    return Value::blank();
   }
   if (mode == ShowValuesAs::PercentOfParent) {
     const Path parent(p.begin(), p.begin() + static_cast<std::ptrdiff_t>(d) + 1);
-    const Cell pv = base_cell_by_path(g, s, ri, ci, parent);
+    const Value pv = base_cell_by_path(g, s, ri, ci, parent);
     return share_of_parent(c, pv);
   }
   const std::size_t group = s.siblings.group_of[cur];
   if (group == SiblingIndex::kNone) {
-    return Cell{};
+    return Value::blank();
   }
   const std::vector<std::size_t>& sib = s.siblings.groups[group];
   const std::size_t pos = s.siblings.pos_of[cur];
@@ -532,7 +502,7 @@ Cell base_mode_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_
   }
 }
 
-Cell parent_axis_cell(const Grid& g, ShowValuesAs mode, std::size_t ri, std::size_t ci) {
+Value parent_axis_cell(const Grid& g, ShowValuesAs mode, std::size_t ri, std::size_t ci) {
   const bool on_row = mode == ShowValuesAs::PercentOfParentRow;
   const Axis& ax = on_row ? g.rows : g.cols;
   const std::size_t cur = on_row ? ri : ci;
@@ -543,15 +513,15 @@ Cell parent_axis_cell(const Grid& g, ShowValuesAs mode, std::size_t ri, std::siz
     parent = ax.find(Path(p.begin(), p.end() - 1));
   }
   if (!parent.has_value()) {
-    return Cell{};
+    return Value::blank();
   }
-  const Cell c = g.at(ri, ci);
-  const Cell pv = on_row ? g.at(*parent, ci) : g.at(ri, *parent);
+  const Value c = g.at(ri, ci);
+  const Value pv = on_row ? g.at(*parent, ci) : g.at(ri, *parent);
   return share_of_parent(c, pv);
 }
 
-Cell transform_cell(const Grid& g, const BaseSpec* base, ShowValuesAs mode, std::size_t ri, std::size_t ci) {
-  const Cell c = g.at(ri, ci);
+Value transform_cell(const Grid& g, const BaseSpec* base, ShowValuesAs mode, std::size_t ri, std::size_t ci) {
+  const Value c = g.at(ri, ci);
   switch (mode) {
     case ShowValuesAs::PercentOfTotal:
       return divide(zero_if_blank(c), g.grand());
@@ -560,19 +530,20 @@ Cell transform_cell(const Grid& g, const BaseSpec* base, ShowValuesAs mode, std:
     case ShowValuesAs::PercentOfCol:
       return divide(zero_if_blank(c), g.at(g.rows.grand, ci));
     case ShowValuesAs::Index: {
-      const Cell x = zero_if_blank(c);
-      const Cell gt = g.grand();
-      const Cell rt = g.at(ri, g.cols.grand);
-      const Cell ct = g.at(g.rows.grand, ci);
-      for (const Cell* e : {&x, &gt, &rt, &ct}) {
-        if (e->error()) {
+      const Value x = zero_if_blank(c);
+      const Value gt = g.grand();
+      const Value rt = g.at(ri, g.cols.grand);
+      const Value ct = g.at(g.rows.grand, ci);
+      for (const Value* e : {&x, &gt, &rt, &ct}) {
+        if (e->is_error()) {
           return *e;
         }
       }
-      if (rt.blank() || ct.blank() || rt.n == 0.0 || ct.n == 0.0) {
-        return make_err(ErrorCode::Div0);
+      if (rt.is_blank() || ct.is_blank() || rt.as_number() == 0.0 || ct.as_number() == 0.0) {
+        return Value::error(ErrorCode::Div0);
       }
-      return make_num(((x.n * gt.n) / rt.n) / ct.n);
+      // A report without a grand total leaves `gt` blank, which multiplies as 0.
+      return make_num(((x.as_number() * zero_if_blank(gt).as_number()) / rt.as_number()) / ct.as_number());
     }
     case ShowValuesAs::PercentOfParentRow:
     case ShowValuesAs::PercentOfParentCol:
@@ -654,7 +625,7 @@ void apply_transforms(const PivotTable& table, const PivotCache& cache, PivotRes
     }
 
     Grid grid{rows, cols, {}};
-    grid.n.assign(rows.lines.size(), std::vector<Cell>(cols.lines.size()));
+    grid.n.assign(rows.lines.size(), std::vector<Value>(cols.lines.size(), Value::blank()));
     for (std::size_t ri = 0; ri < rows.lines.size(); ++ri) {
       for (std::size_t ci = 0; ci < cols.lines.size(); ++ci) {
         if (const Value* v = slot(result, df_idx, rows.lines[ri], cols.lines[ci]); v != nullptr) {
@@ -671,7 +642,7 @@ void apply_transforms(const PivotTable& table, const PivotCache& cache, PivotRes
         if (v == nullptr) {
           continue;
         }
-        *v = to_value(transform_cell(grid, base.has_value() ? &*base : nullptr, mode, ri, ci));
+        *v = transform_cell(grid, base.has_value() ? &*base : nullptr, mode, ri, ci);
       }
     }
   }
