@@ -863,6 +863,11 @@ Value eval_countblank_lazy(const parser::AstNode& call, Arena& arena, const Func
     return value_array_refusal(rows, cols, 1U, 1U, arena);
   };
   double total = 0.0;
+  // A rectangle of `declared` cells counts every one that `cells`, its read cells, does not fill.
+  const auto count_rect_blanks = [&](const std::vector<Value>& cells, double declared) {
+    const auto filled = std::count_if(cells.begin(), cells.end(), [&](const Value& v) { return !is_empty(v); });
+    total += declared - static_cast<double>(filled);
+  };
   // A value with no rectangle behind it counts its empty elements.
   const auto count_value_blanks = [&](const Value& v) {
     if (v.is_array()) {
@@ -916,15 +921,8 @@ Value eval_countblank_lazy(const parser::AstNode& call, Arena& arena, const Func
                               deref_cells(ref, /*allow_span3d=*/false, arena, registry, ctx, ReadCount::kCounted),
                               Value::error);
         const RefArea& area = ref.as_ref().areas[0];
-        double occupied = 0.0;
-        for (const Value& cell : read.cells) {
-          if (!is_empty(cell)) {
-            occupied += 1.0;
-          }
-        }
-        total += static_cast<double>(area.row_last - area.row_first + 1U) *
-                     static_cast<double>(area.col_last - area.col_first + 1U) -
-                 occupied;
+        count_rect_blanks(read.cells, static_cast<double>(area.row_last - area.row_first + 1U) *
+                                          static_cast<double>(area.col_last - area.col_first + 1U));
         continue;
       }
       if (ref.is_ref() && (ref.ref_form() == RefForm::kUnion || ref.ref_form() == RefForm::kSpan3D)) {
@@ -950,13 +948,7 @@ Value eval_countblank_lazy(const parser::AstNode& call, Arena& arena, const Func
       if (static_reference_shape(node, ctx, &declared_rows, &declared_cols)) {
         declared = std::max(declared, static_cast<double>(declared_rows) * static_cast<double>(declared_cols));
       }
-      double occupied = 0.0;
-      for (const Value& cell : cells) {
-        if (!is_empty(cell)) {
-          occupied += 1.0;
-        }
-      }
-      total += declared - occupied;
+      count_rect_blanks(cells, declared);
       continue;
     }
     const Value v = eval_node(node, arena, registry, ctx);
