@@ -463,9 +463,8 @@ Expected<void, Error> remap_range_style(Sheet& sheet, const StyleRect& rect, con
   std::vector<CapturedCell> owned = stored_cells(sheet, rect);
   owned.erase(std::remove_if(owned.begin(), owned.end(), [](const CapturedCell& cell) { return !cell.explicit_xf; }),
               owned.end());
-  sort_by_index(owned, [](const CapturedCell& a, const CapturedCell& b) {
-    return a.row != b.row ? a.row < b.row : a.col < b.col;
-  });
+  sort_by_index(owned,
+                [](const CapturedCell& a, const CapturedCell& b) { return cell_less({a.row, a.col}, {b.row, b.col}); });
   std::vector<std::uint32_t> run_rows;
   for (const auto& [row, cells] : sheet.rows()) {
     if (row >= rect.first_row && row <= rect.last_row && cells.run_count_in(rect.first_col, col_end) != 0U) {
