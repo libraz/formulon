@@ -92,6 +92,30 @@ PivotTable build_region_product_table(Aggregation aggregation) {
 
 // A filter on the outer field ranks whole regions by their own total and
 
+TEST(PivotEvaluator, CountFilterKeepsEveryItemTiedWithTheLastOne) {
+  const PivotCache cache =
+      build_region_product_cache({{"A", "x", 30.0}, {"B", "x", 20.0}, {"C", "x", 20.0}, {"D", "x", 10.0}});
+  const auto kept = [&](FilterType type, double count) {
+    PivotTable table = build_region_product_table(Aggregation::Sum);
+    table.mutable_fields()[1].axis = PivotAxis::None;
+    table.mutable_row_field_order() = {0};
+    table.mutable_active_filters().push_back(decoded_filter(0, type, count));
+    std::string labels;
+    const auto result = evaluate(table, cache);
+    EXPECT_TRUE(static_cast<bool>(result));
+    if (result) {
+      for (const auto& row : result.value().rows) {
+        labels += row.label;
+      }
+    }
+    return labels;
+  };
+  EXPECT_EQ(kept(FilterType::ValueTop10, 1.0), "A");
+  EXPECT_EQ(kept(FilterType::ValueTop10, 2.0), "ABC");
+  EXPECT_EQ(kept(FilterType::ValueTop10, 3.0), "ABC");
+  EXPECT_EQ(kept(FilterType::ValueBottomCount, 2.0), "BCD");
+}
+
 TEST(PivotEvaluator, AuthoredTopCountKeepsTheHighestScoringLeaf) {
   PivotCache cache = build_basic_cache();
   PivotTable table = build_sum_amount_table(/*row=*/{0}, /*col=*/{});

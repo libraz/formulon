@@ -813,11 +813,14 @@ std::optional<std::vector<bool>> build_value_filter_keep(const PivotFilter& f, c
     }
     const double target = count ? std::floor(requested) : (percent ? total * requested / 100.0 : requested);
     double running = 0.0;
+    double last_kept = 0.0;
     for (const std::uint32_t idx : order) {
-      if (idx != order.front() && running >= target) {
+      // A count keeps every item tied with the last one it reaches.
+      if (idx != order.front() && running >= target && !(count && axis.scores[idx] == last_kept)) {
         break;
       }
       keep[idx] = true;
+      last_kept = axis.scores[idx];
       running += count ? 1.0 : axis.scores[idx];
     }
     return keep;
