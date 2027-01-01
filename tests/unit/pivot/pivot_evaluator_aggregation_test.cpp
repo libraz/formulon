@@ -30,6 +30,18 @@ using test::build_sum_amount_table;
 using test::owned_text;
 using test::row_index;
 
+// The aggregation of `values`, held inline by one record each.
+Value apply_aggregation(Aggregation aggregation, const std::vector<Value>& values) {
+  PivotCache cache;
+  cache.mutable_fields().push_back(PivotCacheField{"Value", {}});
+  for (const Value& value : values) {
+    PivotCacheRecord record;
+    record.cells.push_back(value);
+    cache.mutable_records().push_back(std::move(record));
+  }
+  return apply_record_aggregation(aggregation, cache, identity_indices(values.size()), 0);
+}
+
 // ---------------------------------------------------------------------------
 // 14b. Count / CountNumbers classify cells, so a source error never becomes
 //      the count -- at the leaf, at the subtotal, or at the grand total
@@ -836,28 +848,33 @@ TEST(PivotAggregator, BorrowedRecordViewsPreserveFirstErrorsAndSparseBlankSemant
 
   PivotResult result;
   const std::vector<std::size_t> empty_indices;
-  const Value sparse_blank = aggregate_records_or_blank(Aggregation::Sum, cache, empty_indices, 0, result);
+  const Value sparse_blank =
+      aggregate_records_or_blank(Aggregation::Sum, cache, RecordIndexView(empty_indices), 0, result);
   EXPECT_TRUE(sparse_blank.is_blank());
   const std::vector<std::size_t> one_blank{3};
-  const Value one_blank_result = aggregate_records_or_blank(Aggregation::Sum, cache, one_blank, 0, result);
+  const Value one_blank_result =
+      aggregate_records_or_blank(Aggregation::Sum, cache, RecordIndexView(one_blank), 0, result);
   EXPECT_TRUE(one_blank_result.is_blank());
   const std::vector<std::size_t> blank_and_text{3, 2};
-  const Value text_result = aggregate_records_or_blank(Aggregation::Sum, cache, blank_and_text, 0, result);
+  const Value text_result =
+      aggregate_records_or_blank(Aggregation::Sum, cache, RecordIndexView(blank_and_text), 0, result);
   ASSERT_TRUE(text_result.is_number());
   EXPECT_EQ(text_result.as_number(), 0.0);
 
   const std::vector<std::size_t> boolean_only{1};
-  const Value boolean_result = aggregate_records_or_blank(Aggregation::Sum, cache, boolean_only, 0, result);
+  const Value boolean_result =
+      aggregate_records_or_blank(Aggregation::Sum, cache, RecordIndexView(boolean_only), 0, result);
   ASSERT_TRUE(boolean_result.is_number());
   EXPECT_EQ(boolean_result.as_number(), 0.0);
 
   const std::vector<std::size_t> errors{4, 5};
-  const Value error_result = aggregate_records_or_blank(Aggregation::Sum, cache, errors, 0, result);
+  const Value error_result = aggregate_records_or_blank(Aggregation::Sum, cache, RecordIndexView(errors), 0, result);
   ASSERT_TRUE(error_result.is_error());
   EXPECT_EQ(error_result.as_error(), ErrorCode::NA);
 
   const std::vector<std::size_t> invalid_index{std::numeric_limits<std::size_t>::max()};
-  EXPECT_TRUE(aggregate_records_or_blank(Aggregation::Sum, cache, invalid_index, 0, result).is_blank());
+  EXPECT_TRUE(
+      aggregate_records_or_blank(Aggregation::Sum, cache, RecordIndexView(invalid_index), 0, result).is_blank());
 }
 
 TEST(PivotAggregator, SumResultModePreservesItsZeroSeed) {
@@ -869,9 +886,11 @@ TEST(PivotAggregator, SumResultModePreservesItsZeroSeed) {
   const std::vector<std::size_t> only_record{0};
 
   PivotResult record_sum_result;
-  const Value record_sum = aggregate_records_or_blank(Aggregation::Sum, cache, only_record, 0, record_sum_result);
+  const Value record_sum =
+      aggregate_records_or_blank(Aggregation::Sum, cache, RecordIndexView(only_record), 0, record_sum_result);
   record_sum_result.sum_totals_as_state = true;
-  const Value state_sum = aggregate_records_or_blank(Aggregation::Sum, cache, only_record, 0, record_sum_result);
+  const Value state_sum =
+      aggregate_records_or_blank(Aggregation::Sum, cache, RecordIndexView(only_record), 0, record_sum_result);
 
   ASSERT_TRUE(record_sum.is_number());
   ASSERT_TRUE(state_sum.is_number());

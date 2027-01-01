@@ -39,7 +39,7 @@ namespace {
 // A non-finite aggregate is #NUM!, as Excel reports it.
 Value finite_number(double value);
 
-/// Accumulator behind every non-Sum aggregation. A leaf adds its records in
+/// Accumulator behind every record aggregation. A leaf adds its records in
 /// source order with Excel's per-step snap; a total across both axes combines
 /// the per-row states raw (no snap, no flush).
 class AggregateState {
@@ -181,26 +181,6 @@ class AggregateState {
   double s2_ = 0.0;
 };
 
-/// Borrowed source of Values. `each` visits cache records or an
-/// already-materialized vector in order; aggregation never stores a visited
-/// Value beyond the current synchronous pass.
-struct ValueInputView {
-  const void* context = nullptr;
-  void (*each)(const void* context, FunctionRef<void(const Value&)> visit) = nullptr;
-};
-
-void vector_value_each(const void* context, FunctionRef<void(const Value&)> visit) {
-  for (const Value& value : *static_cast<const std::vector<Value>*>(context)) {
-    visit(value);
-  }
-}
-
-struct RecordValueContext {
-  const PivotCache* cache = nullptr;
-  const RecordIndexView* records = nullptr;
-  std::uint32_t field_index = 0;
-};
-
 Value record_cell(const PivotCache& cache, std::size_t record_index, std::uint32_t field_index) {
   if (record_index >= cache.records().size()) {
     return Value::blank();
@@ -208,20 +188,15 @@ Value record_cell(const PivotCache& cache, std::size_t record_index, std::uint32
   return cell_value(cache, cache.records()[record_index], field_index);
 }
 
-void record_value_each(const void* context, FunctionRef<void(const Value&)> visit) {
-  const auto& source = *static_cast<const RecordValueContext*>(context);
-  auto cell = [&](std::size_t record) { visit(record_cell(*source.cache, record, source.field_index)); };
-  source.records->for_each_record(cell);
+void add_records(AggregateState& state, const PivotCache& cache, const RecordIndexView& records,
+                 std::uint32_t field_index) {
+  auto add = [&](std::size_t record) { state.add(record_cell(cache, record, field_index)); };
+  records.for_each_record(add);
 }
 
-ValueInputView vector_value_view(const std::vector<Value>& values) {
-  return ValueInputView{&values, &vector_value_each};
-}
-
-ValueInputView record_value_view(const PivotCache& cache, const RecordIndexView& records, std::uint32_t field_index,
-                                 RecordValueContext& context) {
-  context = RecordValueContext{&cache, &records, field_index};
-  return ValueInputView{&context, &record_value_each};
+// A Sum of records reads as added from +0, so it never shows -0.
+Value without_negative_zero(const Value& value) {
+  return value.is_number() ? Value::number(value.as_number() + 0.0) : value;
 }
 
 // A non-finite aggregate is #NUM!, as Excel reports it.
@@ -232,56 +207,14 @@ Value finite_number(double value) {
   return Value::number(value);
 }
 
-Value aggregate_sum(const ValueInputView& values, bool blank_if_all_blank = false) {
-  double sum = 0.0;
-  bool any_non_blank = false;
-  Value error = Value::blank();
-  auto add = [&](const Value& value) {
-    if (error.is_error()) {
-      return;
-    }
-    if (blank_if_all_blank && !value.is_blank()) {
-      any_non_blank = true;
-    }
-    if (value.is_error()) {
-      error = value;
-      return;
-    }
-    if (const std::optional<double> number = numeric_aggregate_value(value); number.has_value()) {
-      sum = snapped_add(*number, sum);
-    }
-  };
-  values.each(values.context, add);
-  if (error.is_error()) {
-    return error;
-  }
-  if (blank_if_all_blank && !any_non_blank) {
-    return Value::blank();
-  }
-  return finite_number(sum);
-}
-
-Value apply_value_aggregation(Aggregation aggregation, const ValueInputView& values) {
-  if (aggregation == Aggregation::Sum) {
-    return aggregate_sum(values);
-  }
-  AggregateState state(aggregation);
-  auto add = [&](const Value& value) { state.add(value); };
-  values.each(values.context, add);
-  return state.finish();
-}
-
 }  // namespace
-
-Value apply_aggregation(Aggregation aggregation, const std::vector<Value>& values) {
-  return apply_value_aggregation(aggregation, vector_value_view(values));
-}
 
 Value apply_record_aggregation(Aggregation aggregation, const PivotCache& cache, const RecordIndexView& records,
                                std::uint32_t field_index) {
-  RecordValueContext context;
-  const ValueInputView values = record_value_view(cache, records, field_index, context);
-  return apply_value_aggregation(aggregation, values);
+  AggregateState state(aggregation);
+  add_records(state, cache, records, field_index);
+  const Value value = state.finish();
+  return aggregation == Aggregation::Sum ? without_negative_zero(value) : value;
 }
 
 Value apply_record_aggregation(Aggregation aggregation, const PivotCache& cache,
@@ -332,24 +265,13 @@ Value aggregate_records_or_blank(Aggregation aggregation, const PivotCache& cach
   if (records.empty()) {
     return Value::blank();
   }
-  if (aggregation == Aggregation::Sum && !result.sum_totals_as_state) {
-    RecordValueContext context;
-    const ValueInputView values = record_value_view(cache, records, field_index, context);
-    return aggregate_sum(values, /*blank_if_all_blank=*/true);
-  }
   AggregateState state(aggregation);
-  auto add = [&](std::size_t record) { state.add(record_cell(cache, record, field_index)); };
-  records.for_each_record(add);
+  add_records(state, cache, records, field_index);
   if (state.all_blank()) {
     return Value::blank();
   }
-  return state.finish();
-}
-
-Value aggregate_records_or_blank(Aggregation aggregation, const PivotCache& cache,
-                                 const std::vector<std::size_t>& records, std::uint32_t field_index,
-                                 PivotResult& result) {
-  return aggregate_records_or_blank(aggregation, cache, RecordIndexView(records), field_index, result);
+  const Value value = state.finish();
+  return aggregation == Aggregation::Sum && !result.sum_totals_as_state ? without_negative_zero(value) : value;
 }
 
 namespace {

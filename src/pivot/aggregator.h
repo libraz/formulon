@@ -86,14 +86,11 @@ inline std::vector<std::size_t> identity_indices(std::size_t count) {
   return indices;
 }
 
-/// Applies the named aggregation to `values`. The dispatch handles
-/// blank-skip, error-propagation (arithmetic aggregations only, see
-/// above), and the Excel-specific empty-set semantics (e.g. MAX over an
-/// all-text group returns 0).
-Value apply_aggregation(Aggregation agg, const std::vector<Value>& values);
-
-/// Applies an aggregation directly to cache records addressed by `records`.
-/// The view is borrowed and the returned value is fully materialized.
+/// Applies the named aggregation to the cache records addressed by `records`.
+/// The dispatch handles blank-skip, error-propagation (arithmetic aggregations
+/// only, see above), and the Excel-specific empty-set semantics (e.g. MAX over
+/// an all-text group returns 0). The view is borrowed and the returned value is
+/// fully materialized.
 Value apply_record_aggregation(Aggregation agg, const PivotCache& cache, const RecordIndexView& records,
                                std::uint32_t field_index);
 Value apply_record_aggregation(Aggregation agg, const PivotCache& cache, const std::vector<std::size_t>& records,
@@ -147,9 +144,6 @@ void combine_totals_from_cells(const PivotTable& table, PivotResult& result, con
 /// normal aggregation identities and error semantics apply.
 Value aggregate_records_or_blank(Aggregation aggregation, const PivotCache& cache, const RecordIndexView& records,
                                  std::uint32_t field_index, PivotResult& result);
-Value aggregate_records_or_blank(Aggregation aggregation, const PivotCache& cache,
-                                 const std::vector<std::size_t>& records, std::uint32_t field_index,
-                                 PivotResult& result);
 
 /// Statistics a custom subtotal reads in a 2-D combination but no function above it keeps.
 struct MissingStats {
