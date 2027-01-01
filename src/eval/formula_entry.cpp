@@ -24,6 +24,7 @@
 #include "utils/arena.h"
 #include "utils/double_parse.h"
 #include "utils/formula_text.h"
+#include "utils/function_ref.h"
 #include "utils/index_sort.h"
 #include "utils/strings.h"
 #include "utils/text_ops.h"
@@ -144,12 +145,19 @@ parser::OwnName own_entry_name(const void* ctx, parser::EnteredNameKind kind, st
   if (unbound.empty() && entry.loaded_in.has_value()) {
     unbound = entered_builtin_defined_name(*entry.loaded_in, typed);
   }
+  // A stored exact spelling wins over the built-in one.
+  const auto reached_in = [&](std::int32_t scope) -> std::string_view {
+    for (const bool builtin : {false, reaches_builtin}) {
+      if (const std::string_view name = reached(scope, builtin); !name.empty()) {
+        return name;
+      }
+    }
+    return {};
+  };
   if (sheet == "[0]") {
     // This workbook's own book: workbook scope, else the lowest sheet's local.
-    for (const bool builtin : {false, reaches_builtin}) {
-      if (const std::string_view name = reached(-1, builtin); !name.empty()) {
-        return {name, true};
-      }
+    if (const std::string_view name = reached_in(-1); !name.empty()) {
+      return {name, true};
     }
     for (const bool builtin : {false, reaches_builtin}) {
       for (std::size_t scope = 0; scope < book.sheet_count(); ++scope) {
@@ -163,15 +171,11 @@ parser::OwnName own_entry_name(const void* ctx, parser::EnteredNameKind kind, st
   if (!sheet.empty()) {
     const std::size_t qualifier = book.sheet_index_by_name(sheet);
     if (qualifier != Workbook::kNoSheet) {
-      for (const bool builtin : {false, reaches_builtin}) {
-        if (const std::string_view name = reached(static_cast<std::int32_t>(qualifier), builtin); !name.empty()) {
-          return {name};
-        }
+      if (const std::string_view name = reached_in(static_cast<std::int32_t>(qualifier)); !name.empty()) {
+        return {name};
       }
-      for (const bool builtin : {false, reaches_builtin}) {
-        if (const std::string_view name = reached(-1, builtin); !name.empty()) {
-          return {name, true};
-        }
+      if (const std::string_view name = reached_in(-1); !name.empty()) {
+        return {name, true};
       }
     }
     return {unbound};
@@ -315,21 +319,45 @@ std::uint32_t prefix_units(std::string_view text, std::string_view body) {
   return utf16_units_in(text.substr(0, text.size() - body.size()));
 }
 
-// The call in `node` that takes `arg` as one of its arguments.
-const AstNode* call_taking(const AstNode& node, const AstNode* arg) {
-  if (node.kind() == parser::NodeKind::Call) {
-    for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
-      if (&node.as_call_arg(i) == arg) {
-        return &node;
-      }
-    }
+// `code` over `range` of the body of `formula`, placed in `formula`.
+ParseFailure refuse_at(std::string_view formula, ParseErrorCode code, parser::TextRange range) {
+  return shift_parse_failure(failure_at(code, range), prefix_units(formula, strip_formula_prefix(formula)));
+}
+
+// Writes `refused` to `*failure` when it holds a refusal, and says whether it did.
+bool refuse(const std::optional<ParseFailure>& refused, ParseFailure* failure) {
+  if (refused.has_value()) {
+    *failure = *refused;
+  }
+  return refused.has_value();
+}
+
+// The first node under `node`, `node` included and ahead of its children, that `matches` holds for, or nullptr.
+const AstNode* first_node(const AstNode& node, FunctionRef<bool(const AstNode&)> matches) {
+  if (matches(node)) {
+    return &node;
   }
   const AstNode* hit = nullptr;
   parser::any_child_node(node, [&](const AstNode& child) {
-    hit = call_taking(child, arg);
+    hit = first_node(child, matches);
     return hit != nullptr;
   });
   return hit;
+}
+
+// The call in `root` that takes `arg` as one of its arguments.
+const AstNode* call_taking(const AstNode& root, const AstNode* arg) {
+  const auto takes = [arg](const AstNode& node) {
+    if (node.kind() == parser::NodeKind::Call) {
+      for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
+        if (&node.as_call_arg(i) == arg) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  return first_node(root, takes);
 }
 
 // AST of formula body `src` (no leading '=') as entry accepts it, or nullptr
@@ -342,47 +370,40 @@ const AstNode* call_taking(const AstNode& node, const AstNode* arg) {
 // The grammar entry parses in: a cell formula's, or a defined-name body's.
 using EntryParse = AstNode* (*)(std::string_view, Arena&, ParseFailure*);
 
-// The first LET or LAMBDA under `node`, `node` included, that binds a name twice under defined-name identity (case
+// The first LET or LAMBDA under `root`, `root` included, that binds a name twice under defined-name identity (case
 // beyond ASCII, width); nullptr when there is none.
-const AstNode* find_name_bound_twice(const AstNode& node) {
-  const bool let = node.kind() == parser::NodeKind::LetBinding;
-  const std::uint32_t count = let                                       ? node.as_let_binding_count()
-                              : node.kind() == parser::NodeKind::Lambda ? node.as_lambda_param_count()
-                                                                        : 0U;
-  const auto name = [&](std::uint32_t i) { return let ? node.as_let_binding_name(i) : node.as_lambda_param(i); };
-  for (std::uint32_t i = 1; i < count; ++i) {
-    for (std::uint32_t j = 0; j < i; ++j) {
-      if (parser::same_param_name(name(j), name(i))) {
-        return &node;
+const AstNode* find_name_bound_twice(const AstNode& root) {
+  const auto binds_twice = [](const AstNode& node) {
+    const bool let = node.kind() == parser::NodeKind::LetBinding;
+    const std::uint32_t count = let                                       ? node.as_let_binding_count()
+                                : node.kind() == parser::NodeKind::Lambda ? node.as_lambda_param_count()
+                                                                          : 0U;
+    const auto name = [&](std::uint32_t i) { return let ? node.as_let_binding_name(i) : node.as_lambda_param(i); };
+    for (std::uint32_t i = 1; i < count; ++i) {
+      for (std::uint32_t j = 0; j < i; ++j) {
+        if (parser::same_param_name(name(j), name(i))) {
+          return true;
+        }
       }
     }
-  }
-  const AstNode* hit = nullptr;
-  parser::any_child_node(node, [&](const AstNode& child) {
-    hit = find_name_bound_twice(child);
-    return hit != nullptr;
-  });
-  return hit;
+    return false;
+  };
+  return first_node(root, binds_twice);
 }
 
-// The first number under `node`, `node` included, whose leading digit lies above the decimal exponent Excel accepts
+// The first number under `root`, `root` included, whose leading digit lies above the decimal exponent Excel accepts
 // on entry (9.99999999999999E+307 is the largest literal it takes); nullptr when there is none.
-const AstNode* find_number_past_entry_range(const AstNode& node) {
+const AstNode* find_number_past_entry_range(const AstNode& root) {
   static const double kSmallestPast = [] {
     double floor = 0.0;
     parse_excel_decimal("1E308", &floor);
     return floor;
   }();
-  if (node.kind() == parser::NodeKind::Literal && node.as_literal().is_number() &&
-      std::fabs(node.as_literal().as_number()) >= kSmallestPast) {
-    return &node;
-  }
-  const AstNode* hit = nullptr;
-  parser::any_child_node(node, [&](const AstNode& child) {
-    hit = find_number_past_entry_range(child);
-    return hit != nullptr;
-  });
-  return hit;
+  const auto past_range = [](const AstNode& node) {
+    return node.kind() == parser::NodeKind::Literal && node.as_literal().is_number() &&
+           std::fabs(node.as_literal().as_number()) >= kSmallestPast;
+  };
+  return first_node(root, past_range);
 }
 
 // `root`, entry-parsed from `src`, or nullptr with `*failure` set when a refusal of `diagnose_entry` applies.
@@ -508,9 +529,8 @@ std::optional<ParseFailure> refused_typed_table_reference(std::string_view formu
   if (ref == nullptr) {
     return std::nullopt;
   }
-  return shift_parse_failure(
-      failure_at(ParseErrorCode::InvalidReference, own_name_range(body, *ref, ref->as_structured_ref_table(), false)),
-      prefix_units(formula, body));
+  return refuse_at(formula, ParseErrorCode::InvalidReference,
+                   own_name_range(body, *ref, ref->as_structured_ref_table(), false));
 }
 
 // The refusal of typed cell `formula` text holding a name that opens with an
@@ -527,9 +547,8 @@ std::optional<ParseFailure> refused_typed_r1c1_name(std::string_view formula, co
                                 : node->kind() == parser::NodeKind::NameRef ? node->as_name()
                                                                             : node->as_external_ref_name();
   const std::string_view body = strip_formula_prefix(formula);
-  return shift_parse_failure(failure_at(ParseErrorCode::InvalidReference,
-                                        own_name_range(body, *node, name, node->kind() != parser::NodeKind::Call)),
-                             prefix_units(formula, body));
+  return refuse_at(formula, ParseErrorCode::InvalidReference,
+                   own_name_range(body, *node, name, node->kind() != parser::NodeKind::Call));
 }
 
 // The refusal of typed `formula` text whose first reference to a sheet `refused(book, sheet)` holds for. `root` as
@@ -540,8 +559,7 @@ std::optional<ParseFailure> refused_sheet_reference(std::string_view formula, co
   if (ref == nullptr) {
     return std::nullopt;
   }
-  return shift_parse_failure(failure_at(ParseErrorCode::InvalidReference, ref->range()),
-                             prefix_units(formula, strip_formula_prefix(formula)));
+  return refuse_at(formula, ParseErrorCode::InvalidReference, ref->range());
 }
 
 // A chartsheet named as the sheet of a cell reference: Excel stores no formula that reads one.
@@ -591,8 +609,7 @@ std::optional<ParseFailure> refused_builtin_name(std::string_view formula, const
   if (name == nullptr) {
     return std::nullopt;
   }
-  const std::string_view body = strip_formula_prefix(formula);
-  return shift_parse_failure(failure_at(code, name->range()), prefix_units(formula, body));
+  return refuse_at(formula, code, name->range());
 }
 
 // Whether `node` holds a one-column data or this-row reference, `T[x]` or `T[@x]`, to a table of
@@ -685,17 +702,10 @@ const AstNode* parse_entered_formula(std::string_view caller, std::string_view f
   return root;
 }
 
-// The first LAMBDA under `node`, `node` included; nullptr when there is none.
-const AstNode* find_lambda(const AstNode& node) {
-  if (node.kind() == parser::NodeKind::Lambda) {
-    return &node;
-  }
-  const AstNode* hit = nullptr;
-  parser::any_child_node(node, [&](const AstNode& child) {
-    hit = find_lambda(child);
-    return hit != nullptr;
-  });
-  return hit;
+// The first LAMBDA under `root`, `root` included; nullptr when there is none.
+const AstNode* find_lambda(const AstNode& root) {
+  const auto is_lambda = [](const AstNode& node) { return node.kind() == parser::NodeKind::Lambda; };
+  return first_node(root, is_lambda);
 }
 
 // Entry of `formula` stored outside a cell, parsed by `parse`; with
@@ -708,12 +718,8 @@ EntryResult enter_outside_cell(const Workbook& book, EnteredSpellings& spellings
   }
   // The parser skips one '=' of its own, so a second one is refused here.
   PreparedFormula typed;
-  if (const std::optional<ParseFailure> refused = refused_entry_text(formula, book, &typed)) {
-    *failure = *refused;
-    return EntryResult::kRefused;
-  }
-  if (const std::optional<ParseFailure> refused = refused_builtin_name(formula, typed.root, book, Workbook::kNoSheet)) {
-    *failure = *refused;
+  if (refuse(refused_entry_text(formula, book, &typed), failure) ||
+      refuse(refused_builtin_name(formula, typed.root, book, Workbook::kNoSheet), failure)) {
     return EntryResult::kRefused;
   }
   if (has_entered_cell_shaped_param(formula)) {
@@ -726,8 +732,7 @@ EntryResult enter_outside_cell(const Workbook& book, EnteredSpellings& spellings
     return EntryResult::kRefused;
   }
   if (const AstNode* lambda = refuse_lambda && typed.root != nullptr ? find_lambda(*typed.root) : nullptr) {
-    *failure = shift_parse_failure(failure_at(ParseErrorCode::EntryLambdaInRule, lambda->range()),
-                                   prefix_units(formula, strip_formula_prefix(formula)));
+    *failure = refuse_at(formula, ParseErrorCode::EntryLambdaInRule, lambda->range());
     return EntryResult::kRefused;
   }
   *stored = parser::order_area_corners(spell_entered_names_in(book, spellings, Workbook::kNoSheet, parsed.text));
@@ -781,16 +786,9 @@ EntryResult enter_cell_formula(const Workbook& book, EnteredSpellings& spellings
     return EntryResult::kInvalidUtf8;
   }
   PreparedFormula typed;
-  if (const std::optional<ParseFailure> refused = refused_entry_text(formula, book, &typed)) {
-    *failure = *refused;
-    return EntryResult::kRefused;
-  }
-  if (const std::optional<ParseFailure> refused = refused_typed_r1c1_name(formula, typed.root, book)) {
-    *failure = *refused;
-    return EntryResult::kRefused;
-  }
-  if (const std::optional<ParseFailure> refused = refused_builtin_name(formula, typed.root, book, sheet)) {
-    *failure = *refused;
+  if (refuse(refused_entry_text(formula, book, &typed), failure) ||
+      refuse(refused_typed_r1c1_name(formula, typed.root, book), failure) ||
+      refuse(refused_builtin_name(formula, typed.root, book, sheet), failure)) {
     return EntryResult::kRefused;
   }
   const std::string bound = parser::bind_quoted_span_names(book.bind_entered_structured_refs(formula, sheet, row, col));
