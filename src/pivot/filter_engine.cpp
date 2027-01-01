@@ -792,36 +792,10 @@ std::optional<std::vector<bool>> build_value_filter_keep(const PivotFilter& f, c
   const auto by_score = [&](std::uint32_t lhs, std::uint32_t rhs) {
     return top ? axis.scores[lhs] > axis.scores[rhs] : axis.scores[lhs] < axis.scores[rhs];
   };
-  if (f.type == FilterType::ValueTop10 || f.type == FilterType::ValueBottomCount) {
-    // Saturate the count rather than narrow it blind: a count past the axis keeps
-    // every leaf, 0 still keeps the first leaf, and a negative count or NaN
-    // keeps none.
-    const double requested = filter_number_value(f);
-    const std::size_t top_n =
-        requested >= 0.0 ? std::max<std::size_t>(1U, index_from_double(requested, n + 1U).value_or(n)) : 0U;
-    // All-blank leaves sink to the bottom of the ranking regardless of N or
-    // direction, so a Bottom-N filter never picks a blank as one of its
-    // "lowest" items.
-    const auto ranked = [&](std::uint32_t lhs, std::uint32_t rhs) {
-      if (axis.all_blank[lhs] != axis.all_blank[rhs]) {
-        return !axis.all_blank[lhs];
-      }
-      return by_score(lhs, rhs);
-    };
-    std::vector<std::uint32_t> order;
-    sorted_index_order(order, static_cast<std::uint32_t>(n), make_index_less(ranked));
-    const std::size_t k = std::min(top_n, n);
-    for (std::size_t i = 0; i < k; ++i) {
-      if (!axis.all_blank[order[i]]) {
-        keep[order[i]] = true;
-      }
-    }
-    return keep;
-  }
-  if (f.type == FilterType::ValueTopPercent || f.type == FilterType::ValueBottomPercent ||
-      f.type == FilterType::ValueTopSum || f.type == FilterType::ValueBottomSum) {
-    // All-blank leaves never contribute and never survive, matching the
-    // count types.
+  const bool count = f.type == FilterType::ValueTop10 || f.type == FilterType::ValueBottomCount;
+  const bool percent = f.type == FilterType::ValueTopPercent || f.type == FilterType::ValueBottomPercent;
+  if (count || percent || f.type == FilterType::ValueTopSum || f.type == FilterType::ValueBottomSum) {
+    // All-blank leaves never contribute and never survive, in either direction.
     std::vector<std::uint32_t> order;
     order.reserve(n);
     double total = 0.0;
@@ -832,20 +806,19 @@ std::optional<std::vector<bool>> build_value_filter_keep(const PivotFilter& f, c
       }
     }
     sort_index_order(order, make_index_less(by_score));
-    const double target = filter_number_value(f);
-    const bool percent = f.type == FilterType::ValueTopPercent || f.type == FilterType::ValueBottomPercent;
-    const double threshold = percent ? total * target / 100.0 : target;
-    // An amount of 0 still keeps the first ranked item; a negative one keeps none.
-    if (!(target >= 0.0)) {
+    const double requested = filter_number_value(f);
+    // An amount of 0 still keeps the first ranked item; a negative one or NaN keeps none.
+    if (!(requested >= 0.0)) {
       return keep;
     }
+    const double target = count ? std::floor(requested) : (percent ? total * requested / 100.0 : requested);
     double running = 0.0;
     for (const std::uint32_t idx : order) {
-      if (idx != order.front() && running >= threshold) {
+      if (idx != order.front() && running >= target) {
         break;
       }
       keep[idx] = true;
-      running += axis.scores[idx];
+      running += count ? 1.0 : axis.scores[idx];
     }
     return keep;
   }
