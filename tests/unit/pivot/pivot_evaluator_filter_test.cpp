@@ -1,14 +1,17 @@
 // Evaluator value-filter compaction and leaf-index invariants.
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "pivot/filter_engine.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_evaluator.h"
 #include "pivot/pivot_layout.h"
@@ -149,6 +152,265 @@ TEST(PivotEvaluator, ValueTop10FilterSaturatesOutOfDomainCounts) {
   EXPECT_EQ(rows_kept(4.0), 4U);
   // And an ordinary count still ranks.
   EXPECT_EQ(rows_kept(2.0), 2U);
+}
+
+// The items a filter on the innermost row field keeps, as "K01 K02". `amounts` holds the amount of each item K01, K02,
+// ... per outer item, NaN for one without a record; one outer item is left out of the report, more are listed as R1,
+// R2, ...
+std::string kept_items(const std::vector<std::vector<double>>& amounts, FilterType type, double amount) {
+  PivotCache cache;
+  cache.set_cache_id(1);
+  cache.mutable_fields().push_back(PivotCacheField{"Region", {}});
+  cache.mutable_fields().push_back(PivotCacheField{"Product", {}});
+  cache.mutable_fields().push_back(PivotCacheField{"Amount", {}});
+  for (std::size_t r = 0; r < amounts.size(); ++r) {
+    for (std::size_t i = 0; i < amounts[r].size(); ++i) {
+      if (std::isnan(amounts[r][i])) {
+        continue;
+      }
+      const std::string item = std::string(i < 9U ? "K0" : "K") + std::to_string(i + 1U);
+      PivotCacheRecord rec;
+      rec.cells = {owned_text(cache, "R" + std::to_string(r + 1U)), owned_text(cache, item),
+                   Value::number(amounts[r][i])};
+      cache.mutable_records().push_back(std::move(rec));
+    }
+  }
+  const bool nested = amounts.size() > 1U;
+  PivotTable table =
+      build_sum_amount_table(nested ? std::vector<std::uint32_t>{0, 1} : std::vector<std::uint32_t>{1}, {});
+  PivotFilter f;
+  f.axis = PivotAxis::Row;
+  f.field_name = "Product";
+  f.type = type;
+  f.value = amount;
+  table.mutable_active_filters().push_back(f);
+  const auto r_or = evaluate(table, cache);
+  EXPECT_TRUE(static_cast<bool>(r_or));
+  std::string out;
+  const auto add = [&out](const std::string& label) { out += (out.empty() ? "" : " ") + label; };
+  if (r_or) {
+    for (const auto& row : r_or.value().rows) {
+      add(row.label);
+      for (const auto& child : row.children) {
+        add(child.label);
+      }
+    }
+  }
+  return out;
+}
+
+// Measured in Excel: a percent or sum filter that stops among tied items keeps the ones a sort by exchange puts first,
+// not the first or the last of them in the field.
+TEST(PivotEvaluator, ValuePercentAndSumFiltersStopInsideATie) {
+  struct Case {
+    std::vector<double> amounts;
+    FilterType type;
+    double amount;
+    const char* kept;
+  };
+  const Case cases[] = {
+      {{10, 30, 30, 30, 20, 30, 30}, FilterType::ValueTopSum, 65, "K03 K06 K07"},
+      {{20, 20, 20, 20, 30, 20, 20}, FilterType::ValueBottomSum, 42, "K01 K02 K04"},
+      {{10, 20, 20, 20, 10, 30, 20}, FilterType::ValueTopPercent, 37, "K03 K06"},
+      {{30, 20, 20, 20, 20, 10, 20}, FilterType::ValueBottomPercent, 27, "K04 K05 K06"},
+      {{30, 30, 20, 10, 20, 20, 30, 20, 20, 20, 30, 10, 10},
+       FilterType::ValueTopSum,
+       173,
+       "K01 K02 K05 K07 K08 K10 K11"},
+      {{30, 20, 10, 20, 20, 10, 20, 30, 10, 20, 30, 10, 20}, FilterType::ValueBottomSum, 69, "K03 K04 K06 K07 K09 K12"},
+      {{30, 20, 20, 20, 10, 20, 20, 20, 20, 10, 30, 20, 10},
+       FilterType::ValueTopPercent,
+       60,
+       "K01 K02 K03 K08 K09 K11 K12"},
+      {{20, 20, 10, 20, 20, 10, 20, 20, 30, 10, 20, 20, 30},
+       FilterType::ValueBottomPercent,
+       43,
+       "K03 K05 K06 K07 K08 K10 K12"},
+      {{20, 5,  10, 10, 15, 20, 5,  20, 20, 15, 5, 10, 20, 15, 15, 20, 10,
+        20, 20, 15, 20, 5,  20, 20, 20, 5,  20, 5, 20, 20, 10, 10, 15},
+       FilterType::ValueTopPercent,
+       27,
+       "K06 K08 K19 K21 K23 K25 K29"},
+      {{10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10},
+       FilterType::ValueTopSum,
+       45,
+       "K02 K12 K14 K16 K20"},
+      {{10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10},
+       FilterType::ValueBottomSum,
+       45,
+       "K02 K04 K10 K11 K12"},
+  };
+  for (const Case& c : cases) {
+    EXPECT_EQ(kept_items({c.amounts}, c.type, c.amount), c.kept) << static_cast<int>(c.type) << " " << c.amount;
+  }
+}
+
+// Measured in Excel: a percent filter stops once the running total / total * 100 reaches the percent, rounded in that
+// order, so 29 of 50 falls just short of 58 percent. A total below zero needs no rule of its own, and a zero total
+// keeps every item.
+TEST(PivotEvaluator, ValuePercentFilterWithTiesComparesTheShareTaken) {
+  struct Case {
+    std::vector<double> amounts;
+    FilterType type;
+    double percent;
+    const char* kept;
+  };
+  const char* const all_nine = "K01 K02 K03 K04 K05 K06 K07 K08 K09";
+  const Case cases[] = {
+      {{4, 2, 9, 2, 2, 9, 9, 2, 11}, FilterType::ValueTopPercent, 58, "K03 K06 K07 K09"},
+      {{7, 16, 13, 7, 16, 13, 13, 2, 13}, FilterType::ValueBottomPercent, 29, "K01 K04 K06 K07 K08"},
+      {{-17, 14, -20, -17, -17, -17, -17, 11, -17, -17, 14},
+       FilterType::ValueTopPercent,
+       29,
+       "K02 K04 K05 K07 K08 K09 K10 K11"},
+      {{-20, -14, -17, -17, 10, -14, 10, 10, -17, -14, -17},
+       FilterType::ValueTopPercent,
+       29,
+       "K02 K04 K05 K06 K07 K08 K10 K11"},
+      {{-11, -5, -9, -5, 4, -9, 4, 4, -9, -5, -9}, FilterType::ValueBottomPercent, 58, "K01 K06 K09 K11"},
+      {{-5, -9, -14, -13, -5, -14, -13, -14, -13}, FilterType::ValueTopPercent, 58, "K01 K02 K04 K05 K07 K08 K09"},
+      {{-3, -3, -6, -6, -10, -6, -7, -3, -6}, FilterType::ValueBottomPercent, 58, "K04 K05 K06 K07 K09"},
+      {{-20, -30, -10, -10, -10, -30, -10, -20, -10}, FilterType::ValueTopPercent, 50, "K01 K03 K04 K05 K07 K08 K09"},
+      {{10, 10, -20, 20, -20, 20, -20, -10, 10}, FilterType::ValueBottomPercent, 50, all_nine},
+      {{0, 0, 0, 0, 0, 0, 0, 0, 0}, FilterType::ValueBottomPercent, 50, all_nine},
+      {{20, -10, -20, -10, -20, 20, -10, 10, 20}, FilterType::ValueTopPercent, 50, all_nine},
+  };
+  for (const Case& c : cases) {
+    EXPECT_EQ(kept_items({c.amounts}, c.type, c.percent), c.kept) << static_cast<int>(c.type) << " " << c.percent;
+  }
+}
+
+// Measured in Excel: on an inner field each outer item is filtered apart, without the items it has no record of.
+TEST(PivotEvaluator, ValueSumFilterOfAnInnerFieldStopsInsideATie) {
+  struct Case {
+    std::vector<double> first;
+    std::vector<double> second;
+    FilterType type;
+    double amount;
+    const char* kept;
+  };
+  constexpr double kNone = std::numeric_limits<double>::quiet_NaN();
+  const Case cases[] = {
+      {{20, 10, 20, 20, 30, 20},
+       {10, 20, 20, 10, 20, 20},
+       FilterType::ValueTopSum,
+       55,
+       "R1 K04 K05 K06 R2 K02 K05 K06"},
+      {{20, 10, 20, 20, 30, 20},
+       {10, 20, 20, 10, 20, 20},
+       FilterType::ValueBottomSum,
+       45,
+       "R1 K02 K03 K04 R2 K01 K03 K04 K05"},
+      {{20, kNone, 20, 20, kNone, 20, 20},
+       {kNone, 20, 20, 20, 20, 20, 20},
+       FilterType::ValueTopSum,
+       45,
+       "R1 K01 K06 K07 R2 K05 K06 K07"},
+      {{20, kNone, 20, 20, kNone, 20, 20},
+       {kNone, 20, 20, 20, 20, 20, 20},
+       FilterType::ValueBottomSum,
+       45,
+       "R1 K01 K04 K06 R2 K03 K04 K05"},
+  };
+  for (const Case& c : cases) {
+    EXPECT_EQ(kept_items({c.first, c.second}, c.type, c.amount), c.kept) << static_cast<int>(c.type) << " " << c.amount;
+  }
+}
+
+// The items a filter on Product keeps, in name order, as "K01 K02". `amounts` holds the amounts of each item K01, K02,
+// ... per outer item R1, R2, ... Product is laid out on `axis`; on the columns the outer items are the rows.
+// `descending` sorts Product by its amount.
+std::string kept_products(const std::vector<std::vector<double>>& amounts, PivotAxis axis, FilterType type,
+                          double amount, std::optional<bool> descending) {
+  PivotCache cache;
+  cache.set_cache_id(1);
+  cache.mutable_fields().push_back(PivotCacheField{"Region", {}});
+  cache.mutable_fields().push_back(PivotCacheField{"Product", {}});
+  cache.mutable_fields().push_back(PivotCacheField{"Amount", {}});
+  const bool across = axis == PivotAxis::Col;
+  PivotTable table = across ? build_sum_amount_table({0}, {1}) : build_sum_amount_table({1}, {});
+  for (std::size_t i = 0; i < amounts.size(); ++i) {
+    const Value label = owned_text(cache, std::string(i < 9U ? "K0" : "K") + std::to_string(i + 1U));
+    cache.mutable_fields()[1].shared_items.push_back(label);
+    PivotItem item;
+    item.has_cache_index = true;
+    item.cache_index = static_cast<std::uint32_t>(i);
+    table.mutable_fields()[1].items.push_back(item);
+    for (std::size_t r = 0; r < amounts[i].size(); ++r) {
+      PivotCacheRecord rec;
+      rec.cells = {owned_text(cache, "R" + std::to_string(r + 1U)), label, Value::number(amounts[i][r])};
+      cache.mutable_records().push_back(std::move(rec));
+    }
+  }
+  if (descending.has_value()) {
+    table.mutable_fields()[1].sort.by_field = "Amount";
+    table.mutable_fields()[1].sort.ascending = !*descending;
+  }
+  PivotFilter f;
+  f.axis = axis;
+  f.field_name = "Product";
+  f.type = type;
+  f.value = amount;
+  table.mutable_active_filters().push_back(f);
+  const auto r_or = evaluate(table, cache);
+  EXPECT_TRUE(static_cast<bool>(r_or));
+  std::vector<std::string> labels;
+  if (r_or) {
+    for (const auto& node : across ? r_or.value().cols : r_or.value().rows) {
+      labels.push_back(node.label);
+    }
+  }
+  std::sort(labels.begin(), labels.end());
+  std::string out;
+  for (const std::string& label : labels) {
+    out += (out.empty() ? "" : " ") + label;
+  }
+  return out;
+}
+
+// Measured in Excel: in a field sorted by value the ties are taken from the stored order of its items, not from the
+// order shown.
+TEST(PivotEvaluator, ValueFilterTiesOfAFieldSortedByValueFollowTheStoredItems) {
+  EXPECT_EQ(kept_products({{20}, {20}, {20}, {20}, {30}, {30}, {10}, {20}, {10}}, PivotAxis::Row,
+                          FilterType::ValueBottomSum, 66, /*descending=*/true),
+            "K01 K03 K04 K07 K09");
+  EXPECT_EQ(kept_products({{20}, {20}, {20}, {20}, {20}, {10}, {10}, {20}, {20}, {20}, {30}}, PivotAxis::Row,
+                          FilterType::ValueTopPercent, 33, /*descending=*/false),
+            "K01 K09 K11");
+}
+
+// Measured in Excel: a column field keeps the same tied items a row field does.
+TEST(PivotEvaluator, ValueFilterOfAColumnFieldStopsInsideATie) {
+  EXPECT_EQ(kept_products({{5, 35}, {15, 25}, {10, 30}, {15, 25}, {10, 10}, {5, 15}, {10, 20}}, PivotAxis::Col,
+                          FilterType::ValueTopSum, 78, std::nullopt),
+            "K01 K03");
+  EXPECT_EQ(kept_products({{15, 15}, {15, 15}, {5, 25}, {15, 15}, {5, 15}, {10, 10}, {5, 25}, {15, 5}, {10, 30}},
+                          PivotAxis::Col, FilterType::ValueBottomPercent, 48, std::nullopt),
+            "K01 K05 K06 K07 K08");
+  EXPECT_EQ(kept_products({{10, 10}, {5, 35}, {5, 15}, {15, 5}, {15, 5}, {5, 15}, {15, 5}, {15, 5}, {15, 5}},
+                          PivotAxis::Col, FilterType::ValueTopPercent, 49, std::nullopt),
+            "K01 K02 K06 K08");
+}
+
+// Many equal items cost no more than a few passes, whatever lies above or below them.
+TEST(PivotEvaluator, ValueSumFilterOverManyTiedItemsFinishes) {
+  constexpr std::size_t kItems = 300000;
+  for (const double other : {0.0, 2.0}) {
+    AxisScores axis;
+    axis.scores.assign(kItems, 1.0);
+    axis.all_blank.assign(kItems, false);
+    axis.scores[kItems / 3U] = other;
+    for (const FilterType type : {FilterType::ValueTopSum, FilterType::ValueBottomSum}) {
+      PivotFilter f;
+      f.type = type;
+      f.value = 1000.0;
+      const auto keep = build_value_filter_keep(f, axis);
+      ASSERT_TRUE(keep.has_value());
+      const bool takes_other = (type == FilterType::ValueTopSum) == (other > 1.0);
+      EXPECT_EQ((*keep)[kItems / 3U], takes_other);
+      EXPECT_EQ(std::count(keep->begin(), keep->end(), true), takes_other ? 1001 - static_cast<int>(other) : 1000);
+    }
+  }
 }
 
 // A top percent or top sum of 0 keeps the highest item, as a count of 0 does.

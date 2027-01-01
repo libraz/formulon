@@ -726,7 +726,8 @@ void list_totals(const PivotTable& table, HierNode& row_tree, const std::vector<
 /// Steps 6 - 8: totals, value-axis filters, calculated
 /// fields and show-values-as transforms.
 void finish_result(const PivotTable& table, const PivotCache& cache, const CalculatedPlan& plan,
-                   const RecordBuckets& buckets, std::size_t row_leaf_count, std::size_t col_leaf_count,
+                   const RecordBuckets& buckets, const std::vector<HierLevel>& row_levels,
+                   const std::vector<HierLevel>& col_levels, std::size_t row_leaf_count, std::size_t col_leaf_count,
                    bool has_calculated_cells, std::vector<std::vector<std::size_t>>& row_subtotal_leaf_sets,
                    std::vector<std::vector<std::size_t>>& col_subtotal_leaf_sets, PivotResult& result) {
   fill_totals(table, cache, buckets, identity_indices(row_leaf_count), identity_indices(col_leaf_count),
@@ -743,7 +744,7 @@ void finish_result(const PivotTable& table, const PivotCache& cache, const Calcu
   // 7. Value-axis filters (Top-N, GreaterThan, Between).
   const bool totals_rebuilt =
       apply_value_filters(table, cache, buckets, row_leaf_count, col_leaf_count, result, row_subtotal_leaf_sets,
-                          col_subtotal_leaf_sets, plan, has_calculated_cells);
+                          col_subtotal_leaf_sets, plan, has_calculated_cells, row_levels, col_levels);
   if (has_calculated_cells && totals_rebuilt) {
     combine_totals_from_cells(table, result, item_slots, row_subtotal_leaf_sets, col_subtotal_leaf_sets);
   }
@@ -822,8 +823,8 @@ Expected<PivotResult, Error> evaluate_table(const PivotTable& table, const Pivot
   list_totals(table, row_tree, row_levels, col_tree, col_levels, row_leaf_count, col_leaf_count, result,
               row_subtotal_leaf_sets, col_subtotal_leaf_sets);
 
-  finish_result(table, cache, plan, buckets, row_leaf_count, col_leaf_count, has_calculated_cells,
-                row_subtotal_leaf_sets, col_subtotal_leaf_sets, result);
+  finish_result(table, cache, plan, buckets, row_levels, col_levels, row_leaf_count, col_leaf_count,
+                has_calculated_cells, row_subtotal_leaf_sets, col_subtotal_leaf_sets, result);
 
   return result;
 }

@@ -52,7 +52,7 @@ void collect_axis_leaf_groups(const AxisHierarchyNode& node, std::size_t depth, 
                               std::vector<AxisLeafGroup>& out) {
   if (depth == target_depth || node.children.empty()) {
     const std::size_t count = count_node_leaves(node);
-    out.push_back({leaf_cursor, count, parent});
+    out.push_back({leaf_cursor, count, parent, &node});
     leaf_cursor += count;
     return;
   }
@@ -427,13 +427,8 @@ void order_by_value(std::vector<OrderedHierarchyChild>& entries, const ManualOrd
   const auto less = [&value_of](std::uint32_t lhs, std::uint32_t rhs) {
     return value_less(value_of(lhs), value_of(rhs));
   };
-  sorted_index_order(order, static_cast<std::uint32_t>(entries.size()), make_index_less(less));
-  std::vector<std::uint32_t> ranks(entries.size());
-  std::uint32_t rank = 0;
-  for (std::size_t i = 0; i < order.size(); ++i) {
-    rank += i != 0U && less(order[i - 1U], order[i]) ? 1U : 0U;
-    ranks[order[i]] = rank;
-  }
+  const std::vector<std::uint32_t> ranks =
+      value_ranks(static_cast<std::uint32_t>(entries.size()), make_index_less(less));
   apply_index_order(entries, value_sort_order(ranks, ascending));
 }
 

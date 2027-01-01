@@ -13,6 +13,7 @@
 
 #include "pivot/aggregator.h"
 #include "pivot/calculated.h"
+#include "pivot/hierarchy_builder.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
@@ -86,7 +87,8 @@ bool apply_value_filters(const PivotTable& table, const PivotCache& cache, const
                          std::size_t row_leaf_count, std::size_t col_leaf_count, PivotResult& result,
                          std::vector<std::vector<std::size_t>>& row_subtotal_leaf_sets,
                          std::vector<std::vector<std::size_t>>& col_subtotal_leaf_sets, const CalculatedPlan& plan,
-                         bool has_calculated_cells);
+                         bool has_calculated_cells, const std::vector<HierLevel>& row_levels,
+                         const std::vector<HierLevel>& col_levels);
 
 }  // namespace formulon::pivot
 

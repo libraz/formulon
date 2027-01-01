@@ -21,6 +21,7 @@
 #include "pivot/field_grouping.h"
 #include "pivot/field_lookup.h"
 #include "pivot/field_patch.h"
+#include "pivot/item_value_order.h"
 #include "pivot/kept_sort_scope.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_index.h"
@@ -719,9 +720,6 @@ std::optional<std::vector<bool>> build_value_filter_keep(const PivotFilter& f, c
   std::vector<bool> keep(n, false);
   const bool top =
       f.type == FilterType::ValueTop10 || f.type == FilterType::ValueTopPercent || f.type == FilterType::ValueTopSum;
-  const auto by_score = [&](std::uint32_t lhs, std::uint32_t rhs) {
-    return top ? axis.scores[lhs] > axis.scores[rhs] : axis.scores[lhs] < axis.scores[rhs];
-  };
   const bool count = f.type == FilterType::ValueTop10 || f.type == FilterType::ValueBottomCount;
   const bool percent = f.type == FilterType::ValueTopPercent || f.type == FilterType::ValueBottomPercent;
   if (count || percent || f.type == FilterType::ValueTopSum || f.type == FilterType::ValueBottomSum) {
@@ -735,18 +733,39 @@ std::optional<std::vector<bool>> build_value_filter_keep(const PivotFilter& f, c
         total += axis.scores[i];
       }
     }
-    sort_index_order(order, make_index_less(by_score));
+    if (!axis.stored_at.empty()) {
+      const auto stored_first = [&](std::uint32_t lhs, std::uint32_t rhs) {
+        return axis.stored_at[lhs] < axis.stored_at[rhs];
+      };
+      sort_index_order(order, make_index_less(stored_first));
+    }
+    // Which of several equal items come first follows Excel's sort, and decides what a percent or sum filter keeps.
+    const auto lower = [&](std::uint32_t lhs, std::uint32_t rhs) {
+      return axis.scores[order[lhs]] < axis.scores[order[rhs]];
+    };
+    const std::vector<std::uint32_t> ranks =
+        value_ranks(static_cast<std::uint32_t>(order.size()), make_index_less(lower));
+    apply_index_order(order, value_sort_order(ranks, /*ascending=*/!top));
     const double requested = filter_number_value(f);
     // An amount of 0 still keeps the first ranked item; a negative one or NaN keeps none.
     if (!(requested >= 0.0)) {
       return keep;
     }
-    const double target = count ? std::floor(requested) : (percent ? total * requested / 100.0 : requested);
+    // No share of a zero total reaches a percent: every item stays, as measured.
+    if (percent && total == 0.0) {
+      for (const std::uint32_t idx : order) {
+        keep[idx] = true;
+      }
+      return keep;
+    }
+    const double target = count ? std::floor(requested) : requested;
     double running = 0.0;
     double last_kept = 0.0;
+    // As measured, a percent is compared with the share taken so far, rounded in this order.
+    const auto taken = [&] { return percent ? running / total * 100.0 : running; };
     for (const std::uint32_t idx : order) {
       // A count keeps every item tied with the last one it reaches.
-      if (idx != order.front() && running >= target && !(count && axis.scores[idx] == last_kept)) {
+      if (idx != order.front() && taken() >= target && !(count && axis.scores[idx] == last_kept)) {
         break;
       }
       keep[idx] = true;
@@ -805,6 +824,10 @@ std::optional<std::vector<bool>> build_grouped_value_filter_keep(const PivotFilt
                       group_scores.scores.begin() + static_cast<std::ptrdiff_t>(run_end));
     run.all_blank.assign(group_scores.all_blank.begin() + static_cast<std::ptrdiff_t>(run_start),
                          group_scores.all_blank.begin() + static_cast<std::ptrdiff_t>(run_end));
+    if (!group_scores.stored_at.empty()) {
+      run.stored_at.assign(group_scores.stored_at.begin() + static_cast<std::ptrdiff_t>(run_start),
+                           group_scores.stored_at.begin() + static_cast<std::ptrdiff_t>(run_end));
+    }
     const auto run_keep = build_value_filter_keep(f, run);
     if (!run_keep) {
       return std::nullopt;

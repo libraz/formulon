@@ -287,6 +287,7 @@ struct AxisLeafGroup {
   std::size_t first_leaf = 0;
   std::size_t leaf_count = 0;
   std::size_t parent = 0;
+  const AxisHierarchyNode* node = nullptr;  ///< Borrowed from the tree.
 };
 
 /// The leaves under `node`; a node with no children is one leaf.

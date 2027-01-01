@@ -5,8 +5,6 @@
 #include <utility>
 #include <vector>
 
-#include "utils/index_sort.h"
-
 namespace formulon::pivot {
 
 namespace {
@@ -120,6 +118,18 @@ class ValueSorter {
 };
 
 }  // namespace
+
+std::vector<std::uint32_t> value_ranks(std::uint32_t count, IndexLess less) {
+  std::vector<std::uint32_t> order;
+  sorted_index_order(order, count, less);
+  std::vector<std::uint32_t> ranks(count);
+  std::uint32_t rank = 0;
+  for (std::uint32_t i = 0; i < count; ++i) {
+    rank += i != 0U && less(order[i - 1U], order[i]) ? 1U : 0U;
+    ranks[order[i]] = rank;
+  }
+  return ranks;
+}
 
 std::vector<std::uint32_t> value_sort_order(const std::vector<std::uint32_t>& ranks, bool ascending) {
   return ValueSorter(ranks, ascending).run();

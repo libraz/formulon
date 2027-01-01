@@ -165,8 +165,10 @@ Value displayed_group_value(const ValueFilterState& state, bool row_axis, const 
 }
 
 // Applies the value filter `f` to the leaves of `axis`, pruning the items of
-// the field at `depth` in that axis's order.
-void apply_value_filter(ValueFilterState& state, const PivotFilter& f, PivotAxis axis, std::size_t depth) {
+// the field at `depth` in that axis's order. `item_list` is the stored order of the field's items when the report lists
+// them in another one, sorted by a value.
+void apply_value_filter(ValueFilterState& state, const PivotFilter& f, PivotAxis axis, std::size_t depth,
+                        const ManualOrder* item_list) {
   const PivotTable& table = state.table;
   const PivotCache& cache = state.cache;
   const RecordBuckets& buckets = state.buckets;
@@ -199,6 +201,15 @@ void apply_value_filter(ValueFilterState& state, const PivotFilter& f, PivotAxis
   AxisScores scores;
   scores.scores.assign(groups.size(), 0.0);
   scores.all_blank.assign(groups.size(), true);
+  if (item_list != nullptr) {
+    scores.stored_at.reserve(groups.size());
+    for (const AxisLeafGroup& group : groups) {
+      const AxisHierarchyNode& node = *group.node;
+      const auto at = node.identity.has_value() ? item_list->find(ItemIdentity{*node.identity, node.identity_is_date})
+                                                : std::nullopt;
+      scores.stored_at.push_back(at.value_or(static_cast<std::size_t>(-1)));
+    }
+  }
   std::vector<bool> has_records(groups.size(), false);
   std::vector<RecordIndexSpan> spans;
   const std::vector<std::size_t> cross = displayed ? identity_indices(cross_leaves.size()) : std::vector<std::size_t>();
@@ -276,7 +287,8 @@ bool apply_value_filters(const PivotTable& table, const PivotCache& cache, const
                          std::size_t row_leaf_count, std::size_t col_leaf_count, PivotResult& result,
                          std::vector<std::vector<std::size_t>>& row_subtotal_leaf_sets,
                          std::vector<std::vector<std::size_t>>& col_subtotal_leaf_sets, const CalculatedPlan& plan,
-                         bool has_calculated_cells) {
+                         bool has_calculated_cells, const std::vector<HierLevel>& row_levels,
+                         const std::vector<HierLevel>& col_levels) {
   ValueFilterState state{
       table, cache, buckets, result, row_subtotal_leaf_sets, col_subtotal_leaf_sets, plan, has_calculated_cells,
       {},    {}};
@@ -296,7 +308,9 @@ bool apply_value_filters(const PivotTable& table, const PivotCache& cache, const
         continue;
       }
       if (const auto target = value_filter_target(table, *field_index)) {
-        apply_value_filter(state, f, target->first, target->second);
+        const std::vector<HierLevel>& levels = target->first == PivotAxis::Row ? row_levels : col_levels;
+        const ManualOrder* item_list = target->second < levels.size() ? levels[target->second].item_list : nullptr;
+        apply_value_filter(state, f, target->first, target->second, item_list);
       }
     }
   }

@@ -296,6 +296,8 @@ class PreparedRecordFilter {
 struct AxisScores {
   std::vector<double> scores;
   std::vector<bool> all_blank;
+  /// The position of item `i` in its field's stored list, when the items are listed in another order; else empty.
+  std::vector<std::size_t> stored_at;
 };
 
 /// Builds a per-leaf keep mask for the value filter `f`. Returns `nullopt`
@@ -305,8 +307,10 @@ struct AxisScores {
 /// The count types keep the N highest (lowest) scoring leaves. The percent
 /// and sum types walk the leaves in ranked order and keep each one while the
 /// running total is still short of the target, so the last kept leaf is the
-/// one that reaches it; percent reads the target as a share of the total of
-/// the leaves scored.
+/// one that reaches it; percent compares the running total's share of the
+/// total of the leaves scored, and keeps every leaf when that total is zero.
+/// Which of several tied leaves they keep follows `value_sort_order` over the
+/// leaves as stored.
 std::optional<std::vector<bool>> build_value_filter_keep(const PivotFilter& f, const AxisScores& axis);
 
 /// Leaf keep mask for a value filter on the field whose axis nodes are
