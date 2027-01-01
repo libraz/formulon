@@ -837,7 +837,6 @@ void compact_leaf_axis(PivotResult& result, const std::vector<bool>& keep, LeafA
     }
     const std::vector<bool> keep_subtotal = remap_leaf_sets(row_subtotal_leaf_sets, keep);
     keep_marked(result.row_subtotals, keep_subtotal);
-    keep_marked(result.subtotals, keep_subtotal);
     keep_marked(row_subtotal_leaf_sets, keep_subtotal);
     return;
   }

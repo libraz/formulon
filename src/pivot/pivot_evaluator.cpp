@@ -673,10 +673,8 @@ void compute_leaf_totals(const PivotTable& table, const PivotCache& cache, const
 /// descendant leaves' records, once per custom function or else with each
 /// data field's own aggregation. Column-axis subtotals follow separately.
 ///
-/// The flat-list shape (`subtotals[i]` is one row of the result, no
-/// tree mirror) is convenient for GETPIVOTDATA, which addresses
-/// subtotals by the sequence in which they appear when walking the row
-/// hierarchy in document order.
+/// The list is flat, in the order a walk of the row hierarchy meets the
+/// subtotals.
 void compute_row_subtotals(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets,
                            HierNode& row_tree, const std::vector<HierLevel>& row_levels, std::size_t col_leaf_count,
                            const std::vector<std::size_t>& all_col_leaves, bool both_axes, PivotResult& result,
@@ -684,7 +682,6 @@ void compute_row_subtotals(const PivotTable& table, const PivotCache& cache, con
   const std::size_t data_field_count = table.data_fields().size();
   if (!row_levels.empty() && data_field_count > 0) {
     std::vector<std::size_t> stack_row_leaves;  // current path's leaf indices
-    std::vector<std::vector<Value>>& subtotals = result.subtotals;
 
     auto emit = [&](const std::vector<std::string>& labels, std::size_t depth, std::size_t collected_start,
                     const std::vector<std::size_t>& leaves) {
@@ -709,7 +706,6 @@ void compute_row_subtotals(const PivotTable& table, const PivotCache& cache, con
         fill_row_subtotal(table, cache, buckets, both_axes, subtotal_rows, all_col_leaves, all_records, col_records,
                           subtotal, result);
         row_subtotal_leaf_sets.push_back(subtotal_rows);
-        subtotals.push_back(subtotal.values);
         result.row_subtotals.push_back(std::move(subtotal));
       }
     };

@@ -54,9 +54,6 @@ void for_each_slot_vector(PivotResult& result, Fn&& fn) {
       fn(cell);
     }
   }
-  for (std::vector<Value>& slots : result.subtotals) {
-    fn(slots);
-  }
   for (RowSubtotal& subtotal : result.row_subtotals) {
     fn(subtotal.values);
     for (std::vector<Value>& slots : subtotal.col_values) {

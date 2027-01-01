@@ -584,18 +584,6 @@ Cell transform_cell(const Grid& g, const BaseSpec* base, ShowValuesAs mode, std:
   }
 }
 
-// Keeps the legacy mirrors in step: the flat `subtotals` view tracks `row_subtotals[i].values`
-// and `grand_total` tracks `grand_totals[0]`.
-void sync_legacy_mirrors(PivotResult& result) {
-  for (std::size_t i = 0; i < result.row_subtotals.size() && i < result.subtotals.size(); ++i) {
-    const std::size_t n = std::min(result.subtotals[i].size(), result.row_subtotals[i].values.size());
-    for (std::size_t df_idx = 0; df_idx < n; ++df_idx) {
-      result.subtotals[i][df_idx] = result.row_subtotals[i].values[df_idx];
-    }
-  }
-  sync_grand_total(result);
-}
-
 void apply_transforms(const PivotTable& table, const PivotCache& cache, PivotResult& result) {
   const std::size_t data_field_count = table.data_fields().size();
   if (result.values.empty() || data_field_count == 0) {
@@ -737,7 +725,7 @@ std::optional<ShowAsBase> show_as_base(const PivotTable& table, const PivotDataF
 
 void apply_show_values_as_transforms(const PivotTable& table, const PivotCache& cache, PivotResult& result) {
   apply_transforms(table, cache, result);
-  sync_legacy_mirrors(result);
+  sync_grand_total(result);
 }
 
 }  // namespace formulon::pivot

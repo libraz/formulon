@@ -249,12 +249,10 @@ TEST(PivotEvaluator, RowValueFilterCompactsEveryLeafIndexedStructure) {
     EXPECT_EQ(col_subtotal.values.size(), surviving_rows);
   }
 
-  // The pruned group's subtotal is gone from both the metadata-rich list
-  // and the compact compatibility surface.
+  // The pruned group's subtotal is gone.
   ASSERT_EQ(r.row_subtotals.size(), 1U);
   ASSERT_EQ(r.row_subtotals[0].labels.size(), 1U);
   EXPECT_EQ(r.row_subtotals[0].labels[0], "South");
-  EXPECT_EQ(r.subtotals.size(), 1U);
   ASSERT_EQ(r.rows.size(), 1U);
   EXPECT_EQ(r.rows[0].label, "South");
 
@@ -412,14 +410,12 @@ TEST(PivotEvaluator, RowValueFilterCollapsesEmptiedBranchesOfAThreeLevelAxis) {
   EXPECT_EQ(r.values[1][1][0].as_number(), 400.0);  // South/B/2025 Q2.
   EXPECT_EQ(r.row_leaf_totals.size(), 2U);
 
-  // Only the owners that still cover a surviving leaf keep a subtotal, and
-  // both the metadata-rich list and the compact surface agree.
+  // Only the owners that still cover a surviving leaf keep a subtotal.
   ASSERT_EQ(r.row_subtotals.size(), 3U);
   const std::vector<std::vector<std::string>> expected_labels = {{"South", "A"}, {"South", "B"}, {"South"}};
   for (std::size_t i = 0; i < r.row_subtotals.size(); ++i) {
     EXPECT_EQ(r.row_subtotals[i].labels, expected_labels[i]) << "subtotal=" << i;
   }
-  EXPECT_EQ(r.subtotals.size(), 3U);
   // A surviving subtotal is re-aggregated from just its surviving leaves,
   // matching Excel's own Top-N grand total (verified against
   // pivot_value_date_filters.xlsx / pivot_recurring_period_filter.xlsx):
@@ -486,7 +482,6 @@ TEST(PivotEvaluator, ValueFiltersPreserveCustomRowSubtotalAggregations) {
     ASSERT_TRUE(static_cast<bool>(evaluated));
     const PivotResult& result = evaluated.value();
     ASSERT_EQ(result.row_subtotals.size(), c.subtotal_count);
-    ASSERT_EQ(result.subtotals.size(), c.subtotal_count);
     for (std::size_t i = 0; i < result.row_subtotals.size(); ++i) {
       const RowSubtotal& subtotal = result.row_subtotals[i];
       ASSERT_EQ(subtotal.labels.size(), 1U);
@@ -500,8 +495,6 @@ TEST(PivotEvaluator, ValueFiltersPreserveCustomRowSubtotalAggregations) {
       ASSERT_EQ(subtotal.values.size(), 1U);
       ASSERT_TRUE(subtotal.values[0].is_number());
       EXPECT_EQ(subtotal.values[0].as_number(), total);
-      ASSERT_EQ(result.subtotals[i].size(), 1U);
-      EXPECT_EQ(result.subtotals[i][0].as_number(), total);
       ASSERT_EQ(subtotal.col_values.size(), c.multipliers.size());
       for (std::size_t col = 0; col < c.multipliers.size(); ++col) {
         ASSERT_EQ(subtotal.col_values[col].size(), 1U);

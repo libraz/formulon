@@ -182,7 +182,6 @@ TEST(PivotResult, Defaults) {
   EXPECT_TRUE(r.rows.empty());
   EXPECT_TRUE(r.cols.empty());
   EXPECT_TRUE(r.values.empty());
-  EXPECT_TRUE(r.subtotals.empty());
   EXPECT_TRUE(r.row_subtotals.empty());
   EXPECT_TRUE(r.col_subtotals.empty());
   EXPECT_EQ(r.grand_total.kind(), ValueKind::Blank);

@@ -582,15 +582,9 @@ TEST(PivotEvaluator, ShowAsPercentOfTotalAppliesToSubtotalsAndGrandTotal) {
   }
   EXPECT_EQ(row_sub_col_values_sum, 1.0);
 
-  // Legacy mirrors are kept in sync.
+  // The single grand total follows the first slot.
   ASSERT_TRUE(r.grand_total.is_number());
   EXPECT_EQ(r.grand_total.as_number(), 1.0);
-  ASSERT_EQ(r.subtotals.size(), 2U);
-  for (std::size_t i = 0; i < 2; ++i) {
-    ASSERT_FALSE(r.subtotals[i].empty());
-    ASSERT_TRUE(r.subtotals[i][0].is_number());
-    EXPECT_EQ(r.subtotals[i][0].as_number(), r.row_subtotals[i].values[0].as_number());
-  }
 }
 
 TEST(PivotEvaluator, ShowAsRunningTotalInRowAccumulatesSubtotalsAndBlanksTotalsAlongBaseField) {

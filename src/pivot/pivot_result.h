@@ -116,17 +116,10 @@ struct PivotResult {
   /// row leaf `r` and column leaf `c`.
   std::vector<std::vector<std::vector<Value>>> values;
 
-  /// Per-row subtotals at each subtotal level (parallel to the row
-  /// hierarchy).
-  std::vector<std::vector<Value>> subtotals;
-
-  /// Metadata-rich row subtotals for layout rendering. `subtotals` remains
-  /// as the compact compatibility surface used by existing GETPIVOTDATA
-  /// paths; entries here appear in the same order and carry the owning row
-  /// path so renderers can position subtotal rows in the hierarchy.
+  /// Row subtotals in row-hierarchy order, each with the path of the row it closes.
   std::vector<RowSubtotal> row_subtotals;
 
-  /// Metadata-rich column subtotals for layout rendering. Entries appear in
+  /// Column subtotals. Entries appear in
   /// column-hierarchy display order, after each subtotal owner's descendant
   /// leaves.
   std::vector<ColSubtotal> col_subtotals;

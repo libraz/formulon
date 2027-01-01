@@ -10,9 +10,8 @@
 // siblings of the cell at the base field's depth; the cells at or above
 // that depth (the totals along the base field) render blank.
 //
-// After mutation, the legacy mirror `result.subtotals[i]` is re-synced
-// from `result.row_subtotals[i].values`, and `result.grand_total` is
-// re-synced from `result.grand_totals[0]`.
+// After mutation, `result.grand_total` is re-synced from
+// `result.grand_totals[0]`.
 
 #ifndef FORMULON_PIVOT_SHOW_VALUES_AS_H_
 #define FORMULON_PIVOT_SHOW_VALUES_AS_H_

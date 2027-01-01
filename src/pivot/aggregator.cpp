@@ -603,9 +603,6 @@ void recompute_sum_totals_from_cells(const PivotTable& table, PivotResult& resul
         sum.add(has_cols ? result.row_leaf_totals[r][df] : cell(r, 0));
       }
       sum.store(row_subtotal.values[df]);
-      if (rs < result.subtotals.size()) {
-        result.subtotals[rs][df] = row_subtotal.values[df];
-      }
       for (std::size_t cs = 0; cs < row_subtotal.col_subtotal_values.size() && cs < col_subtotal_count; ++cs) {
         const ColSubtotal& col_subtotal = result.col_subtotals[cs];
         if (!is_sum(col_subtotal.aggregation)) {
@@ -760,9 +757,6 @@ void combine_totals_from_cells(const PivotTable& table, PivotResult& result, con
       }
       const std::vector<std::size_t>& rows = row_subtotal_leaf_sets[rs];
       subtotal.values[df] = fold(rows, all_cols);
-      if (rs < result.subtotals.size()) {
-        result.subtotals[rs][df] = subtotal.values[df];
-      }
       for (std::size_t c = 0; c < subtotal.col_values.size() && c < col_count; ++c) {
         subtotal.col_values[c][df] = fold(rows, {c});
       }

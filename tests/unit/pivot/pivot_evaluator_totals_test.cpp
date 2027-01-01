@@ -83,14 +83,13 @@ TEST(PivotEvaluator, RowSubtotalEmittedWhenRequested) {
   const PivotResult& r = r_or.value();
 
   // Two regions -> two subtotal rows, each with one data field slot.
-  ASSERT_EQ(r.subtotals.size(), 2U);
   ASSERT_EQ(r.row_subtotals.size(), 2U);
-  ASSERT_EQ(r.subtotals[0].size(), 1U);
+  ASSERT_EQ(r.row_subtotals[0].values.size(), 1U);
   EXPECT_EQ(r.row_subtotals[0].depth, 0U);
   ASSERT_EQ(r.row_subtotals[0].labels.size(), 1U);
   // Subtotals appear in row-hierarchy DFS order (post-order at each
   // non-leaf), matching how Excel walks the tree to position them.
-  std::vector<double> totals{r.subtotals[0][0].as_number(), r.subtotals[1][0].as_number()};
+  std::vector<double> totals{r.row_subtotals[0].values[0].as_number(), r.row_subtotals[1].values[0].as_number()};
   std::sort(totals.begin(), totals.end());
   EXPECT_EQ(totals[0], 175.0);  // North subtotal: 100 + 50 + 25
   EXPECT_EQ(totals[1], 500.0);  // South subtotal: 200 + 300
