@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,6 +21,7 @@
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
 #include "passthrough_part.h"
+#include "pugixml.hpp"
 #include "theme.h"
 #include "workbook.h"
 #include "workbook_theme_package.h"
@@ -262,6 +264,42 @@ TEST(ThemePackage, FailuresLeaveTheThemeUntouched) {
     EXPECT_EQ(ThemeBytes(wb), theme_before) << c.name;
     EXPECT_EQ(wb.passthrough_parts().size(), parts_before) << c.name;
   }
+}
+
+int g_xml_allocations_left = 0;
+
+// Wherever the XML parser stops getting memory, the package is not called broken and the workbook keeps its theme.
+TEST(ThemePackage, MemoryThatRunsOutIsNotABrokenPackage) {
+  const pugi::allocation_function allocate = pugi::get_memory_allocation_function();
+  const pugi::deallocation_function release = pugi::get_memory_deallocation_function();
+  const auto starve_after = [release](int allocations) {
+    g_xml_allocations_left = allocations;
+    pugi::set_memory_management_functions(
+        [](std::size_t size) -> void* { return g_xml_allocations_left-- > 0 ? std::malloc(size) : nullptr; }, release);
+  };
+  const Bytes package = BuildPackage(ImageSpec());
+  Workbook wb = Workbook::create();
+  int refused = 0;
+  for (int allowed = 0;; ++allowed) {
+    ASSERT_LT(allowed, 1000);
+    starve_after(allowed);
+    const auto applied = Apply(wb, package);
+    pugi::set_memory_management_functions(allocate, release);
+    if (applied) {
+      break;
+    }
+    ++refused;
+    EXPECT_EQ(applied.error().code, FormulonErrorCode::kOutOfMemory) << allowed;
+    EXPECT_EQ(wb.load_theme().source, ThemeSource::kDefault) << allowed;
+  }
+  EXPECT_GE(refused, 4);  // two relationship parts, the theme and its own relationships
+
+  ASSERT_TRUE(static_cast<bool>(Apply(wb, package)));
+  starve_after(0);
+  const auto saved = save_theme_package(wb);
+  pugi::set_memory_management_functions(allocate, release);
+  ASSERT_FALSE(static_cast<bool>(saved));
+  EXPECT_EQ(saved.error().code, FormulonErrorCode::kOutOfMemory);
 }
 
 TEST(ThemePackage, RejectsNullAndEmptyInput) {

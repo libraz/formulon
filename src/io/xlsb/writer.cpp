@@ -612,7 +612,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
 
   ZipWriterGuard writer;
   if (!writer.init()) {
-    return make_error(FormulonErrorCode::kIoWriteFailed, "miniz mz_zip_writer_init_heap failed", kWriteXlsbContext);
+    return ZipWriteError(writer.get(), "miniz mz_zip_writer_init_heap failed", kWriteXlsbContext);
   }
 
   // Every part goes through one path guard, so two writes at one path fail the save instead of shadowing an entry.

@@ -103,7 +103,8 @@ export interface Workbook {
   /** Serialises the workbook to an in-memory byte stream in `format` (default `WorkbookFormat.Xlsx`). Dirty
    *  cells are computed first unless the mode is `CalcMode.Manual` with `calcOnSave` off, which writes the
    *  cached values. Saving does not schedule a pass for clean iterative cycles. An archive or writer failure
-   *  throws with one of the `StatusCode.Io*` codes; an unknown `format` value with `StatusCode.InvalidArgument`.
+   *  throws with one of the `StatusCode.Io*` codes, memory that runs out while the file is packed with
+   *  `StatusCode.OutOfMemory`, and an unknown `format` value with `StatusCode.InvalidArgument`.
    *  Saving fails with `StatusCode.IoWriteFailed` while a pivot uses a
    *  cache without a worksheet source (see `addPivotCache`); a cache no pivot or slicer uses is not written.
    *  A save can leave out a feature its container or this writer has no form for, such as a PivotTable the `.xlsb`
@@ -735,7 +736,8 @@ export interface Workbook {
    *  formulas are recalculated when the theme's font faces change. Refusing the theme leaves the workbook
    *  unchanged. Empty bytes fail with `StatusCode.InvalidArgument`, bytes that are not a zip archive with
    *  `StatusCode.IoZipCorrupt`, a package without a theme with `StatusCode.IoRelationshipBroken`, an unparseable
-   *  theme with `StatusCode.IoXmlParse` and an archive over 64 MiB with `StatusCode.SecurityResourceLimit`.
+   *  theme with `StatusCode.IoXmlParse` and an archive over 64 MiB with `StatusCode.SecurityResourceLimit`. When
+   *  memory runs out while the package is unpacked or its XML is parsed, it fails with `StatusCode.OutOfMemory`.
    *  Windows Excel's behaviour is unmeasured.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
@@ -744,7 +746,8 @@ export interface Workbook {
   applyTheme(bytes: BytesInput): void;
   /** Writes the current theme as a theme file (`.thmx`) that `applyTheme` accepts: the theme part (the default
    *  Office theme when the workbook has none) and the images it uses, without a thumbnail. Fails with
-   *  `StatusCode.IoXmlParse` when the workbook's theme part cannot be parsed. */
+   *  `StatusCode.IoXmlParse` when the workbook's theme part cannot be parsed, and with `StatusCode.OutOfMemory`
+   *  when memory runs out while it is parsed or the file is packed. */
   saveTheme(): Uint8Array;
   /** Resolves a colour specification to ARGB against the theme and the
    *  indexed palette; `context` decides what an automatic colour means. The tint applies to every kind but

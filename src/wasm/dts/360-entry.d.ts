@@ -48,7 +48,8 @@ export interface WorkbookCtor {
    *  they are; only letter case makes a loaded sheet name a duplicate. A threaded-comment stamp is normalised on
    *  load: a trailing `Z` is dropped, and a stamp with a numeric UTC offset or any other shape reads as no stamp
    *  (`created` is `null`) and is not written back. A file past an engine ceiling fails with
-   *  `StatusCode.SecurityResourceLimit`; the error context's `part=` names the ceiling.
+   *  `StatusCode.SecurityResourceLimit`; the error context's `part=` names the ceiling. When memory runs out while
+   *  the file is unpacked or its XML is parsed, the load fails with `StatusCode.OutOfMemory`.
    *
    *  @example
    *  ```ts

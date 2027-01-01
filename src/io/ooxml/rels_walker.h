@@ -17,6 +17,7 @@
 
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/relationship_xml.h"
+#include "io/xml_utils.h"
 #include "io/zip_reader.h"
 #include "pugixml.hpp"
 #include "unknown_relationship.h"
@@ -48,7 +49,7 @@ inline Expected<void, Error> load_relationship_document(const ZipReader& zip, st
     ctx.append(parse.description());
     std::string message(label);
     message.append(": pugixml parse failed");
-    return make_error(FormulonErrorCode::kIoXmlParse, std::move(message), std::move(ctx));
+    return make_error(xml_parse_error_code(parse), std::move(message), std::move(ctx));
   }
   pugi::xml_node root = relationship_root(doc);
   if (!root) {

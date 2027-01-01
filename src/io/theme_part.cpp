@@ -335,9 +335,16 @@ void resolve_scheme_font_names(Workbook& wb) {
   }
 }
 
-bool is_parseable_theme(const std::vector<std::uint8_t>& bytes) {
+Expected<void, Error> check_theme_part(const std::vector<std::uint8_t>& bytes, const std::string& path) {
   pugi::xml_document doc;
-  return load_xml_buffer(doc, bytes, "theme", "theme") && parse_theme(doc).has_value();
+  auto loaded = load_xml_buffer(doc, bytes, "theme", path);
+  if (!loaded && loaded.error().code == FormulonErrorCode::kOutOfMemory) {
+    return loaded;
+  }
+  if (!loaded || !parse_theme(doc)) {
+    return make_error(FormulonErrorCode::kIoXmlParse, "theme: part is not a parseable theme", "part=" + path);
+  }
+  return Expected<void, Error>::Ok();
 }
 
 void mark_formulas_dirty_if_fonts_changed(Workbook& wb, const Theme& before) {

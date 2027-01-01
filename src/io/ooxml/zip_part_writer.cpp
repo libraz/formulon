@@ -71,7 +71,7 @@ Expected<void, Error> AddEntry(mz_zip_archive* archive, std::string_view path, c
   if (ok == MZ_FALSE) {
     std::string context("part=");
     context.append(path);
-    return make_error(FormulonErrorCode::kIoWriteFailed, failure, std::move(context));
+    return ZipWriteError(archive, failure, std::move(context));
   }
   return Expected<void, Error>::Ok();
 }
@@ -114,6 +114,18 @@ Expected<void, Error> CheckReadLimits(mz_zip_archive* archive, const PackageRead
 
 }  // namespace
 
+Error ZipWriteError(mz_zip_archive* archive, const char* message, std::string context) {
+  switch (mz_zip_get_last_error(archive)) {
+    case MZ_ZIP_ALLOC_FAILED:
+    // A heap buffer takes every write unless it cannot grow, which miniz then reports as the caller's failure.
+    case MZ_ZIP_FILE_WRITE_FAILED:
+    case MZ_ZIP_COMPRESSION_FAILED:
+      return make_error(FormulonErrorCode::kOutOfMemory, "out of memory while writing the package", std::move(context));
+    default:
+      return make_error(FormulonErrorCode::kIoWriteFailed, message, std::move(context));
+  }
+}
+
 Expected<void, Error> AddPart(mz_zip_archive* archive, std::string_view path, const std::string& body,
                               std::unordered_set<std::string>* seen_paths) {
   return AddEntry(archive, path, body.data(), body.size(), seen_paths, "miniz mz_zip_writer_add_mem_ex_v2 failed");
@@ -131,8 +143,7 @@ Expected<std::vector<std::uint8_t>, Error> FinalizeArchive(ZipWriterGuard& write
   void* archive_ptr = nullptr;
   std::size_t archive_size = 0;
   if (mz_zip_writer_finalize_heap_archive(writer.get(), &archive_ptr, &archive_size) == MZ_FALSE) {
-    return make_error(FormulonErrorCode::kIoWriteFailed, "miniz mz_zip_writer_finalize_heap_archive failed",
-                      std::string(context));
+    return ZipWriteError(writer.get(), "miniz mz_zip_writer_finalize_heap_archive failed", context);
   }
   if (mz_zip_writer_end(writer.get()) == MZ_FALSE) {
     // Finalize succeeded but end failed: still free the buffer miniz handed

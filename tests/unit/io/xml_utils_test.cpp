@@ -27,6 +27,27 @@ pugi::xml_document Load(const char* xml) {
   return doc;
 }
 
+// A part that finds no memory is not a malformed one. pugixml's allocator is global, so it is put back at once.
+TEST(XmlUtilsLoad, AFailedAllocationIsNotAMalformedPart) {
+  const std::string text = "<a><b/></a>";
+  const std::vector<std::uint8_t> bytes(text.begin(), text.end());
+  pugi::xml_document doc;
+  const pugi::allocation_function allocate = pugi::get_memory_allocation_function();
+  const pugi::deallocation_function release = pugi::get_memory_deallocation_function();
+  pugi::set_memory_management_functions([](std::size_t) -> void* { return nullptr; }, release);
+  const Expected<void, Error> starved = io::load_xml_buffer(doc, bytes, "test", "a.xml");
+  pugi::set_memory_management_functions(allocate, release);
+  ASSERT_FALSE(static_cast<bool>(starved));
+  EXPECT_EQ(starved.error().code, FormulonErrorCode::kOutOfMemory);
+  EXPECT_NE(starved.error().context().find("part=a.xml"), std::string::npos);
+
+  EXPECT_TRUE(static_cast<bool>(io::load_xml_buffer(doc, bytes, "test", "a.xml")));
+  const std::vector<std::uint8_t> broken(bytes.begin(), bytes.end() - 2);
+  const Expected<void, Error> malformed = io::load_xml_buffer(doc, broken, "test", "a.xml");
+  ASSERT_FALSE(static_cast<bool>(malformed));
+  EXPECT_EQ(malformed.error().code, FormulonErrorCode::kIoXmlParse);
+}
+
 TEST(XmlUtilsText, SpaceMarkStandsOnlyOnTextWithLiteralWhitespaceAtAnEdge) {
   const auto element = [](std::string_view text) {
     std::string out;

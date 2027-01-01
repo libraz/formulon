@@ -289,7 +289,7 @@ namespace {
 // child elements, never from whitespace-only PCDATA in a leaf.
 constexpr unsigned int kPartParseFlags = pugi::parse_default | pugi::parse_ws_pcdata_single;
 
-/// Builds the `kIoXmlParse` envelope both part loaders share, so the
+/// Builds the error envelope both part loaders share, so the
 /// copying and in-place paths stay indistinguishable to callers that
 /// match on the message or context.
 Expected<void, Error> PartParseResult(const pugi::xml_parse_result& parse, std::string_view reader_module,
@@ -305,10 +305,14 @@ Expected<void, Error> PartParseResult(const pugi::xml_parse_result& parse, std::
   ctx.append(parse.description());
   std::string msg(part_name);
   msg.append(": pugixml parse failed");
-  return make_error(FormulonErrorCode::kIoXmlParse, std::move(msg), std::move(ctx));
+  return make_error(xml_parse_error_code(parse), std::move(msg), std::move(ctx));
 }
 
 }  // namespace
+
+FormulonErrorCode xml_parse_error_code(const pugi::xml_parse_result& parse) noexcept {
+  return parse.status == pugi::status_out_of_memory ? FormulonErrorCode::kOutOfMemory : FormulonErrorCode::kIoXmlParse;
+}
 
 Expected<void, Error> load_xml_buffer(pugi::xml_document& doc, const std::vector<std::uint8_t>& bytes,
                                       std::string_view reader_module, std::string_view part_name) {

@@ -59,6 +59,8 @@
  *   * A `NULL` required pointer returns `FM_STATUS_BINDING_NULL_POINTER`
  *     (7001); malformed UTF-8 returns `FM_STATUS_BINDING_UTF8ENCODING_ERROR`
  *     (7002) (Text input, below).
+ *   * An entry that parses or packs a package part returns
+ *     `FM_STATUS_OUT_OF_MEMORY` (4) when memory runs out.
  *
  * Counted edits: an entry whose documentation says `Counted edit` and that
  * changes a workbook with circular-reference state calculates after applying
@@ -646,6 +648,8 @@ typedef struct {
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the file exceeds an engine
  *         ceiling (the context's `part=` names it, e.g. part=zip_parts,
  *         part=gradient_stops or part=array_elements);
+ *         `FM_STATUS_OUT_OF_MEMORY` (4) when memory runs out while the file is
+ *         unpacked or its XML is parsed;
  *         another `FM_STATUS_IO_*` code on parse / archive failure.
  */
 FM_API fm_status_t fm_workbook_load(const uint8_t* bytes, size_t len, const fm_load_options_spec_t* spec,
@@ -837,6 +841,7 @@ typedef enum {
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) if `format` is outside `fm_workbook_format_t`;
+ *         `FM_STATUS_OUT_OF_MEMORY` (4) when memory runs out while the file is packed;
  *         `FM_STATUS_IO_FEATURE_NOT_WRITABLE` (5028) when the workbook holds a
  *         feature an xlsb save refuses instead of leaving out, or, for a save to
  *         the other format, rich-value metadata kept as stored that does not
@@ -905,6 +910,7 @@ typedef struct {
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) if `format` is outside `fm_workbook_format_t`;
+ *         `FM_STATUS_OUT_OF_MEMORY` (4) when memory runs out while the file is packed;
  *         `FM_STATUS_IO_FEATURE_NOT_WRITABLE` (5028) when the workbook holds a
  *         feature an xlsb save refuses instead of leaving out, or, for a save to
  *         the other format, rich-value metadata kept as stored that does not
@@ -16176,6 +16182,7 @@ FM_API fm_status_t fm_workbook_reset_theme(fm_workbook_t* wb);
  *         `FM_STATUS_IO_RELATIONSHIP_BROKEN` (5010) when the package has no office-document or theme
  *         relationship, or its target is missing;
  *         `FM_STATUS_IO_XML_PARSE` (5007) when the theme cannot be parsed;
+ *         `FM_STATUS_OUT_OF_MEMORY` (4) when memory runs out while the package is unpacked or its XML is parsed;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the archive exceeds the size budget.
  */
 FM_API fm_status_t fm_workbook_apply_theme(fm_workbook_t* wb, const uint8_t* bytes, size_t len);
@@ -16195,7 +16202,8 @@ FM_API fm_status_t fm_workbook_apply_theme(fm_workbook_t* wb, const uint8_t* byt
  * @param out_len    Receives the buffer length in bytes.
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
- *         `FM_STATUS_IO_XML_PARSE` (5007) when the current theme part cannot be parsed.
+ *         `FM_STATUS_IO_XML_PARSE` (5007) when the current theme part cannot be parsed;
+ *         `FM_STATUS_OUT_OF_MEMORY` (4) when memory runs out while it is parsed or the file is packed.
  *         On failure `*out_bytes` is `NULL` and `*out_len` is 0.
  */
 FM_API fm_status_t fm_workbook_save_theme(const fm_workbook_t* wb, uint8_t** out_bytes, size_t* out_len);

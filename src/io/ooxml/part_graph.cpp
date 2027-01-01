@@ -30,8 +30,10 @@ Error unparseable(std::string_view what, std::string_view detail) {
 Expected<std::vector<DrawingRel>, Error> parse_part_rels(const std::vector<std::uint8_t>& bytes,
                                                          std::string_view owner_dir) {
   pugi::xml_document doc;
-  if (!load_xml_buffer(doc, bytes, "drawing", "rels")) {
-    return unparseable("rels part is not well-formed XML", owner_dir);
+  if (auto loaded = load_xml_buffer(doc, bytes, "drawing", "rels"); !loaded) {
+    return loaded.error().code == FormulonErrorCode::kOutOfMemory
+               ? std::move(loaded.error())
+               : unparseable("rels part is not well-formed XML", owner_dir);
   }
   const pugi::xml_node root = relationship_root(doc);
   if (!root) {

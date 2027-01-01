@@ -346,7 +346,7 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
 
   ZipWriterGuard writer;
   if (!writer.init()) {
-    return make_error(FormulonErrorCode::kIoWriteFailed, "miniz mz_zip_writer_init_heap failed", "context=write_ooxml");
+    return ZipWriteError(writer.get(), "miniz mz_zip_writer_init_heap failed", "context=write_ooxml");
   }
 
   // Tracks every path written so far. `AddPart` / `AddPartBytes` refuse

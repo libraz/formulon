@@ -45,6 +45,58 @@ io::PackageReadLimits Small() {
   return limits;
 }
 
+// A package that finds no memory is told from one that cannot be written: while a part is compressed, while the archive
+// buffer grows for it, and while it grows for the directory at the end.
+TEST(ZipPartWriterMemory, AFailedAllocationIsOutOfMemory) {
+  const auto no_alloc = [](void*, std::size_t, std::size_t) -> void* { return nullptr; };
+  const auto no_realloc = [](void*, void*, std::size_t, std::size_t) -> void* { return nullptr; };
+  {
+    io::ZipWriterGuard writer;
+    ASSERT_TRUE(writer.init());
+    mz_zip_archive* zip = writer.get();
+    const mz_alloc_func allocate = zip->m_pAlloc;
+    zip->m_pAlloc = no_alloc;
+    const auto added = io::AddPart(zip, "a.bin", Incompressible(1000U));
+    zip->m_pAlloc = allocate;
+    ASSERT_FALSE(static_cast<bool>(added));
+    EXPECT_EQ(added.error().code, FormulonErrorCode::kOutOfMemory);
+    EXPECT_EQ(added.error().context(), "part=a.bin");
+  }
+  for (const std::string& body : {Incompressible(100000U), std::string(3000000U, 'a')}) {
+    SCOPED_TRACE(body.size());
+    io::ZipWriterGuard writer;
+    ASSERT_TRUE(writer.init());
+    mz_zip_archive* zip = writer.get();
+    zip->m_pRealloc = no_realloc;
+    // The second body deflates to less than the first buffer holds, so it needs several parts to outgrow it.
+    Expected<void, Error> added = Expected<void, Error>::Ok();
+    for (int i = 0; i < 10 && added; ++i) {
+      added = io::AddPart(zip, "part" + std::to_string(i) + ".bin", body);
+    }
+    ASSERT_FALSE(static_cast<bool>(added));
+    EXPECT_EQ(added.error().code, FormulonErrorCode::kOutOfMemory);
+  }
+  {
+    io::ZipWriterGuard writer;
+    ASSERT_TRUE(writer.init());
+    // Entries whose headers fit the first buffer and whose directory does not.
+    for (int i = 100; i < 220; ++i) {
+      ASSERT_TRUE(static_cast<bool>(io::AddPart(writer.get(), "p" + std::to_string(i), "")));
+    }
+    writer.get()->m_pRealloc = no_realloc;
+    const auto saved = io::FinalizeArchive(writer, "context=limits_test");
+    ASSERT_FALSE(static_cast<bool>(saved));
+    EXPECT_EQ(saved.error().code, FormulonErrorCode::kOutOfMemory);
+    EXPECT_EQ(saved.error().context(), "context=limits_test");
+  }
+  // Any other refusal of miniz is still a failed write.
+  io::ZipWriterGuard writer;
+  ASSERT_TRUE(writer.init());
+  const auto refused = io::AddPart(writer.get(), "/absolute", "x");
+  ASSERT_FALSE(static_cast<bool>(refused));
+  EXPECT_EQ(refused.error().code, FormulonErrorCode::kIoWriteFailed);
+}
+
 TEST(ZipPartWriterLimits, AtTheLimitsTheSaveSucceeds) {
   io::PackageReadLimits limits = Small();
   limits.total_bytes = 3000U;

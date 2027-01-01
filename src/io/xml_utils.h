@@ -439,8 +439,11 @@ void capture_unknown_children(const pugi::xml_node& parent, std::initializer_lis
 void capture_unknown_children(const pugi::xml_node& parent, std::initializer_list<std::string_view> known,
                               std::vector<std::string>& out);
 
-/// Parses a UTF-8 OOXML part body into `doc`. On failure returns a
-/// `kIoXmlParse` error whose context records `<reader_module>` and
+/// The status of a failed `parse`: `kOutOfMemory` when pugixml got no memory, else `kIoXmlParse`.
+FormulonErrorCode xml_parse_error_code(const pugi::xml_parse_result& parse) noexcept;
+
+/// Parses a UTF-8 OOXML part body into `doc`. On failure returns an
+/// error (`xml_parse_error_code`) whose context records `<reader_module>` and
 /// `<part_name>` and includes pugixml's description. The standard
 /// message body is `"<part_name>: pugixml parse failed"`.
 ///

@@ -26,6 +26,9 @@ namespace io {
 namespace {
 
 FormulonErrorCode ErrorCodeForMiniz(mz_zip_error error) {
+  if (error == MZ_ZIP_ALLOC_FAILED) {
+    return FormulonErrorCode::kOutOfMemory;
+  }
   return error == MZ_ZIP_UNSUPPORTED_ENCRYPTION ? FormulonErrorCode::kIoZipEncrypted : FormulonErrorCode::kIoZipCorrupt;
 }
 

@@ -37,8 +37,9 @@ std::string theme_part_path(const Workbook& wb);
 /// entries per list) carrying the default colours, fonts and script fonts.
 std::string build_default_theme_xml();
 
-/// Whether `bytes` is well-formed XML holding a complete colour scheme.
-bool is_parseable_theme(const std::vector<std::uint8_t>& bytes);
+/// Refuses `bytes`, the theme part at `path`, with `kIoXmlParse` unless it is well-formed XML holding a complete colour
+/// scheme; `kOutOfMemory` when memory runs out while it is parsed.
+Expected<void, Error> check_theme_part(const std::vector<std::uint8_t>& bytes, const std::string& path);
 
 /// Marks every formula dirty when the theme's font faces or script faces now
 /// differ from `before` (Normal-font metrics read them).

@@ -98,6 +98,9 @@ Expected<Bytes, Error> read_part(const ZipReader& zip, const std::string& name) 
 Expected<std::vector<ooxml::DrawingRel>, Error> read_rels(const Bytes& bytes, std::string_view owner_dir) {
   auto rels = ooxml::parse_part_rels(bytes, owner_dir);
   if (!rels) {
+    if (rels.error().code == FormulonErrorCode::kOutOfMemory) {
+      return std::move(rels.error());
+    }
     return make_error(FormulonErrorCode::kIoRelationshipBroken, "theme package: relationships are unreadable",
                       "dir=" + std::string(owner_dir));
   }
@@ -181,10 +184,7 @@ Expected<ThemePackage, Error> read_theme_package(const Workbook& wb, const std::
   ASSIGN_OR_RETURN(std::vector<ooxml::DrawingRel> manager_rels, read_rels(manager_rels_bytes, ooxml::dir_of(manager)));
   ASSIGN_OR_RETURN(const std::string theme_src, internal_target(manager_rels, kRelTheme));
   ASSIGN_OR_RETURN(Bytes theme_bytes, read_part(zip, theme_src));
-  if (!is_parseable_theme(theme_bytes)) {
-    return make_error(FormulonErrorCode::kIoXmlParse, "theme package: theme is not a parseable theme",
-                      "part=" + theme_src);
-  }
+  RETURN_IF_ERROR(check_theme_part(theme_bytes, theme_src));
   ASSIGN_OR_RETURN(std::vector<CarriedRel> carried, read_theme_rels(wb, zip, theme_src));
   return ThemePackage{std::move(theme_bytes), std::move(carried)};
 }
@@ -258,9 +258,7 @@ Expected<std::vector<std::uint8_t>, Error> save_theme_package(const Workbook& wb
   Bytes theme_bytes;
   if (part != nullptr) {
     theme_bytes = part->bytes;
-    if (!is_parseable_theme(theme_bytes)) {
-      return make_error(FormulonErrorCode::kIoXmlParse, "theme: part is not a parseable theme", "part=" + path);
-    }
+    RETURN_IF_ERROR(check_theme_part(theme_bytes, path));
   } else {
     const std::string xml = build_default_theme_xml();
     theme_bytes.assign(xml.begin(), xml.end());

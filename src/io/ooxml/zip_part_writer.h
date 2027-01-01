@@ -60,6 +60,10 @@ class ZipWriterGuard {
   bool active_ = false;
 };
 
+/// The error of a failed miniz call on `archive`, a writer over a heap buffer: `kOutOfMemory` when it got no memory,
+/// else `kIoWriteFailed` with `message`.
+Error ZipWriteError(mz_zip_archive* archive, const char* message, std::string context);
+
 /// Adds a single text part to the archive. Returns an `Error` tagged
 /// with the part path when miniz refuses the write.
 ///

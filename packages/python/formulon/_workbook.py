@@ -2382,6 +2382,8 @@ class Workbook(_NoCopy):
             OOXML or XLSB archive.
           SecurityError: when the file exceeds an engine ceiling; the error
             context's ``part=`` names it.
+          FormulonError: with code ``StatusCode.OUT_OF_MEMORY`` when memory runs out while the file is unpacked or
+            its XML is parsed.
 
         Example::
 
@@ -2996,6 +2998,7 @@ class Workbook(_NoCopy):
             ``StatusCode.IO_FEATURE_NOT_WRITABLE`` and writes nothing; the
             error's ``context`` names the feature as ``kind=`` and, for a
             sheet-scoped one, the sheet as ``sheet_index=``.
+          FormulonError: with code ``StatusCode.OUT_OF_MEMORY`` when memory runs out while the file is packed.
           TypeError: when ``dest`` is none of the above, or ``format`` is a ``bool`` or not an integer.
           OSError: when writing ``dest`` fails.
 
@@ -3025,6 +3028,7 @@ class Workbook(_NoCopy):
           ValueError: when ``format`` is omitted for a path that ends in neither ``.xlsx`` nor ``.xlsb``.
           InvalidArgumentError: in the cases :meth:`save` raises it.
           IoError: in the cases :meth:`save` raises it.
+          FormulonError: in the case :meth:`save` raises it.
           TypeError: when ``dest`` is none of the accepted kinds, or ``format`` is a ``bool`` or not an integer.
           OSError: when writing ``dest`` fails.
         """
@@ -4633,8 +4637,9 @@ class Workbook(_NoCopy):
             (``IO_RELATIONSHIP_BROKEN``), or holds a theme that cannot be parsed
             (``IO_XML_PARSE``).
           SecurityError: when the archive exceeds 64 MiB.
-          FormulonError: if calculation fails, or with
-            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+          FormulonError: if calculation fails, with ``StatusCode.OUT_OF_MEMORY`` when memory runs out while the
+            package is unpacked or its XML is parsed, or with ``StatusCode.GRAPH_RECALC_REENTRANT`` when called
+            from a calculation callback.
         """
         h = self._require()
         raw = _require_bytes(bytes, "bytes")
@@ -4653,6 +4658,8 @@ class Workbook(_NoCopy):
         Raises:
           InvalidFileError: when the workbook's theme part cannot be parsed
             (``StatusCode.IO_XML_PARSE``).
+          FormulonError: with code ``StatusCode.OUT_OF_MEMORY`` when memory runs out while it is parsed or the
+            file is packed.
         """
         h = self._require()
         return _read_owned_buffer(LIB.fm_workbook_save_theme, h)
