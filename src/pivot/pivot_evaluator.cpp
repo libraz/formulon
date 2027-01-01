@@ -30,7 +30,6 @@
 #include <set>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -253,19 +252,18 @@ std::vector<std::size_t> surviving_record_indices(const PivotCache& cache, const
   return surviving;
 }
 
-/// Builds `HierLevel`s and owns the per-field maps they point into.
-///
-/// `manual_order_cache` backs `HierLevel::manual_order` for every field
-/// with `SortSpec::manual` set: a value->document-position map built
-/// once per field (from `<items>`'s authored `x=` cache indices, not
-/// from label text) and reused across every hierarchy level that field
-/// occupies. It has to outlive the levels, so the builder must outlive them;
-/// `unordered_map` element references stay valid across further insertions.
+/// Builds `HierLevel`s and owns what they point to, read once per field and shared by every level the field occupies,
+/// so the builder must outlive the levels.
 class LevelBuilder {
  public:
   LevelBuilder(const PivotTable& table, const PivotTable& source, const PivotCache& cache,
                const PivotLayoutOptions& options, const PivotFilterEnv& env)
-      : table_(table), source_(source), cache_(cache), options_(options), env_(env) {}
+      : table_(table),
+        source_(source),
+        cache_(cache),
+        options_(options),
+        env_(env),
+        fields_(table.fields().size() + 1U) {}
   LevelBuilder(const LevelBuilder&) = delete;
   LevelBuilder& operator=(const LevelBuilder&) = delete;
 
@@ -315,63 +313,66 @@ class LevelBuilder {
     }
   }
 
+  // What the items of one field say, each keyed by the item it is about. Hidden-item matching and ordering keep the
+  // original value of an item with a caption.
+  struct FieldItems {
+    std::optional<ManualOrder> order;  // item -> document position
+    std::optional<std::map<ItemIdentity, std::string, ItemIdentityLess>> captions;
+    std::optional<std::map<ItemIdentity, bool, ItemIdentityLess>> details;  // `show_detail`
+  };
+
+  // A field number past the table's fields has the last entry, which stays empty.
+  FieldItems& field_items(std::uint32_t fi) { return fields_[std::min<std::size_t>(fi, table_.fields().size())]; }
+
   const ManualOrder* manual_order_for(std::uint32_t fi) {
-    if (auto it = manual_order_cache_.find(fi); it != manual_order_cache_.end()) {
-      return &it->second;
-    }
-    ManualOrder positions;
-    if (fi < table_.fields().size()) {
-      const std::vector<PivotItem>& items = table_.fields()[fi].items;
-      for (std::size_t i = 0; i < items.size(); ++i) {
-        if (const std::optional<ItemIdentity> key = pivot_item_identity(cache_, fi, items[i])) {
-          positions.add(*key, i);
+    std::optional<ManualOrder>& order = field_items(fi).order;
+    if (!order.has_value()) {
+      order.emplace();
+      if (fi < table_.fields().size()) {
+        const std::vector<PivotItem>& items = table_.fields()[fi].items;
+        for (std::size_t i = 0; i < items.size(); ++i) {
+          if (const std::optional<ItemIdentity> key = pivot_item_identity(cache_, fi, items[i])) {
+            order->add(*key, i);
+          }
         }
       }
+      order->finish();
     }
-    positions.finish();
-    return &manual_order_cache_.emplace(fi, std::move(positions)).first->second;
+    return &*order;
   }
 
-  // Item captions, keyed like `manual_order_cache_` by the item each
-  // renames. Hidden-item matching and ordering keep the original value.
   const std::map<ItemIdentity, std::string, ItemIdentityLess>* captions_for(std::uint32_t fi) {
-    if (auto it = caption_cache_.find(fi); it != caption_cache_.end()) {
-      return it->second.empty() ? nullptr : &it->second;
-    }
-    std::map<ItemIdentity, std::string, ItemIdentityLess> captions;
-    if (fi < table_.fields().size()) {
-      for (const PivotItem& item : table_.fields()[fi].items) {
-        if (!item_has_caption(item)) {
-          continue;
-        }
-        if (const std::optional<ItemIdentity> key = pivot_item_identity(cache_, fi, item)) {
-          captions.emplace(*key, item.caption);
-        }
-      }
-    }
-    const auto& stored = caption_cache_.emplace(fi, std::move(captions)).first->second;
-    return stored.empty() ? nullptr : &stored;
-  }
-
-  // Each item's `show_detail`, keyed the same way, for a field with a
-  // collapsed item or default marker; the layout reads it off the nodes.
-  const std::map<ItemIdentity, bool, ItemIdentityLess>* details_for(std::uint32_t fi) {
-    if (auto it = detail_cache_.find(fi); it != detail_cache_.end()) {
-      return it->second.empty() ? nullptr : &it->second;
-    }
-    std::map<ItemIdentity, bool, ItemIdentityLess> details;
-    if (fi < table_.fields().size()) {
-      const PivotField& field = table_.fields()[fi];
-      if (!field_show_detail(field)) {
-        for (const PivotItem& item : field.items) {
-          if (const std::optional<ItemIdentity> key = item_identity_for_detail(cache_, fi, item)) {
-            details.emplace(*key, item.show_detail);
+    auto& captions = field_items(fi).captions;
+    if (!captions.has_value()) {
+      captions.emplace();
+      if (fi < table_.fields().size()) {
+        for (const PivotItem& item : table_.fields()[fi].items) {
+          if (!item_has_caption(item)) {
+            continue;
+          }
+          if (const std::optional<ItemIdentity> key = pivot_item_identity(cache_, fi, item)) {
+            captions->emplace(*key, item.caption);
           }
         }
       }
     }
-    const auto& stored = detail_cache_.emplace(fi, std::move(details)).first->second;
-    return stored.empty() ? nullptr : &stored;
+    return captions->empty() ? nullptr : &*captions;
+  }
+
+  // Only a field with a collapsed item or default marker has any; the layout reads it off the nodes.
+  const std::map<ItemIdentity, bool, ItemIdentityLess>* details_for(std::uint32_t fi) {
+    auto& details = field_items(fi).details;
+    if (!details.has_value()) {
+      details.emplace();
+      if (fi < table_.fields().size() && !field_show_detail(table_.fields()[fi])) {
+        for (const PivotItem& item : table_.fields()[fi].items) {
+          if (const std::optional<ItemIdentity> key = item_identity_for_detail(cache_, fi, item)) {
+            details->emplace(*key, item.show_detail);
+          }
+        }
+      }
+    }
+    return details->empty() ? nullptr : &*details;
   }
 
   const PivotTable& table_;
@@ -379,9 +380,7 @@ class LevelBuilder {
   const PivotCache& cache_;
   const PivotLayoutOptions& options_;
   const PivotFilterEnv& env_;
-  std::unordered_map<std::uint32_t, ManualOrder> manual_order_cache_;
-  std::unordered_map<std::uint32_t, std::map<ItemIdentity, std::string, ItemIdentityLess>> caption_cache_;
-  std::unordered_map<std::uint32_t, std::map<ItemIdentity, bool, ItemIdentityLess>> detail_cache_;
+  std::vector<FieldItems> fields_;  // sized once: the levels point into it
 };
 
 /// One `HierLevel` per field of `field_order`.
