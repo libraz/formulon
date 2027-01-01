@@ -302,12 +302,7 @@ double uniform_expansion(double a, double x) noexcept {
   const double e18 = neg_nz(mul(a, lm));
   double cf[30];
   temme_coefficients(a, cf);
-  double acc = cf[0];
-  for (int i = 1; i < 30; ++i) {
-    acc = mul(acc, eta);
-    acc += cf[i];
-  }
-  const double r = div(acc, elementary::exp(stirlerr(a)));
+  const double r = div(horner(cf, eta), elementary::exp(stirlerr(a)));
   double d = elementary::exp(neg_nz(e18));
   d = mul(d, kPhi0);
   d = div(d, std::sqrt(a));
@@ -323,13 +318,7 @@ double uniform_expansion(double a, double x) noexcept {
 double upper_integer_shape(double a, double x) noexcept {
   const double e = elementary::exp(mul(x, -1.0));
   const int n = to_int(a);
-  double acc = kRecipFactorial[22 - n];
-  int idx = 23 - n;
-  for (int i = 0; i < n - 1; ++i) {
-    acc = mul(acc, x);
-    acc += kRecipFactorial[idx++];
-  }
-  return mul(acc, e);
+  return mul(horner_n(&kRecipFactorial[22 - n], n, x), e);
 }
 
 // Exact finite form of Q(a, x) for half-integer a: erfc(sqrt x) plus an
@@ -337,12 +326,7 @@ double upper_integer_shape(double a, double x) noexcept {
 double upper_half_integer_shape(double a, double x) noexcept {
   const double ec = erfc_excel(std::sqrt(x));
   const int k = to_int(a - 0.5) + 1;
-  double acc = kHalfIntSeries[22 - k];
-  int idx = 23 - k;
-  for (int i = 0; i < k - 1; ++i) {
-    acc = mul(acc, x);
-    acc += kHalfIntSeries[idx++];
-  }
+  const double acc = horner_n(&kHalfIntSeries[22 - k], k, x);
   double l = mul(elementary::log(x), 0.5);
   l += x;
   double e = elementary::exp(-l);

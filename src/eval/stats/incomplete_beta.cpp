@@ -11,6 +11,7 @@
 
 #include "eval/excel_math.h"
 #include "eval/stats/flushed_ops.h"
+#include "eval/stats/horner.h"
 #include "eval/stats/incomplete_gamma.h"
 #include "eval/stats/numeric_constants.h"
 #include "eval/stats/special_functions.h"
@@ -252,13 +253,7 @@ void small_b_terms(double b, double x, double y, double (&out)[16]) noexcept {
   const double z2 = mul(z, z);
   double c[9];
   for (int i = 0; i < 9; ++i) {
-    const double* tab = kBgratPolys[i];
-    double acc = tab[0];
-    for (int k = 1; k < kBgratPolyLen[i]; ++k) {
-      acc = mul(acc, b);
-      acc += tab[k];
-    }
-    c[i] = acc;
+    c[i] = horner_n(kBgratPolys[i], kBgratPolyLen[i], b);
   }
   double arr[17];
   arr[0] = b + 1.0;
@@ -270,12 +265,7 @@ void small_b_terms(double b, double x, double y, double (&out)[16]) noexcept {
   for (int i = 0; i < 16; ++i) {
     out[i] = i % 2 == 0 ? zb : zb1;
   }
-  double acc = c[0];
-  for (int k = 1; k < 9; ++k) {
-    acc = mul(acc, z2);
-    acc += c[k];
-  }
-  out[15] = mul(out[15], acc);
+  out[15] = mul(out[15], horner(c, z2));
   for (int step = 1; step < 16; ++step) {
     const int m = 15 - step;
     const int h = step >> 1;
@@ -283,12 +273,7 @@ void small_b_terms(double b, double x, double y, double (&out)[16]) noexcept {
     for (int j = 0; j < 9 - h; ++j) {
       c[8 - h - j] = mul(c[8 - h - j], arr[par + 2 * j]);
     }
-    acc = c[0];
-    for (int k = 1; k < 9 - h; ++k) {
-      acc = mul(acc, z2);
-      acc += c[k];
-    }
-    out[m] = mul(out[m], acc);
+    out[m] = mul(out[m], horner_n(c, 9 - h, z2));
   }
 }
 
@@ -310,12 +295,7 @@ double small_b_expansion(double a, double b, double x, double y) noexcept {
   p = mul(elementary::exp(e1), p);
   p = mul(elementary::exp(e2), p);
   const double inv = div(1.0, nu);
-  double acc = co[0];
-  for (int k = 1; k < 16; ++k) {
-    acc = mul(acc, inv);
-    acc += co[k];
-  }
-  p = mul(acc, p);
+  p = mul(horner(co, inv), p);
   const double q = gamma_ratio_excel(b, mul(w, -1.0), true);
   if (p == 0.0 && !(q > kUnder)) {
     return 0.0;

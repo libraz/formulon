@@ -26,6 +26,15 @@ namespace formulon {
 namespace eval {
 namespace stats {
 
+double horner_n(const double* c, int n, double y) noexcept {
+  double acc = c[0];
+  for (int i = 1; i < n; ++i) {
+    acc = flush_subnormal(acc * y);
+    acc += c[i];
+  }
+  return acc;
+}
+
 double log_gamma(double x) noexcept {
 #if defined(_WIN32)
   // The Microsoft CRT does not expose `signgam` at all, so its `lgamma`

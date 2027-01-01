@@ -10,6 +10,7 @@
 
 #include "eval/excel_math.h"
 #include "eval/stats/flushed_ops.h"
+#include "eval/stats/horner.h"
 #include "eval/stats/incomplete_beta.h"
 #include "eval/stats/incomplete_gamma.h"
 #include "eval/stats/numeric_constants.h"
@@ -80,19 +81,10 @@ double guess_polynomial(double u, double z) noexcept {
                                 kGuessPoly4, kGuessPoly5, kGuessPoly6};
   double c[7];
   for (int i = 0; i < 7; ++i) {
-    double acc = tabs[i][0];
-    acc = mul(acc, u);
-    acc += tabs[i][1];
-    acc = mul(acc, u);
-    acc += tabs[i][2];
-    c[i] = acc;
+    c[i] = horner_n(tabs[i], 3, u);
   }
   const double w = mul(std::sqrt(u), z);
-  double acc = c[0];
-  for (int k = 1; k < 7; ++k) {
-    acc = mul(acc, w);
-    acc += c[k];
-  }
+  const double acc = horner(c, w);
   return mul(acc, mul(acc, acc));
 }
 

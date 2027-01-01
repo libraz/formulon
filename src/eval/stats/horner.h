@@ -8,21 +8,18 @@
 
 #include <cstddef>
 
-#include "utils/subnormal_flush.h"
-
 namespace formulon {
 namespace eval {
 namespace stats {
 
-/// Polynomial with `c[0]` the highest-degree coefficient, evaluated at `y`.
+/// Polynomial of `n` coefficients with `c[0]` the highest-degree one, evaluated
+/// at `y`; `c[0]` itself when `n` is at most 1.
+double horner_n(const double* c, int n, double y) noexcept;
+
+/// `horner_n` over a whole coefficient array.
 template <std::size_t N>
 double horner(const double (&c)[N], double y) noexcept {
-  double acc = c[0];
-  for (std::size_t i = 1; i < N; ++i) {
-    acc = flush_subnormal(acc * y);
-    acc += c[i];
-  }
-  return acc;
+  return horner_n(c, static_cast<int>(N), y);
 }
 
 }  // namespace stats
