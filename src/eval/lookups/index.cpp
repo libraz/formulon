@@ -266,106 +266,26 @@ Value picked_reference(const Value& source, const IndexPick& pick, Arena& arena)
 Expected<IndexPick, ErrorCode> index_pick(std::uint32_t rows, std::uint32_t cols, std::uint32_t row_idx,
                                           std::uint32_t col_idx, bool col_explicit, bool reference) {
   if (!col_explicit) {
-    // Two-arg form.
-    if (rows == 1U && cols == 1U) {
-      // 1x1 range: row_num must be 1 (or 0 "whole", which collapses to the
-      // sole cell).
-      if (row_idx > 1U) {
-        return ErrorCode::Ref;
-      }
-      return IndexPick{IndexPickKind::kCell, 0U, 0U};
-    }
+    // One index selects along a one-row source. Elsewhere it is the row: an omitted column reads as 1 over a
+    // one-column reference and as 0 over an array, whose row stays a slice. A 2-D reference is #REF! (Excel 365).
     if (rows == 1U) {
-      // Row vector: sole index selects the column. Index 0 spills the
-      // whole vector (a 1xN horizontal array).
-      if (row_idx == 0U) {
-        return IndexPick{IndexPickKind::kRow, 0U, 0U};
-      }
-      if (row_idx > cols) {
+      col_idx = row_idx;
+      row_idx = 1U;
+    } else if (reference) {
+      if (cols != 1U) {
         return ErrorCode::Ref;
       }
-      return IndexPick{IndexPickKind::kCell, 0U, row_idx - 1U};
+      col_idx = 1U;
+    } else {
+      col_idx = 0U;
     }
-    if (cols == 1U) {
-      // Column vector: sole index selects the row. Index 0 spills the
-      // whole vector (an Nx1 vertical array).
-      if (row_idx == 0U) {
-        return IndexPick{IndexPickKind::kColumn, 0U, 0U};
-      }
-      if (row_idx > rows) {
-        return ErrorCode::Ref;
-      }
-      return IndexPick{IndexPickKind::kCell, row_idx - 1U, 0U};
-    }
-    // A 2-D reference with a row number alone, 0 included, is #REF!
-    // (Excel 365).
-    if (reference) {
-      return ErrorCode::Ref;
-    }
-    // A 2-D array with only a row selector reads the omitted column as zero,
-    // so the selected row spills whole, and a zero row the whole array, as
-    // `INDEX(array, 0, 0)` does below.
-    if (row_idx == 0U) {
-      return IndexPick{IndexPickKind::kWhole, 0U, 0U};
-    }
-    if (row_idx > rows) {
-      return ErrorCode::Ref;
-    }
-    return IndexPick{IndexPickKind::kRow, row_idx - 1U, 0U};
-  }
-  // Three-arg form.
-  if (rows == 1U) {
-    // Row vector: row_num must be 1 (or 0 "whole row", which spans the
-    // single row anyway).
-    if (row_idx != 1U && row_idx != 0U) {
-      return ErrorCode::Ref;
-    }
-    if (col_idx == 0U) {
-      // Whole row of a 1-row source -> spill the entire vector.
-      return IndexPick{IndexPickKind::kRow, 0U, 0U};
-    }
-    if (col_idx > cols) {
-      return ErrorCode::Ref;
-    }
-    // A zero row keeps the column as a slice, a one-element array over an array source.
-    return IndexPick{row_idx == 0U ? IndexPickKind::kColumn : IndexPickKind::kCell, 0U, col_idx - 1U};
-  }
-  if (cols == 1U) {
-    // Column vector: col_num must be 1 (or 0 "whole column", which spans
-    // the single column anyway).
-    if (col_idx != 1U && col_idx != 0U) {
-      return ErrorCode::Ref;
-    }
-    if (row_idx == 0U) {
-      // Whole column of a 1-column source -> spill the entire vector.
-      return IndexPick{IndexPickKind::kColumn, 0U, 0U};
-    }
-    if (row_idx > rows) {
-      return ErrorCode::Ref;
-    }
-    // A zero column keeps the row as a slice, a one-element array over an array source.
-    return IndexPick{col_idx == 0U ? IndexPickKind::kRow : IndexPickKind::kCell, row_idx - 1U, 0U};
-  }
-  // 2-D array. Zero indices spill the spanned dimension.
-  if (row_idx == 0U && col_idx == 0U) {
-    return IndexPick{IndexPickKind::kWhole, 0U, 0U};
-  }
-  if (row_idx == 0U) {
-    if (col_idx > cols) {
-      return ErrorCode::Ref;
-    }
-    return IndexPick{IndexPickKind::kColumn, 0U, col_idx - 1U};
-  }
-  if (col_idx == 0U) {
-    if (row_idx > rows) {
-      return ErrorCode::Ref;
-    }
-    return IndexPick{IndexPickKind::kRow, row_idx - 1U, 0U};
   }
   if (row_idx > rows || col_idx > cols) {
     return ErrorCode::Ref;
   }
-  return IndexPick{IndexPickKind::kCell, row_idx - 1U, col_idx - 1U};
+  const IndexPickKind kind = row_idx == 0U ? (col_idx == 0U ? IndexPickKind::kWhole : IndexPickKind::kColumn)
+                                           : (col_idx == 0U ? IndexPickKind::kRow : IndexPickKind::kCell);
+  return IndexPick{kind, row_idx == 0U ? 0U : row_idx - 1U, col_idx == 0U ? 0U : col_idx - 1U};
 }
 
 std::uint32_t area_rows(const Value& ref) {
@@ -617,20 +537,15 @@ Value index_grid(const parser::AstNode& call, const Value& grid, Arena& arena, c
   if (!decode_row_col(indices[0], indices[1], col_explicit, &picked[0], &picked[1], &decode_error)) {
     return decode_error;
   }
-  std::uint32_t r = picked[0].index;
-  std::uint32_t c = picked[1].index;
-  if (!col_explicit && view.rows == 1U) {
-    r = 1U;
-    c = picked[0].index;
+  ASSIGN_OR_RETURN_WITH(
+      const auto pick,
+      index_pick(view.rows, view.cols, picked[0].index, picked[1].index, col_explicit, /*reference=*/false),
+      Value::error);
+  if (pick.kind == IndexPickKind::kCell) {
+    return grid_element(view, static_cast<std::size_t>(pick.row) * view.cols + pick.col, arena);
   }
-  if (r > view.rows || c > view.cols) {
-    return Value::error(ErrorCode::Ref);
-  }
-  if (r != 0U && c != 0U) {
-    return grid_element(view, static_cast<std::size_t>(r - 1U) * view.cols + (c - 1U), arena);
-  }
-  return grid_slice(grid, r == 0U ? 0U : r - 1U, c == 0U ? 0U : c - 1U, r == 0U ? view.rows : 1U,
-                    c == 0U ? view.cols : 1U, arena);
+  return grid_slice(grid, pick.row, pick.col, pick.kind == IndexPickKind::kRow ? 1U : view.rows,
+                    pick.kind == IndexPickKind::kColumn ? 1U : view.cols, arena);
 }
 
 // Where INDEX reads a non-grid source: a deferred reference table, cells, or
@@ -771,9 +686,13 @@ Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& a
   if (!decode_row_col(row_val, col_val, col_explicit, &row, &col, &decode_error)) {
     return decode_error;
   }
-  ASSIGN_OR_RETURN_WITH(const auto pick, index_pick(rows, cols, row.index, col.index, col_explicit, by_reference),
+  // A lone zero over a single cell is that cell.
+  const std::uint32_t row_idx = !col_explicit && rows == 1U && cols == 1U ? std::max(row.index, 1U) : row.index;
+  ASSIGN_OR_RETURN_WITH(const auto pick, index_pick(rows, cols, row_idx, col.index, col_explicit, by_reference),
                         Value::error);
-  lifts->single = pick.kind == IndexPickKind::kCell;
+  // The row a lone index picks out of a one-column array is one cell too.
+  lifts->single =
+      pick.kind == IndexPickKind::kCell || (!col_explicit && cols == 1U && pick.kind == IndexPickKind::kRow);
   if (picks_reference) {
     return picked_reference(source_ref, pick, arena);
   }
@@ -791,14 +710,6 @@ Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& a
       break;
   }
   const Value cell = source->cell(pick.row, pick.col, arena, registry, ctx);
-  // A row number alone over a multi-row column array (not a reference) picks a 1x1 array.
-  if (!col_explicit && cols == 1U && rows > 1U && !by_reference) {
-    ArrayValue* one = array_from_values(1U, 1U, &cell, 1U, arena);
-    if (one == nullptr) {
-      return Value::error(ErrorCode::Num);
-    }
-    return Value::array(one);
-  }
   return picked_group_element(cell);
 }
 
