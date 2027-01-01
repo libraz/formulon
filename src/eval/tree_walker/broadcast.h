@@ -110,22 +110,15 @@ Shaped broadcast_binop(parser::BinOp op, const Shaped& lhs, const Shaped& rhs, A
 Shaped broadcast_unary(parser::UnaryOp op, const Shaped& operand, Arena& arena);
 
 // Evaluates a scalar (non-range-aware) function element-wise across the
-// broadcast rectangle of its already-collected arguments and returns a
-// spilled `Value::Array`. `out_rows` / `out_cols` are the max extents
-// over the array arguments; scalars broadcast to every cell. A 1x1
-// result unwraps to a plain scalar so a single-cell range argument does
-// not spill. Each cell is one `call_scalar_impl`, as on the scalar
-// dispatch path.
-Value broadcast_scalar_call(const FunctionDef& def, const std::vector<Value>& args, std::uint32_t out_rows,
-                            std::uint32_t out_cols, Arena& arena);
-
-// `broadcast_scalar_call` for arguments of which `tails[i]` (when non-null) is
-// a whole column / row standing in for `args[i]`. Arguments on one axis give a
-// `TailArray`: the function is applied to the head cells and once to the tail
-// row / column. Whole columns mixed with whole rows are expanded and take the
-// dense route.
-Shaped broadcast_scalar_call_shaped(const FunctionDef& def, const std::vector<Value>& args,
-                                    const std::vector<const TailArray*>& tails, Arena& arena);
+// broadcast rectangle of its already-collected arguments, of which `tails[i]`
+// (when non-null) is a whole column / row standing in for `args[i]`; scalars
+// broadcast to every cell. Each cell is one `call_scalar_impl`, as on the
+// scalar dispatch path. A 1x1 result stays an array.
+// Whole columns alone, or whole rows alone, give a `TailArray`: the function is
+// applied to the head cells and once to the tail row / column. Mixed, they are
+// expanded, and the result is dense as it is without any.
+Shaped broadcast_scalar_call(const FunctionDef& def, const std::vector<Value>& args,
+                             const std::vector<const TailArray*>& tails, Arena& arena);
 
 }  // namespace eval
 }  // namespace formulon

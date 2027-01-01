@@ -317,39 +317,19 @@ Shaped broadcast_unary(parser::UnaryOp op, const Shaped& operand, Arena& arena) 
 
 namespace {
 
-// One argument slot for element-wise broadcasting of a scalar function
-// over array-shaped arguments: a scalar (a 1x1 view, `scalar` set), an
-// ArrayValue, or a whole column / row (`view.tail` set).
-struct BroadcastArg {
-  ArrayView view;
-  bool scalar;
-};
-
-BroadcastArg scalar_broadcast_arg(const Value& v) {
-  return {ArrayView{1U, 1U, &v}, true};
-}
-
-BroadcastArg array_broadcast_arg(const ArrayValue& a) {
-  return {ArrayView{a.rows, a.cols, a.cells}, false};
-}
-
-BroadcastArg tail_broadcast_arg(const TailArray& t) {
-  return {ArrayView{t.rows, t.cols, t.cells, t.head, t.tail, t.axis}, false};
-}
-
 // Element of `arg` at output position (r, c) under Excel's 1xN / Nx1
 // broadcast rules. A scalar supplies every position; an array whose
 // non-1 extent is smaller than the output cannot supply the position and
 // yields `#N/A`, matching Excel's ragged-broadcast fill.
 // A group cell there reads by `how`.
-Value broadcast_element(const BroadcastArg& arg, std::uint32_t r, std::uint32_t c, NestedElement how) {
-  const Value* cell = broadcast_cell(arg.view, r, c);
+Value broadcast_element(const ArrayView& arg, std::uint32_t r, std::uint32_t c, NestedElement how) {
+  const Value* cell = broadcast_cell(arg, r, c);
   return cell != nullptr ? lifted_cell_value(nested_stand_in(how, *cell)) : Value::error(ErrorCode::NA);
 }
 
 // `def` applied to the arguments at output position (r, c), errors included;
 // see `call_scalar_impl` and `lifted_position_value`.
-Value eval_broadcast_cell(const FunctionDef& def, const std::vector<BroadcastArg>& views, std::vector<Value>& cell_args,
+Value eval_broadcast_cell(const FunctionDef& def, const std::vector<ArrayView>& views, std::vector<Value>& cell_args,
                           std::uint32_t r, std::uint32_t c, Arena& arena) {
   for (std::size_t a = 0; a < views.size(); ++a) {
     cell_args[a] = broadcast_element(views[a], r, c, def.nested_element);
@@ -366,34 +346,8 @@ Value eval_broadcast_cell(const FunctionDef& def, const std::vector<BroadcastArg
 
 }  // namespace
 
-// Evaluates a scalar (non-range-aware) function element-wise across the
-// broadcast rectangle of its already-collected arguments and returns a
-// spilled `Value::Array`. `out_rows` / `out_cols` are the max extents
-// over the array arguments; scalars broadcast to every cell. A 1x1
-// result stays an array, as in Excel (a single-cell range argument never
-// reaches here). Each cell is one `call_scalar_impl`, as on the scalar
-// dispatch path.
-Value broadcast_scalar_call(const FunctionDef& def, const std::vector<Value>& args, std::uint32_t out_rows,
-                            std::uint32_t out_cols, Arena& arena) {
-  note_element_lift();
-  std::vector<BroadcastArg> views;
-  views.reserve(args.size());
-  for (const Value& v : args) {
-    views.push_back(v.is_array() ? array_broadcast_arg(*v.as_array()) : scalar_broadcast_arg(v));
-  }
-  std::vector<Value> cell_args(views.size(), Value::blank());
-  return array_by_cell(out_rows, out_cols, arena, [&](std::uint32_t r, std::uint32_t c) {
-    return eval_broadcast_cell(def, views, cell_args, r, c, arena);
-  });
-}
-
-// `broadcast_scalar_call` for arguments of which `tails[i]` (when non-null) is
-// a whole column / row standing in for `args[i]`. Arguments on one axis give a
-// `TailArray`: the function is applied to the head cells and once to the tail
-// row / column. Whole columns mixed with whole rows are expanded and take the
-// dense route.
-Shaped broadcast_scalar_call_shaped(const FunctionDef& def, const std::vector<Value>& args,
-                                    const std::vector<const TailArray*>& tails, Arena& arena) {
+Shaped broadcast_scalar_call(const FunctionDef& def, const std::vector<Value>& args,
+                             const std::vector<const TailArray*>& tails, Arena& arena) {
   note_element_lift();
   bool by_rows = false;
   bool by_cols = false;
@@ -402,44 +356,29 @@ Shaped broadcast_scalar_call_shaped(const FunctionDef& def, const std::vector<Va
       (ta->axis == TailAxis::kRows ? by_rows : by_cols) = true;
     }
   }
-  std::vector<BroadcastArg> views;
+  const bool dense = by_rows == by_cols;
+  std::vector<ArrayView> views;
   views.reserve(args.size());
   std::uint32_t out_rows = 1;
   std::uint32_t out_cols = 1;
-  std::vector<Value> dense_args;
-  const bool mixed = by_rows && by_cols;
-  if (mixed) {
-    dense_args = args;
-    for (std::size_t i = 0; i < args.size(); ++i) {
-      if (tails[i] != nullptr) {
-        Shaped s;
-        s.tail_array = tails[i];
-        dense_args[i] = densify(s, arena);
-        if (dense_args[i].is_error()) {
-          return Shaped{dense_args[i], nullptr};
-        }
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    Shaped arg{args[i], tails[i]};
+    if (dense && arg.tail_array != nullptr) {
+      arg = Shaped{densify(arg, arena), nullptr};
+      if (arg.value.is_error()) {
+        return arg;
       }
     }
-  }
-  const std::vector<Value>& source = mixed ? dense_args : args;
-  for (std::size_t i = 0; i < source.size(); ++i) {
-    if (!mixed && tails[i] != nullptr) {
-      views.push_back(tail_broadcast_arg(*tails[i]));
-    } else if (source[i].is_array()) {
-      views.push_back(array_broadcast_arg(*source[i].as_array()));
-    } else {
-      views.push_back(scalar_broadcast_arg(source[i]));
-    }
-    if (!views.back().scalar) {
-      out_rows = std::max(out_rows, views.back().view.rows);
-      out_cols = std::max(out_cols, views.back().view.cols);
-    }
+    // A scalar's view aliases `args`; any other aliases cells in the arena.
+    views.push_back(arg.tail_array == nullptr && !arg.value.is_array() ? ArrayView{1U, 1U, &args[i]}
+                                                                       : as_array_view(arg, nullptr));
+    widen_shape(views.back(), &out_rows, &out_cols);
   }
   std::vector<Value> cell_args(views.size(), Value::blank());
   const auto eval_cell = [&](std::uint32_t r, std::uint32_t c) {
     return eval_broadcast_cell(def, views, cell_args, r, c, arena);
   };
-  if (mixed) {
+  if (dense) {
     return Shaped{array_by_cell(out_rows, out_cols, arena, eval_cell), nullptr};
   }
 
@@ -448,14 +387,11 @@ Shaped broadcast_scalar_call_shaped(const FunctionDef& def, const std::vector<Va
   const TailAxis axis = by_rows ? TailAxis::kRows : TailAxis::kCols;
   const std::uint32_t extent = by_rows ? out_rows : out_cols;
   std::uint32_t head = 0;
-  for (const BroadcastArg& v : views) {
-    if (v.view.tail != nullptr) {
-      head = std::max(head, v.view.head);
-    } else if (!v.scalar) {
-      const std::uint32_t ext = axis_extent(v.view, axis);
-      if (ext > 1U) {
-        head = std::max(head, ext);
-      }
+  for (const ArrayView& v : views) {
+    if (v.tail != nullptr) {
+      head = std::max(head, v.head);
+    } else if (const std::uint32_t ext = axis_extent(v, axis); ext > 1U) {
+      head = std::max(head, ext);
     }
   }
   return tail_result_with(out_rows, out_cols, std::min(head, extent), axis, arena, eval_cell);

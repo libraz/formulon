@@ -131,27 +131,13 @@ Value call_scalar_function(const FunctionDef& def, std::vector<Value>& values, s
   if (def.first_arg_shapes) {
     keep_first_shape(values, tails);
   }
-  if (!tails.empty()) {
-    tails.resize(values.size(), nullptr);
-    const Shaped result = broadcast_scalar_call_shaped(def, values, tails, arena);
-    *tail_out = result.tail_array;
-    return result.value;
+  if (tails.empty() && std::none_of(values.begin(), values.end(), [](const Value& v) { return v.is_array(); })) {
+    return call_scalar_impl(def, values.data(), static_cast<std::uint32_t>(values.size()), arena);
   }
-  std::uint32_t out_rows = 1;
-  std::uint32_t out_cols = 1;
-  bool any_array = false;
-  for (const Value& v : values) {
-    if (v.is_array()) {
-      any_array = true;
-      const ArrayValue* a = v.as_array();
-      out_rows = std::max(out_rows, a->rows);
-      out_cols = std::max(out_cols, a->cols);
-    }
-  }
-  if (any_array) {
-    return broadcast_scalar_call(def, values, out_rows, out_cols, arena);
-  }
-  return call_scalar_impl(def, values.data(), static_cast<std::uint32_t>(values.size()), arena);
+  tails.resize(values.size(), nullptr);
+  const Shaped result = broadcast_scalar_call(def, values, tails, arena);
+  *tail_out = result.tail_array;
+  return result.value;
 }
 
 // A reference argument of the scalar function `def`, a grid read by `def`'s grid class.
