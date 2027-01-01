@@ -836,10 +836,6 @@ void cf_merge_neighbours(std::vector<cf::CFCellRange>& ranges) {
   if (!cf_any_neighbours(ranges)) {
     return;
   }
-  const auto holds = [](const cf::CFCellRange& outer, const cf::CFCellRange& inner) {
-    return outer.first.row <= inner.first.row && inner.last.row <= outer.last.row &&
-           outer.first.col <= inner.first.col && inner.last.col <= outer.last.col;
-  };
   const auto merges = [&](const cf::CFCellRange& a, const cf::CFCellRange& b) {
     const auto near = [](std::int64_t a1, std::int64_t a2, std::int64_t b1, std::int64_t b2) {
       return a1 <= b2 + 1 && a2 >= b1 - 1;
@@ -852,7 +848,9 @@ void cf_merge_neighbours(std::vector<cf::CFCellRange>& ranges) {
         near(a.first.row, a.last.row, b.first.row, b.last.row)) {
       return true;
     }
-    return holds(a, b) || holds(b, a);
+    const MergeRange x = cf::merge_range_of(a);
+    const MergeRange y = cf::merge_range_of(b);
+    return contains(x, y) || contains(y, x);
   };
   // Live ranges keyed by first row, then first column. A range merging with another overlaps it grown by one line
   // each way, so a lookup scans only the keys within the largest height and width of that box.

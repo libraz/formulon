@@ -119,9 +119,7 @@ bool TilesOneRectangle(const std::vector<MergeRange>& ranges) {
     bounds = BoundingBox(bounds, r);
     area += (static_cast<std::uint64_t>(r.last_row) - r.first_row + 1U) * (r.last_col - r.first_col + 1U);
     for (std::size_t j = 0; j < i; ++j) {
-      const MergeRange& o = ranges[j];
-      if (r.first_row <= o.last_row && o.first_row <= r.last_row && r.first_col <= o.last_col &&
-          o.first_col <= r.last_col) {
+      if (intersects(r, ranges[j])) {
         return false;
       }
     }
