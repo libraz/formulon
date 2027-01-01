@@ -120,6 +120,23 @@ TEST(BuiltinsCountIf, AverageIfOverflowIsNum) {
   EXPECT_EQ(v.as_error(), ErrorCode::Num);
 }
 
+TEST(BuiltinsCountIf, AMatchingCellErrorWinsOverAnOverflow) {
+  for (const std::uint32_t error_row : {0U, 2U}) {
+    Workbook wb = Workbook::create();
+    Sheet& sheet = wb.sheet(0);
+    for (std::uint32_t r = 0; r < 3U; ++r) {
+      sheet.set_cell_value(r, 0, Value::number(1.0));
+      sheet.set_cell_value(r, 1, r == error_row ? Value::error(ErrorCode::NA) : Value::number(1.0e308));
+    }
+    for (const char* src : {"=SUMIF(A1:A3, 1, B1:B3)", "=SUMIFS(B1:B3, A1:A3, 1)", "=AVERAGEIF(A1:A3, 1, B1:B3)",
+                            "=AVERAGEIFS(B1:B3, A1:A3, 1)"}) {
+      const Value v = EvalSourceIn(src, wb, sheet);
+      ASSERT_TRUE(v.is_error()) << src;
+      EXPECT_EQ(v.as_error(), ErrorCode::NA) << src;
+    }
+  }
+}
+
 TEST(BuiltinsCountIf, RangeWithLtEqNumericCriterion) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0, 0, Value::number(1.0));

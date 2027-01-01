@@ -492,6 +492,8 @@ struct IfsInputs {
   /// The value range, then each criteria range, all of one length.
   std::vector<RangeResult> ranges;
   std::vector<Value> criteria;
+  /// 0 when the one criteria range is the value range too.
+  std::size_t first_criteria_range = 1U;
 };
 
 bool resolve_ifs_inputs(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
@@ -526,7 +528,7 @@ Value aggregate_matching_numbers(const IfsInputs& inputs, const ParsedCriteria& 
   double best = 0.0;
   const std::vector<Value>& value_cells = inputs.ranges.front().cells;
   for (std::size_t i = 0; i < value_cells.size(); ++i) {
-    if (!all_criteria_match(inputs.ranges, /*first=*/1U, parsed, i, profile)) {
+    if (!all_criteria_match(inputs.ranges, inputs.first_criteria_range, parsed, i, profile)) {
       continue;
     }
     const Value& value = value_cells[i];
@@ -575,6 +577,23 @@ Value aggregate_matching_numbers(const IfsInputs& inputs, const ParsedCriteria& 
   return Value::error(ErrorCode::Value);
 }
 
+/// `aggregate` over the matching numbers of `inputs`, once per element of the criteria.
+Value reduce_matching_numbers(const IfsInputs& inputs, Arena& arena, const EvalContext& ctx,
+                              IfsNumericAggregate aggregate) {
+  struct State {
+    const IfsInputs& inputs;
+    ExcelProfile profile;
+    IfsNumericAggregate aggregate;
+  } state{inputs, ctx.excel_profile(), aggregate};
+  return lift_criteria(
+      inputs.criteria, arena,
+      [](const ParsedCriteria& parsed, void* context) {
+        const State& s = *static_cast<const State*>(context);
+        return aggregate_matching_numbers(s.inputs, parsed, s.profile, s.aggregate);
+      },
+      &state);
+}
+
 /// Shared body of SUMIFS / AVERAGEIFS / MAXIFS / MINIFS. The four differ
 /// only in which reduction `aggregate_matching_numbers` applies; the arity
 /// rule (odd, >= 3) and the range/criteria resolution are identical.
@@ -592,33 +611,13 @@ Value eval_ifs_numeric_lazy(const parser::AstNode& call, Arena& arena, const Fun
   if (!resolve_ifs_inputs(call, arena, registry, ctx, &inputs, &err)) {
     return err;
   }
-  struct State {
-    const IfsInputs& inputs;
-    ExcelProfile profile;
-    IfsNumericAggregate aggregate;
-  } state{inputs, ctx.excel_profile(), aggregate};
-  return lift_criteria(
-      inputs.criteria, arena,
-      [](const ParsedCriteria& parsed, void* context) {
-        const State& s = *static_cast<const State*>(context);
-        return aggregate_matching_numbers(s.inputs, parsed, s.profile, s.aggregate);
-      },
-      &state);
+  return reduce_matching_numbers(inputs, arena, ctx, aggregate);
 }
 
-/// Resolved inputs of SUMIF / AVERAGEIF: the criteria range, the criterion
-/// value and the value range (the criteria range itself when omitted).
-struct IfInputs {
-  IfCriteriaRange criteria;
-  std::vector<Value> explicit_value_cells;
-  bool has_value_range = false;
-  Value criterion = Value::blank();
-
-  const std::vector<Value>& value_cells() const { return has_value_range ? explicit_value_cells : criteria.cells; }
-};
-
-bool resolve_if_inputs(const parser::AstNode& call, std::uint32_t arity, Arena& arena, const FunctionRegistry& registry,
-                       const EvalContext& ctx, IfInputs* out, Value* out_err) {
+/// Reads the arguments of SUMIF / AVERAGEIF as the single-pair case of SUMIFS / AVERAGEIFS. The value range is the
+/// criteria range itself when omitted; a longer one of the two is cut to the other.
+bool resolve_if_inputs(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
+                       const EvalContext& ctx, IfsInputs* out, Value* out_err) {
   auto crit_resolved = resolve_conditional_range(call.as_call_arg(0), arena, registry, ctx);
   if (!crit_resolved) {
     *out_err = Value::error(crit_resolved.error());
@@ -628,7 +627,7 @@ bool resolve_if_inputs(const parser::AstNode& call, std::uint32_t arity, Arena& 
     return false;
   }
   ConditionalRange& crit = crit_resolved.value();
-  out->criteria = IfCriteriaRange{
+  IfCriteriaRange criteria{
       std::move(crit.range.cells),
       crit.range.rows,
       crit.range.cols,
@@ -637,57 +636,33 @@ bool resolve_if_inputs(const parser::AstNode& call, std::uint32_t arity, Arena& 
       crit.declared && (crit.range.rows != crit.declared_rows || crit.range.cols != crit.declared_cols)};
   // Error criterion is NOT propagated; `parse_criterion` converts it to a
   // filter over error cells with the same code.
-  out->criterion = eval_node(call.as_call_arg(1), arena, registry, ctx);
-  out->has_value_range = arity == 3;
-  Value criterion_slot = Value::blank();
-  const ArrayView criteria = as_array_view(out->criterion, &criterion_slot);
-  const std::size_t count = static_cast<std::size_t>(criteria.rows) * criteria.cols;
-  out->criteria.blank_matches = std::any_of(criteria.cells, criteria.cells + count, [&ctx](const Value& criterion) {
-    return matches_criterion(Value::blank(), parse_criterion(criterion), ctx.excel_profile());
-  });
-  return !out->has_value_range || resolve_optional_value_range(call, out->criterion, &out->criteria, arena, registry,
-                                                               ctx, &out->explicit_value_cells, out_err);
-}
-
-/// Shared body of SUMIF / AVERAGEIF: sums the matching numeric cells of the
-/// value range. Errors at matching positions propagate; a non-finite running
-/// sum is #NUM!.
-bool sum_matching_if(const IfInputs& in, const ParsedCriterion& parsed, ExcelProfile profile, double* out_sum,
-                     double* out_count, Value* out_err) {
-  const std::vector<Value>& criteria_cells = in.criteria.cells;
-  const std::vector<Value>& value_cells = in.value_cells();
-  const std::size_t n = criteria_cells.size() < value_cells.size() ? criteria_cells.size() : value_cells.size();
-  double sum = 0.0;
-  double count = 0.0;
-  for (std::size_t i = 0; i < n; ++i) {
-    if (!matches_criterion(criteria_cells[i], parsed, profile)) {
-      continue;
-    }
-    const Value& v = value_cells[i];
-    // Non-matching errors are ignored, and non-numeric matches (text /
-    // bool / blank) are silently skipped, same as Excel.
-    if (v.is_error()) {
-      *out_err = v;
+  const Value criterion = eval_node(call.as_call_arg(1), arena, registry, ctx);
+  out->criteria.push_back(criterion);
+  if (call.as_call_arity() == 3U) {
+    Value criterion_slot = Value::blank();
+    const ArrayView view = as_array_view(criterion, &criterion_slot);
+    const std::size_t count = static_cast<std::size_t>(view.rows) * view.cols;
+    criteria.blank_matches = std::any_of(view.cells, view.cells + count, [&ctx](const Value& element) {
+      return matches_criterion(Value::blank(), parse_criterion(element), ctx.excel_profile());
+    });
+    RangeResult values;
+    if (!resolve_optional_value_range(call, criterion, &criteria, arena, registry, ctx, &values.cells, out_err)) {
       return false;
     }
-    if (!v.is_number()) {
-      continue;
-    }
-    sum += v.as_number();
-    if (!std::isfinite(sum)) {
-      *out_err = Value::error(ErrorCode::Num);
-      return false;
-    }
-    count += 1.0;
+    const std::size_t paired = std::min(values.cells.size(), criteria.cells.size());
+    values.cells.resize(paired, Value::blank());
+    criteria.cells.resize(paired, Value::blank());
+    out->ranges.push_back(std::move(values));
   }
-  *out_sum = sum;
-  *out_count = count;
+  out->first_criteria_range = out->ranges.size();
+  out->ranges.emplace_back();
+  out->ranges.back().cells = std::move(criteria.cells);
   return true;
 }
 
-// Shared SUMIF / AVERAGEIF driver; `average` selects the final reduction.
+// Shared SUMIF / AVERAGEIF driver.
 Value eval_sum_or_average_if(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                             const EvalContext& ctx, bool average) {
+                             const EvalContext& ctx, IfsNumericAggregate aggregate) {
   const std::uint32_t arity = call.as_call_arity();
   if (arity != 2 && arity != 3) {
     return Value::error(ErrorCode::Value);
@@ -696,36 +671,12 @@ Value eval_sum_or_average_if(const parser::AstNode& call, Arena& arena, const Fu
       (arity == 3 && is_external_range_arg(call.as_call_arg(2), ctx))) {
     return Value::error(ErrorCode::Value);
   }
-  IfInputs inputs;
+  IfsInputs inputs;
   Value err = Value::blank();
-  if (!resolve_if_inputs(call, arity, arena, registry, ctx, &inputs, &err)) {
+  if (!resolve_if_inputs(call, arena, registry, ctx, &inputs, &err)) {
     return err;
   }
-  struct State {
-    const IfInputs& inputs;
-    ExcelProfile profile;
-    bool average;
-  } state{inputs, ctx.excel_profile(), average};
-  return lift_criteria(
-      {inputs.criterion}, arena,
-      [](const ParsedCriteria& parsed, void* context) {
-        const State& s = *static_cast<const State*>(context);
-        double sum = 0.0;
-        double count = 0.0;
-        Value match_err = Value::blank();
-        if (!sum_matching_if(s.inputs, *parsed[0], s.profile, &sum, &count, &match_err)) {
-          return match_err;
-        }
-        if (!s.average) {
-          return Value::number(sum);
-        }
-        if (count == 0.0) {
-          return Value::error(ErrorCode::Div0);
-        }
-        const double mean = sum / count;
-        return std::isfinite(mean) ? Value::number(mean) : Value::error(ErrorCode::Num);
-      },
-      &state);
+  return reduce_matching_numbers(inputs, arena, ctx, aggregate);
 }
 
 }  // namespace
@@ -782,7 +733,7 @@ Value eval_countif_lazy(const parser::AstNode& call, Arena& arena, const Functio
 // when the criterion itself passed on a non-numeric cell.
 Value eval_sumif_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                       const EvalContext& ctx) {
-  return eval_sum_or_average_if(call, arena, registry, ctx, /*average=*/false);
+  return eval_sum_or_average_if(call, arena, registry, ctx, IfsNumericAggregate::Sum);
 }
 
 // AVERAGEIF(range, criterion [, average_range])
@@ -795,7 +746,7 @@ Value eval_sumif_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
 // average_range is resized to `range`'s shape exactly as SUMIF's sum_range.
 Value eval_averageif_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                           const EvalContext& ctx) {
-  return eval_sum_or_average_if(call, arena, registry, ctx, /*average=*/true);
+  return eval_sum_or_average_if(call, arena, registry, ctx, IfsNumericAggregate::Average);
 }
 
 // COUNTIFS(range1, crit1 [, range2, crit2, ...])
