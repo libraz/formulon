@@ -5,6 +5,7 @@
 
 #include "eval/implicit_intersection.h"
 
+#include <cstdint>
 #include <optional>
 
 #include "eval/declared_rect.h"
@@ -22,6 +23,30 @@
 
 namespace formulon::eval {
 
+namespace {
+
+// The place on one axis of [`first`, `last`] that a formula at `formula` reads: the only one there is, or its own.
+bool project_axis(std::uint32_t first, std::uint32_t last, std::uint32_t formula, std::uint32_t* out) {
+  *out = first == last ? first : formula;
+  return *out >= first && *out <= last;
+}
+
+// The corners of a `Ref` of one area in this workbook; false for any other.
+bool area_corners(const RefView& view, const EvalContext& ctx, parser::Reference* lhs, parser::Reference* rhs) {
+  const RefArea& area = view.areas[0];
+  if (view.form != RefForm::kArea || view.book != 0U || !ref_sheet_name(ctx, area.sheet_first, &lhs->sheet)) {
+    return false;
+  }
+  lhs->row = area.row_first;
+  lhs->col = area.col_first;
+  *rhs = *lhs;
+  rhs->row = area.row_last;
+  rhs->col = area.col_last;
+  return true;
+}
+
+}  // namespace
+
 std::optional<parser::Reference> project_implicit_intersection(const parser::Reference& lhs,
                                                                const parser::Reference& rhs, std::uint32_t formula_row,
                                                                std::uint32_t formula_col) {
@@ -34,42 +59,11 @@ std::optional<parser::Reference> project_implicit_intersection(const parser::Ref
   parser::Reference target{};
   target.sheet = lhs.sheet;
   target.sheet_quoted = lhs.sheet_quoted;
-  if (box.col_first == box.col_last && box.row_first == box.row_last) {
-    // A one-cell rectangle is its own intersection: `=@D1:D1` reads D1 from any formula position.
-    target.row = box.row_first;
-    target.col = box.col_first;
-    return target;
-  }
-  if (box.col_first == box.col_last) {
-    // Single-column rectangle: project the formula row. A whole-column
-    // reference lands here with the full grid height, so every formula row
-    // is in span — which is why `=@C:C` reads the formula's own row instead
-    // of degrading to `#VALUE!`.
-    if (formula_row < box.row_first || formula_row > box.row_last) {
-      return std::nullopt;
-    }
-    target.row = formula_row;
-    target.col = box.col_first;
-    return target;
-  }
-  if (box.row_first == box.row_last) {
-    // Single-row rectangle: project the formula column.
-    if (formula_col < box.col_first || formula_col > box.col_last) {
-      return std::nullopt;
-    }
-    target.row = box.row_first;
-    target.col = formula_col;
-    return target;
-  }
-  // 2-D rectangle: Excel intersects on the formula cell's row AND column. When
-  // the cell falls inside both spans the result is the single cell at
-  // (formula_row, formula_col); any other position has no intersection.
-  if (formula_row < box.row_first || formula_row > box.row_last || formula_col < box.col_first ||
-      formula_col > box.col_last) {
+  // A one-wide axis gives its own row or column from any position (`=@D1:D1`), a wider one the formula's (`=@C:C`).
+  if (!project_axis(box.row_first, box.row_last, formula_row, &target.row) ||
+      !project_axis(box.col_first, box.col_last, formula_col, &target.col)) {
     return std::nullopt;
   }
-  target.row = formula_row;
-  target.col = formula_col;
   return target;
 }
 
@@ -171,21 +165,13 @@ bool project_reference_result(const parser::AstNode& operand, Arena& arena, cons
     }
     ref = first;
   }
-  const RefView view = ref.as_ref();
-  const RefArea& area = view.areas[0];
   parser::Reference lhs{};
-  if (view.form != RefForm::kArea || view.book != 0U || !ref_sheet_name(ctx, area.sheet_first, &lhs.sheet)) {
+  parser::Reference rhs{};
+  if (!area_corners(ref.as_ref(), ctx, &lhs, &rhs)) {
     return false;
   }
-  lhs.row = area.row_first;
-  lhs.col = area.col_first;
-  parser::Reference rhs = lhs;
-  rhs.row = area.row_last;
-  rhs.col = area.col_last;
   const std::optional<parser::Reference> cell =
-      area.row_first == area.row_last && area.col_first == area.col_last
-          ? std::optional<parser::Reference>(lhs)
-          : project_implicit_intersection(lhs, rhs, ctx.formula_row(), ctx.formula_col());
+      project_implicit_intersection(lhs, rhs, ctx.formula_row(), ctx.formula_col());
   if (!cell.has_value()) {
     *out = Value::error(ErrorCode::Value);
     return true;
@@ -223,19 +209,13 @@ Value intersected_reference(const parser::AstNode& operand, Arena& arena, const 
     }
     ref = first;
   }
-  const RefView view = ref.as_ref();
-  const RefArea& area = view.areas[0];
   parser::Reference lhs{};
-  if (view.form != RefForm::kArea || view.book != 0U || !ref_sheet_name(ctx, area.sheet_first, &lhs.sheet)) {
+  parser::Reference rhs{};
+  if (!area_corners(ref.as_ref(), ctx, &lhs, &rhs)) {
     return Value::error(ErrorCode::Value);
   }
-  lhs.row = area.row_first;
-  lhs.col = area.col_first;
-  parser::Reference rhs = lhs;
-  rhs.row = area.row_last;
-  rhs.col = area.col_last;
   std::optional<parser::Reference> cell = lhs;
-  if ((area.row_first != area.row_last || area.col_first != area.col_last) && ctx.projects_intersection()) {
+  if (ctx.projects_intersection()) {
     cell = project_implicit_intersection(lhs, rhs, ctx.formula_row(), ctx.formula_col());
   }
   if (!cell.has_value()) {

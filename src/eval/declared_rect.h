@@ -75,20 +75,12 @@ struct DeclaredRect {
 ///     reference flagged on both axes are all this case.
 ///   * `#REF!` — a named coordinate lies outside the grid.
 inline Expected<DeclaredRect, ErrorCode> declared_rect(const parser::Reference& lhs, const parser::Reference& rhs) {
-  if ((lhs.is_full_col && lhs.is_full_row) || (rhs.is_full_col && rhs.is_full_row)) {
+  // Only same-axis endpoints compose into a rectangle: `A:B3` would have an unbounded corner.
+  if (lhs.is_full_col != rhs.is_full_col || lhs.is_full_row != rhs.is_full_row ||
+      (lhs.is_full_col && lhs.is_full_row)) {
     return ErrorCode::Value;
   }
-  const bool full_col = lhs.is_full_col || rhs.is_full_col;
-  const bool full_row = lhs.is_full_row || rhs.is_full_row;
-  if (full_col && full_row) {
-    return ErrorCode::Value;
-  }
-  if (full_col) {
-    // Only same-axis endpoints compose into a rectangle; `A:B3` would have
-    // an unbounded corner.
-    if (!lhs.is_full_col || !rhs.is_full_col) {
-      return ErrorCode::Value;
-    }
+  if (lhs.is_full_col) {
     if (lhs.col >= Sheet::kMaxCols || rhs.col >= Sheet::kMaxCols) {
       return ErrorCode::Ref;
     }
@@ -97,10 +89,7 @@ inline Expected<DeclaredRect, ErrorCode> declared_rect(const parser::Reference& 
     return DeclaredRect{0U, Sheet::kMaxRows - 1U, std::min(lhs.col, rhs.col), std::max(lhs.col, rhs.col),
                         /*whole_axis=*/true};
   }
-  if (full_row) {
-    if (!lhs.is_full_row || !rhs.is_full_row) {
-      return ErrorCode::Value;
-    }
+  if (lhs.is_full_row) {
     if (lhs.row >= Sheet::kMaxRows || rhs.row >= Sheet::kMaxRows) {
       return ErrorCode::Ref;
     }
