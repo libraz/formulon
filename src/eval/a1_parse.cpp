@@ -410,38 +410,19 @@ A1Parse parse_r1c1_ref(std::string_view text, const R1C1Base& base) {
 
   // An endpoint that names only one axis is unbounded along the other, the
   // same shape `5:5` and `D:D` take on the A1 side.
-  if (!col1.present) {
-    if (!resolve_r1c1_axis(row1, base.present, base.row, Sheet::kMaxRows, &out.row) ||
-        !resolve_r1c1_axis(row2, base.present, base.row, Sheet::kMaxRows, &out.row2)) {
-      return out;
-    }
-    out.col = 0;
-    out.col2 = Sheet::kMaxCols - 1U;
-    out.is_full_row = true;
-    out.is_range = true;
-    out.valid = true;
+  out.is_full_row = !col1.present;
+  out.is_full_col = !row1.present;
+  out.is_range = is_range || out.is_full_row || out.is_full_col;
+  out.row2 = Sheet::kMaxRows - 1U;
+  out.col2 = Sheet::kMaxCols - 1U;
+  if (row1.present && (!resolve_r1c1_axis(row1, base.present, base.row, Sheet::kMaxRows, &out.row) ||
+                       !resolve_r1c1_axis(row2, base.present, base.row, Sheet::kMaxRows, &out.row2))) {
     return out;
   }
-  if (!row1.present) {
-    if (!resolve_r1c1_axis(col1, base.present, base.col, Sheet::kMaxCols, &out.col) ||
-        !resolve_r1c1_axis(col2, base.present, base.col, Sheet::kMaxCols, &out.col2)) {
-      return out;
-    }
-    out.row = 0;
-    out.row2 = Sheet::kMaxRows - 1U;
-    out.is_full_col = true;
-    out.is_range = true;
-    out.valid = true;
+  if (col1.present && (!resolve_r1c1_axis(col1, base.present, base.col, Sheet::kMaxCols, &out.col) ||
+                       !resolve_r1c1_axis(col2, base.present, base.col, Sheet::kMaxCols, &out.col2))) {
     return out;
   }
-
-  if (!resolve_r1c1_axis(row1, base.present, base.row, Sheet::kMaxRows, &out.row) ||
-      !resolve_r1c1_axis(col1, base.present, base.col, Sheet::kMaxCols, &out.col) ||
-      !resolve_r1c1_axis(row2, base.present, base.row, Sheet::kMaxRows, &out.row2) ||
-      !resolve_r1c1_axis(col2, base.present, base.col, Sheet::kMaxCols, &out.col2)) {
-    return out;
-  }
-  out.is_range = is_range;
   out.valid = true;
   return out;
 }
