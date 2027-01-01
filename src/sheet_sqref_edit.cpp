@@ -236,6 +236,18 @@ void AppendDifference(const MergeRange& rect, const MergeRange& hole, std::vecto
   }
 }
 
+// Appends the cells of `rect` outside `hole`, which may lie anywhere.
+void AppendOutside(const MergeRange& rect, const MergeRange& hole, std::vector<MergeRange>& out) {
+  if (!intersects(rect, hole)) {
+    out.push_back(rect);
+    return;
+  }
+  AppendDifference(rect,
+                   MergeRange{std::max(rect.first_row, hole.first_row), std::max(rect.first_col, hole.first_col),
+                              std::min(rect.last_row, hole.last_row), std::min(rect.last_col, hole.last_col)},
+                   out);
+}
+
 // Whether `ranges` cover every cell of line `line` (a row when `row_axis`,
 // else a column) from cross index `first` through `last`.
 bool CoversLine(const std::vector<MergeRange>& ranges, bool row_axis, std::uint32_t line, std::uint32_t first,
@@ -260,87 +272,24 @@ bool CoversLine(const std::vector<MergeRange>& ranges, bool row_axis, std::uint3
   return at > last;
 }
 
-// Appends `rect` minus `hole` (which lies inside it), cut around `around`: the
-// rows above `around`, the parts left and right of it in its rows, the rows
-// below. Each part is split into column runs row by row, and consecutive rows
-// with the same runs make one piece.
+// Appends `rect` minus `hole`, cut around `around`: the rows above `around`,
+// the parts left and right of it in its rows, the rows below.
 void AppendDifferenceAround(const MergeRange& rect, const MergeRange& hole, const MergeRange& around,
                             std::vector<MergeRange>& out) {
-  struct Run {
-    std::uint32_t first;
-    std::uint32_t last;
+  // The part of `rect` in rows [top, bottom) and columns [left, right).
+  const auto append = [&](std::uint32_t top, std::uint32_t left, std::uint32_t bottom, std::uint32_t right) {
+    top = std::max(top, rect.first_row);
+    left = std::max(left, rect.first_col);
+    bottom = std::min(bottom, rect.last_row + 1U);
+    right = std::min(right, rect.last_col + 1U);
+    if (top < bottom && left < right) {
+      AppendOutside(MergeRange{top, left, bottom - 1U, right - 1U}, hole, out);
+    }
   };
-  std::vector<std::uint32_t> cuts = {rect.first_row,     rect.last_row + 1U, hole.first_row,
-                                     hole.last_row + 1U, around.first_row,   around.last_row + 1U};
-  for (std::uint32_t& row : cuts) {
-    row = std::clamp(row, rect.first_row, rect.last_row + 1U);
-  }
-  sort_ascending(cuts);
-  cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
-  // The runs of row segment [first, last] between columns `lo` and `hi`.
-  const auto runs = [&](std::uint32_t first, std::uint32_t last, std::uint32_t lo, std::uint32_t hi) {
-    std::vector<Run> found;
-    const bool holed = hole.first_row <= first && last <= hole.last_row;
-    const auto add = [&](std::uint32_t a, std::uint32_t b) {
-      a = std::max(a, lo);
-      b = std::min(b, hi);
-      if (a <= b) {
-        found.push_back(Run{a, b});
-      }
-    };
-    if (!holed) {
-      add(rect.first_col, rect.last_col);
-      return found;
-    }
-    if (rect.first_col < hole.first_col) {
-      add(rect.first_col, hole.first_col - 1U);
-    }
-    if (hole.last_col < rect.last_col) {
-      add(hole.last_col + 1U, rect.last_col);
-    }
-    return found;
-  };
-  const auto emit = [&](std::uint32_t row_first, std::uint32_t row_last, std::uint32_t lo, std::uint32_t hi) {
-    std::vector<Run> open;
-    std::uint32_t open_first = 0;
-    std::uint32_t open_last = 0;
-    const auto flush = [&]() {
-      for (const Run& run : open) {
-        out.push_back(MergeRange{open_first, run.first, open_last, run.last});
-      }
-      open.clear();
-    };
-    for (std::size_t i = 0; i + 1U < cuts.size(); ++i) {
-      const std::uint32_t first = cuts[i];
-      const std::uint32_t last = cuts[i + 1U] - 1U;
-      if (first < row_first || last > row_last) {
-        continue;
-      }
-      std::vector<Run> here = runs(first, last, lo, hi);
-      const bool same = !open.empty() && here.size() == open.size() && open_last + 1U == first &&
-                        std::equal(here.begin(), here.end(), open.begin(),
-                                   [](const Run& a, const Run& b) { return a.first == b.first && a.last == b.last; });
-      if (same) {
-        open_last = last;
-        continue;
-      }
-      flush();
-      open = std::move(here);
-      open_first = first;
-      open_last = last;
-    }
-    flush();
-  };
-  if (rect.first_row < around.first_row) {
-    emit(rect.first_row, around.first_row - 1U, rect.first_col, rect.last_col);
-  }
-  if (rect.first_col < around.first_col) {
-    emit(around.first_row, around.last_row, rect.first_col, around.first_col - 1U);
-  }
-  emit(around.first_row, around.last_row, around.last_col + 1U, rect.last_col);
-  if (around.last_row < rect.last_row) {
-    emit(around.last_row + 1U, rect.last_row, rect.first_col, rect.last_col);
-  }
+  append(0U, 0U, around.first_row, Sheet::kMaxCols);
+  append(around.first_row, 0U, around.last_row + 1U, around.first_col);
+  append(around.first_row, around.last_col + 1U, around.last_row + 1U, Sheet::kMaxCols);
+  append(around.last_row + 1U, 0U, Sheet::kMaxRows, Sheet::kMaxCols);
 }
 
 // Whether `a` and `b` together are exactly one rectangle, edge to edge.
@@ -447,13 +396,7 @@ std::vector<std::vector<MergeRange>> InheritedCells(const std::vector<MergeRange
     for (const MergeRange& hole : taken) {
       std::vector<MergeRange> rest;
       for (const MergeRange& cell : cells) {
-        const MergeRange cut{std::max(cell.first_row, hole.first_row), std::max(cell.first_col, hole.first_col),
-                             std::min(cell.last_row, hole.last_row), std::min(cell.last_col, hole.last_col)};
-        if (cut.first_row > cut.last_row || cut.first_col > cut.last_col) {
-          rest.push_back(cell);
-        } else {
-          AppendDifference(cell, cut, rest);
-        }
+        AppendOutside(cell, hole, rest);
       }
       cells = std::move(rest);
     }
