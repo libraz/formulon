@@ -169,8 +169,6 @@ struct CfLineEdit {
   std::int64_t cross_last = 0;  // and across it
   std::int64_t moving = 0;      // the first line that moves
   std::int64_t shift = 0;
-  // Whether a range over the sheet's last line keeps covering it: any range under a delete.
-  bool keeps_last_line = false;
 };
 
 CfLineEdit cf_line_edit(const StructuralEdit& edit) {
@@ -184,7 +182,6 @@ CfLineEdit cf_line_edit(const StructuralEdit& edit) {
   e.cross_last = static_cast<std::int64_t>(edit.row_axis ? Sheet::kMaxCols : Sheet::kMaxRows) - 1;
   e.moving = e.del ? e.hi + 1 : e.lo;
   e.shift = e.del ? -e.n : e.n;
-  e.keeps_last_line = e.del;
   return e;
 }
 
@@ -225,7 +222,8 @@ std::optional<cf::CFCellRange> cf_range_after(const cf::CFCellRange& t, const Cf
   if (!out.has_value()) {
     return std::nullopt;
   }
-  return cf_with_along(t, e.axis, out->first, e.keeps_last_line && s.second == e.last ? e.last : out->second);
+  // Under a delete, a range over the sheet's last line keeps covering it.
+  return cf_with_along(t, e.axis, out->first, e.del && s.second == e.last ? e.last : out->second);
 }
 
 // A range ending right above an insert grows over the inserted lines.
