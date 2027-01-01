@@ -29,6 +29,7 @@
 #include "eval/recalc_reentry.h"
 #include "sheet_name.h"
 #include "utils/arena.h"
+#include "utils/function_ref.h"
 
 namespace formulon {
 namespace eval {
@@ -402,8 +403,7 @@ struct HostTokenStore::Impl {
   }
 
   // Runs the hook, finds the postable record, applies `fill` under the lock, then dispatches the post.
-  template <typename Fill>
-  Expected<void, Error> post_locked(std::uint64_t token, Fill&& fill) {
+  Expected<void, Error> post_locked(std::uint64_t token, FunctionRef<Expected<void, Error>(Record&, Displaced&)> fill) {
     Displaced displaced;
     PostDispatch dispatch;
     run_pre_admission_hook(token);
@@ -685,7 +685,7 @@ Expected<void, Error> HostTokenStore::post_value(std::uint64_t token, const Valu
     prepared = copied.take();
   }
 
-  return impl_->post_locked(token, [&](Impl::Record& record, Impl::Displaced& displaced) -> Expected<void, Error> {
+  const auto fill = [&](Impl::Record& record, Impl::Displaced& displaced) -> Expected<void, Error> {
     if (record.mode == HostFunctionMode::kAsync && (!is_final || valueless_end)) {
       return token_error(FormulonErrorCode::kPreconditionFailed, kAsyncOneFinal);
     }
@@ -696,7 +696,8 @@ Expected<void, Error> HostTokenStore::post_value(std::uint64_t token, const Valu
       Impl::store_slot_value(record, std::move(prepared), is_final, displaced);
     }
     return Expected<void, Error>::Ok();
-  });
+  };
+  return impl_->post_locked(token, fill);
 }
 
 Expected<void, Error> HostTokenStore::post_array(std::uint64_t token, std::uint32_t rows, std::uint32_t columns,
@@ -711,13 +712,14 @@ Expected<void, Error> HostTokenStore::post_array(std::uint64_t token, std::uint3
   }
   OwnedValue prepared = copied.take();
 
-  return impl_->post_locked(token, [&](Impl::Record& record, Impl::Displaced& displaced) -> Expected<void, Error> {
+  const auto fill = [&](Impl::Record& record, Impl::Displaced& displaced) -> Expected<void, Error> {
     if (record.mode == HostFunctionMode::kAsync && !is_final) {
       return token_error(FormulonErrorCode::kPreconditionFailed, kAsyncOneFinal);
     }
     Impl::store_slot_value(record, std::move(prepared), is_final, displaced);
     return Expected<void, Error>::Ok();
-  });
+  };
+  return impl_->post_locked(token, fill);
 }
 
 Expected<void, Error> HostTokenStore::post_failure(std::uint64_t token, std::optional<std::string_view> message) {
@@ -736,7 +738,7 @@ Expected<void, Error> HostTokenStore::post_failure(std::uint64_t token, std::opt
     prepared = copied.take();
   }
 
-  return impl_->post_locked(token, [&](Impl::Record& record, Impl::Displaced& displaced) -> Expected<void, Error> {
+  const auto fill = [&](Impl::Record& record, Impl::Displaced& displaced) -> Expected<void, Error> {
     if (record.slot.kind == Impl::SlotKind::kPartial) {
       displaced.value = std::move(record.slot.value);
     }
@@ -744,7 +746,8 @@ Expected<void, Error> HostTokenStore::post_failure(std::uint64_t token, std::opt
     record.slot.failure_message = std::move(prepared);
     record.slot.kind = Impl::SlotKind::kFailure;
     return Expected<void, Error>::Ok();
-  });
+  };
+  return impl_->post_locked(token, fill);
 }
 
 void HostTokenStore::set_listener(ResultListener listener, void* user_data) {

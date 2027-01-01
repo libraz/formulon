@@ -49,9 +49,8 @@ std::size_t text_bytes(const Value* values, std::size_t count) {
 
 // The arguments of one call being shaped, and what the calls reported.
 struct Invocation {
-  const HostFunctionSpec& spec;
-  const HostFunctionEntry* entry;
-  HostTokenStore* tokens;
+  const HostFunctionEntry& entry;
+  HostTokenStore& tokens;
   bool date1904;
   bool allow_claim;
   const std::vector<HostArg>& args;
@@ -94,12 +93,20 @@ Value lifted_value(Value value) {
   return value.as_array_cells()[0];
 }
 
+// Counts a failed invocation, keeping the first one's message.
+void note_failure(const HostCall& call, HostCallResult& out) {
+  if (out.failures++ == 0U) {
+    out.first_failure_message = call.error_message();
+  }
+}
+
 // Runs the callback once; a lifted call keeps the top-left of an array result.
 Value invoke(const Invocation& in, bool lifted) {
+  const HostFunctionSpec& spec = in.entry.spec;
   std::uint64_t seq = 0;
-  if (in.spec.mode != HostFunctionMode::kSync) {
-    const HostTokenClaim claim = in.tokens->lookup_or_claim(
-        *in.entry, in.date1904, in.args.data(), static_cast<std::uint32_t>(in.args.size()), in.arena, in.allow_claim);
+  if (spec.mode != HostFunctionMode::kSync) {
+    const HostTokenClaim claim = in.tokens.lookup_or_claim(
+        in.entry, in.date1904, in.args.data(), static_cast<std::uint32_t>(in.args.size()), in.arena, in.allow_claim);
     if (claim.seq != 0U && in.allow_claim) {
       if (const HostEvalScope* scope = HostEvalScope::current(); scope != nullptr) {
         scope->touch(claim.seq);
@@ -112,29 +119,25 @@ Value invoke(const Invocation& in, bool lifted) {
     assert(seq != 0U);
   }
 
-  HostCall call(in.args.data(), static_cast<std::uint32_t>(in.args.size()), in.caller, in.pictures, in.tokens, seq,
-                in.spec.mode);
+  HostCall call(in.args.data(), static_cast<std::uint32_t>(in.args.size()), in.caller, in.pictures, &in.tokens, seq,
+                spec.mode);
   HostCallOutcome outcome = HostCallOutcome::kFailed;
   {
     detail::HostCallbackScope scope;
-    outcome = in.spec.callback(call, in.spec.user_data);
+    outcome = spec.callback(call, spec.user_data);
   }
   ++in.out.calls;
   if (seq != 0U) {
     const bool has_result = call.has_result();
     const Value immediate = has_result ? result_value(call, in.arena, /*lifted=*/false) : Value::blank();
-    const Value value = in.tokens->finish(seq, outcome, has_result, immediate);
+    const Value value = in.tokens.finish(seq, outcome, has_result, immediate);
     if (outcome != HostCallOutcome::kOk || (!has_result && !call.has_token())) {
-      if (in.out.failures++ == 0U) {
-        in.out.first_failure_message = call.error_message();
-      }
+      note_failure(call, in.out);
     }
     return lifted ? lifted_value(value) : value;
   }
   if (outcome != HostCallOutcome::kOk || !call.has_result()) {
-    if (in.out.failures++ == 0U) {
-      in.out.first_failure_message = call.error_message();
-    }
+    note_failure(call, in.out);
     return Value::error(ErrorCode::Value);
   }
   return result_value(call, in.arena, lifted);
@@ -362,12 +365,11 @@ std::vector<std::uint64_t> HostEvalScope::take_touches() noexcept {
   return std::move(touches_);
 }
 
-namespace {
-
-HostCallResult call_host_function_impl(const HostFunctionSpec& spec, const HostFunctionEntry* entry, bool date1904,
-                                       HostTokenStore* tokens, bool allow_claim, const HostInput* inputs,
-                                       std::uint32_t input_count, const std::optional<HostCaller>& caller,
-                                       const PictureTable* pictures, Arena& arena) {
+HostCallResult call_host_function(const HostFunctionEntry& entry, bool date1904, const HostInput* inputs,
+                                  std::uint32_t input_count, const std::optional<HostCaller>& caller,
+                                  const PictureTable* pictures, HostTokenStore& tokens, bool allow_claim,
+                                  Arena& arena) {
+  const HostFunctionSpec& spec = entry.spec;
   HostCallResult out;
   const auto declared = static_cast<std::uint32_t>(spec.params.size());
   std::vector<HostArg> args(std::max(input_count, declared));
@@ -411,7 +413,7 @@ HostCallResult call_host_function_impl(const HostFunctionSpec& spec, const HostF
     arg.cols = empty ? 1U : view.cols;
     arg.values = empty ? &blank_cell : view.cells;
   }
-  const Invocation invocation{spec, entry, tokens, date1904, allow_claim, args, caller, pictures, arena, out};
+  const Invocation invocation{entry, tokens, date1904, allow_claim, args, caller, pictures, arena, out};
   if (lifted.empty()) {
     out.value = invoke(invocation, /*lifted=*/false);
     return out;
@@ -440,16 +442,6 @@ HostCallResult call_host_function_impl(const HostFunctionSpec& spec, const HostF
     return invoke(invocation, /*lifted=*/true);
   });
   return out;
-}
-
-}  // namespace
-
-HostCallResult call_host_function(const HostFunctionEntry& entry, bool date1904, const HostInput* inputs,
-                                  std::uint32_t input_count, const std::optional<HostCaller>& caller,
-                                  const PictureTable* pictures, HostTokenStore& tokens, bool allow_claim,
-                                  Arena& arena) {
-  return call_host_function_impl(entry.spec, &entry, date1904, &tokens, allow_claim, inputs, input_count, caller,
-                                 pictures, arena);
 }
 
 }  // namespace eval
