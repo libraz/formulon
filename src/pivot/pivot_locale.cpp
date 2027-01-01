@@ -125,6 +125,9 @@ struct PivotLocaleLabels {
   std::string_view data_field_separator;
   std::string_view data_total_prefix;
   std::string_view data_total_suffix;
+  std::string_view picture_item_word;
+  std::string_view blank_header_field_word;
+  std::uint16_t time_item_num_fmt_id;
 };
 
 // Indexed by `ExcelLocale`. Mac Excel 365 values per UI locale: what Excel
@@ -132,33 +135,33 @@ struct PivotLocaleLabels {
 // pivot is created in that UI.
 constexpr std::array<PivotLocaleLabels, 14> kLocaleLabels{{
     {kJaJpAggregationLabels, "総計", "値", "行ラベル", "列ラベル", "", " 集計", "(空白)", "(すべて)",
-     "(複数のアイテム)", " / ", "全体の ", ""},
+     "(複数のアイテム)", " / ", "全体の ", "", "画像", "フィールド", 21U},
     {kEnUsAggregationLabels, "Grand Total", "Values", "Row Labels", "Column Labels", "", " Total", "(blank)", "(All)",
-     "(Multiple Items)", " of ", "Total ", ""},
+     "(Multiple Items)", " of ", "Total ", "", "Picture", "Field", 19U},
     {kDeDeAggregationLabels, "Gesamtergebnis", "Werte", "Zeilenbeschriftungen", "Spaltenbeschriftungen", "",
-     " Ergebnis", "(Leer)", "(Alle)", "(Mehrere Elemente)", " von ", "Gesamt: ", ""},
+     " Ergebnis", "(Leer)", "(Alle)", "(Mehrere Elemente)", " von ", "Gesamt: ", "", "Bild", "Feld", 21U},
     {kFrFrAggregationLabels, "Total général", "Valeurs", "Étiquettes de lignes", "Étiquettes de colonnes", "Total ", "",
-     "(vide)", "(Tous)", "(Plusieurs éléments)", " de ", "Total ", ""},
+     "(vide)", "(Tous)", "(Plusieurs éléments)", " de ", "Total ", "", "Image", "Champ", 21U},
     {kZhCnAggregationLabels, "总计", "值", "行标签", "列标签", "", " 汇总", "(空白)", "(全部)", "(多项)", ":", "",
-     "汇总"},
+     "汇总", "图片", "字段", 21U},
     {kKoKrAggregationLabels, "총합계", "값", "행 레이블", "열 레이블", "", " 요약", "(비어 있음)", "(모두)",
-     "(다중 항목)", " : ", "전체 ", ""},
+     "(다중 항목)", " : ", "전체 ", "", "그림", "필드", 19U},
     {kThThAggregationLabels, "ผลรวมทั้งหมด", "ค่า", "ป้ายชื่อแถว", "ป้ายชื่อคอลัมน์", "", " ผลรวม", "(ว่าง)", "(ทั้งหมด)",
-     "(หลายรายการ)", " ของ ", "ผลรวม ", ""},
+     "(หลายรายการ)", " ของ ", "ผลรวม ", "", "รูปภาพ", "เขตข้อมูล", 21U},
     {kEsEsAggregationLabels, "Total general", "Valores", "Etiquetas de fila", "Etiquetas de columna", "Total ", "",
-     "(en blanco)", "(Todas)", "(Varios elementos)", " de ", "Total ", ""},
+     "(en blanco)", "(Todas)", "(Varios elementos)", " de ", "Total ", "", "Imagen", "Campo", 21U},
     {kEsEsAggregationLabels, "Total general", "Valores", "Etiquetas de fila", "Etiquetas de columna", "Total ", "",
-     "(en blanco)", "(Todas)", "(Varios elementos)", " de ", "Total ", ""},
+     "(en blanco)", "(Todas)", "(Varios elementos)", " de ", "Total ", "", "Imagen", "Campo", 19U},
     {kPtBrAggregationLabels, "Total Geral", "Valores", "Rótulos de Linha", "Rótulos de Coluna", "", " Total", "(vazio)",
-     "(Tudo)", "(Vários itens)", " de ", "Total ", ""},
+     "(Tudo)", "(Vários itens)", " de ", "Total ", "", "Imagem", "Campo", 21U},
     {kRuRuAggregationLabels, "Общий итог", "Значения", "Названия строк", "Названия столбцов", "", " Итог", "(пусто)",
-     "(Все)", "(несколько элементов)", " по полю ", "Итог ", ""},
+     "(Все)", "(несколько элементов)", " по полю ", "Итог ", "", "Рисунок", "Поле", 21U},
     {kZhTwAggregationLabels, "總計", "值", "列標籤", "欄標籤", "", " 合計", "(空白)", "(全部)", "(多重項目)", " - ", "",
-     " 的加總"},
+     " 的加總", "圖片", "欄位", 19U},
     {kItItAggregationLabels, "Totale complessivo", "Valori", "Etichette di riga", "Etichette di colonna", "", " Totale",
-     "(vuoto)", "(Tutto)", "(più elementi)", " di ", "", " totale"},
+     "(vuoto)", "(Tutto)", "(più elementi)", " di ", "", " totale", "Immagine", "Campo", 21U},
     {kNlNlAggregationLabels, "Eindtotaal", "Waarden", "Rijlabels", "Kolomlabels", "Totaal ", "", "(leeg)", "(Alle)",
-     "(Meerdere items)", " van ", "Totaal ", ""},
+     "(Meerdere items)", " van ", "Totaal ", "", "Afbeelding", "Veld", 21U},
 }};
 
 static_assert(kLocaleLabels.size() == static_cast<std::size_t>(ExcelLocale::kNlNL) + 1U,
@@ -604,89 +607,15 @@ std::string date_group_field_name(GroupBy period, std::string_view base_name, Ex
 }
 
 std::string_view picture_item_word(ExcelProfile profile) {
-  switch (profile.locale) {
-    case ExcelLocale::kJaJP:
-      return "画像";
-    case ExcelLocale::kEnUS:
-      return "Picture";
-    case ExcelLocale::kDeDE:
-      return "Bild";
-    case ExcelLocale::kFrFR:
-      return "Image";
-    case ExcelLocale::kEsES:
-    case ExcelLocale::kEsMX:
-      return "Imagen";
-    case ExcelLocale::kItIT:
-      return "Immagine";
-    case ExcelLocale::kPtBR:
-      return "Imagem";
-    case ExcelLocale::kZhCN:
-      return "图片";
-    case ExcelLocale::kZhTW:
-      return "圖片";
-    case ExcelLocale::kKoKR:
-      return "그림";
-    case ExcelLocale::kThTH:
-      return "รูปภาพ";
-    case ExcelLocale::kRuRU:
-      return "Рисунок";
-    case ExcelLocale::kNlNL:
-      return "Afbeelding";
-  }
-  return "Picture";
+  return locale_labels(profile.locale).picture_item_word;
 }
 
 std::uint16_t time_item_num_fmt_id(ExcelProfile profile) {
-  switch (profile.locale) {
-    case ExcelLocale::kEnUS:
-    case ExcelLocale::kEsMX:
-    case ExcelLocale::kKoKR:
-    case ExcelLocale::kZhTW:
-      return 19U;
-    case ExcelLocale::kJaJP:
-    case ExcelLocale::kDeDE:
-    case ExcelLocale::kFrFR:
-    case ExcelLocale::kZhCN:
-    case ExcelLocale::kThTH:
-    case ExcelLocale::kEsES:
-    case ExcelLocale::kPtBR:
-    case ExcelLocale::kRuRU:
-    case ExcelLocale::kItIT:
-    case ExcelLocale::kNlNL:
-      break;
-  }
-  return 21U;
+  return locale_labels(profile.locale).time_item_num_fmt_id;
 }
 
 std::string_view blank_header_field_word(ExcelProfile profile) {
-  switch (profile.locale) {
-    case ExcelLocale::kJaJP:
-      return "フィールド";
-    case ExcelLocale::kEnUS:
-      return "Field";
-    case ExcelLocale::kDeDE:
-      return "Feld";
-    case ExcelLocale::kFrFR:
-      return "Champ";
-    case ExcelLocale::kEsES:
-    case ExcelLocale::kEsMX:
-    case ExcelLocale::kItIT:
-    case ExcelLocale::kPtBR:
-      return "Campo";
-    case ExcelLocale::kZhCN:
-      return "字段";
-    case ExcelLocale::kZhTW:
-      return "欄位";
-    case ExcelLocale::kKoKR:
-      return "필드";
-    case ExcelLocale::kThTH:
-      return "เขตข้อมูล";
-    case ExcelLocale::kRuRU:
-      return "Поле";
-    case ExcelLocale::kNlNL:
-      return "Veld";
-  }
-  return "Field";
+  return locale_labels(profile.locale).blank_header_field_word;
 }
 
 std::string date_group_unit_label(GroupBy period, unsigned index, ExcelProfile profile) {
