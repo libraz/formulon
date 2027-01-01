@@ -260,39 +260,6 @@ namespace {
 // Characters before which Excel's NumberFormat reads a custom code without its `\`, outside quoted text and brackets.
 constexpr std::string_view kReadBackBareAfterEscape = "TJQcfx+-() <=>'^&{|}";
 
-// `code` as Excel's NumberFormat spells it; a sign after a bare `E` or `e` keeps its `\`, which stops it reading as an
-// exponent.
-std::string spell_read_back(std::string_view code) {
-  std::string out;
-  out.reserve(code.size());
-  bool after_exponent_letter = false;
-  for (std::size_t i = 0; i < code.size();) {
-    const char c = code[i];
-    if (c == '"' || c == '[') {
-      const std::size_t close = code.find(c == '"' ? '"' : ']', i + 1U);
-      const std::size_t end = close == std::string_view::npos ? code.size() : close + 1U;
-      out.append(code.substr(i, end - i));
-      i = end;
-      after_exponent_letter = false;
-    } else if ((c == '\\' || c == '_' || c == '*') && i + 1U < code.size()) {
-      const char next = code[i + 1U];
-      const bool bare = c == '\\' && kReadBackBareAfterEscape.find(next) != std::string_view::npos &&
-                        !((next == '+' || next == '-') && after_exponent_letter);
-      if (!bare) {
-        out.push_back(c);
-      }
-      out.push_back(next);
-      i += 2U;
-      after_exponent_letter = false;
-    } else {
-      out.push_back(c);
-      after_exponent_letter = c == 'E' || c == 'e';
-      ++i;
-    }
-  }
-  return out;
-}
-
 }  // namespace
 
 void num_fmt_spell_read_back(StylesTable& styles, std::size_t index) {
@@ -303,7 +270,9 @@ void num_fmt_spell_read_back(StylesTable& styles, std::size_t index) {
   if (source >= styles.num_fmt_strings.size()) {
     return;
   }
-  std::string spelled = spell_read_back(styles.num_fmt_strings[source]);
+  // A sign after a bare `E` or `e` keeps its `\`, which stops it reading as an exponent.
+  std::string spelled = drop_code_escapes(styles.num_fmt_strings[source], kReadBackBareAfterEscape,
+                                          /*keep_exponent_sign=*/true);
   if (spelled == styles.num_fmt_strings[source]) {
     return;
   }

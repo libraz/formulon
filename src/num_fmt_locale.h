@@ -56,6 +56,10 @@ std::optional<std::uint16_t> builtin_num_fmt_id_for_entry(std::string_view code,
 /// Mac; `win-*` is an estimate.
 std::string_view builtin_num_fmt_reading(std::uint16_t id, ExcelProfile profile) noexcept;
 
+/// `code` with the `\` dropped before each character of `bare_after`, outside quoted text and brackets. With
+/// `keep_exponent_sign`, a sign after a bare `E` or `e` keeps its `\`.
+std::string drop_code_escapes(std::string_view code, std::string_view bare_after, bool keep_exponent_sign);
+
 }  // namespace formulon
 
 #endif  // FORMULON_NUM_FMT_LOCALE_H_

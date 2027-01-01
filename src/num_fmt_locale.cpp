@@ -543,28 +543,7 @@ std::uint16_t cjk_read_id(std::uint16_t id, ExcelLocale locale) noexcept {
 // `code` as entry reads it: a `\` before `-`, `(`, `)`, `.` or a space, outside quoted text and brackets, is
 // dropped, as Excel's NumberFormat reads such a code back.
 std::string entry_escape_reading(std::string_view code) {
-  constexpr std::string_view kBareAfterEscape = "-(). ";
-  std::string out;
-  out.reserve(code.size());
-  for (std::size_t i = 0; i < code.size();) {
-    const char c = code[i];
-    if (c == '"' || c == '[') {
-      const std::size_t close = code.find(c == '"' ? '"' : ']', i + 1U);
-      const std::size_t end = close == std::string_view::npos ? code.size() : close + 1U;
-      out.append(code.substr(i, end - i));
-      i = end;
-    } else if ((c == '\\' || c == '_' || c == '*') && i + 1U < code.size()) {
-      if (c != '\\' || kBareAfterEscape.find(code[i + 1U]) == std::string_view::npos) {
-        out.push_back(c);
-      }
-      out.push_back(code[i + 1U]);
-      i += 2U;
-    } else {
-      out.push_back(c);
-      ++i;
-    }
-  }
-  return out;
+  return drop_code_escapes(code, "-(). ", /*keep_exponent_sign=*/false);
 }
 
 // `entry_escape_reading` of every `kCodes` entry, built once.
@@ -604,6 +583,37 @@ const std::array<std::string, kLastEntryNumFmtId + 1U>& en_us_entry_readings() {
 }
 
 }  // namespace
+
+std::string drop_code_escapes(std::string_view code, std::string_view bare_after, bool keep_exponent_sign) {
+  std::string out;
+  out.reserve(code.size());
+  bool after_exponent_letter = false;
+  for (std::size_t i = 0; i < code.size();) {
+    const char c = code[i];
+    if (c == '"' || c == '[') {
+      const std::size_t close = code.find(c == '"' ? '"' : ']', i + 1U);
+      const std::size_t end = close == std::string_view::npos ? code.size() : close + 1U;
+      out.append(code.substr(i, end - i));
+      i = end;
+      after_exponent_letter = false;
+    } else if ((c == '\\' || c == '_' || c == '*') && i + 1U < code.size()) {
+      const char next = code[i + 1U];
+      const bool bare = c == '\\' && bare_after.find(next) != std::string_view::npos &&
+                        !(keep_exponent_sign && (next == '+' || next == '-') && after_exponent_letter);
+      if (!bare) {
+        out.push_back(c);
+      }
+      out.push_back(next);
+      i += 2U;
+      after_exponent_letter = false;
+    } else {
+      out.push_back(c);
+      after_exponent_letter = c == 'E' || c == 'e';
+      ++i;
+    }
+  }
+  return out;
+}
 
 std::string_view localized_builtin_num_fmt(std::uint16_t id, ExcelProfile profile) noexcept {
   const LocaleTable& table = kTables[static_cast<std::size_t>(profile.locale)];
