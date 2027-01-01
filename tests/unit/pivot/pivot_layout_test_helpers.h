@@ -9,35 +9,35 @@
 #include "pivot/pivot_layout.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
+#include "pivot_evaluator_fixtures.h"
 #include "value.h"
 
 namespace formulon::pivot::layout_test {
 
-inline Value owned_text(PivotCache& cache, std::string s) {
-  cache.mutable_text_storage().push_back(std::move(s));
-  return Value::text(cache.text_storage().back());
-}
+using test::build_basic_cache;
+using test::owned_text;
 
-inline PivotCache build_basic_cache() {
+inline constexpr std::uint32_t kCacheId = 7;
+
+inline PivotCache build_region_product_cache() {
   PivotCache cache;
-  cache.set_cache_id(1);
-  cache.mutable_fields().push_back(PivotCacheField{"Region", {}});
-  cache.mutable_fields().push_back(PivotCacheField{"Product", {}});
-  cache.mutable_fields().push_back(PivotCacheField{"Amount", {}});
-
-  auto add = [&](const char* region, const char* product, double amount) {
+  cache.set_cache_id(kCacheId);
+  for (const char* name : {"Region", "Product", "Amt", "Qty"}) {
+    cache.mutable_fields().push_back(PivotCacheField{name, {}});
+  }
+  auto add = [&](const char* region, const char* product, double amt, double qty) {
     PivotCacheRecord rec;
     rec.cells.push_back(owned_text(cache, region));
     rec.cells.push_back(owned_text(cache, product));
-    rec.cells.push_back(Value::number(amount));
+    rec.cells.push_back(Value::number(amt));
+    rec.cells.push_back(Value::number(qty));
     cache.mutable_records().push_back(std::move(rec));
   };
-
-  add("North", "Widget", 100.0);
-  add("North", "Gadget", 50.0);
-  add("South", "Widget", 200.0);
-  add("South", "Gadget", 300.0);
-  add("North", "Widget", 25.0);
+  add("North", "A", 100.0, 1.0);
+  add("North", "B", 200.0, 2.0);
+  add("South", "A", 300.0, 3.0);
+  add("South", "B", 400.0, 4.0);
+  add("East", "A", 500.0, 5.0);
   return cache;
 }
 

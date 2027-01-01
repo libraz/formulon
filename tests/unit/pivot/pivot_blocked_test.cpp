@@ -25,6 +25,7 @@
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
+#include "pivot_book_fixtures.h"
 #include "sheet.h"
 #include "styles.h"
 #include "table.h"
@@ -44,43 +45,18 @@ using pivot::PivotField;
 using pivot::PivotItem;
 using pivot::PivotRect;
 using pivot::PivotTable;
+using pivot::book_test::BaseCache;
+using pivot::book_test::Field;
+using pivot::book_test::kCacheId;
+using pivot::book_test::kDataSheet;
+using pivot::book_test::kPivotSheet;
+using pivot::book_test::PivotAt;
 
-constexpr std::size_t kDataSheet = 0U;
-constexpr std::size_t kPivotSheet = 1U;
-constexpr std::uint32_t kCacheId = 1U;
 constexpr std::uint32_t kRegion = 0U;
 constexpr std::uint32_t kAmt = 2U;
 // The placeholder frame's outer edge colour and its inner edge palette index.
 constexpr std::uint32_t kGrey = 0xFF999999U;
 constexpr std::uint32_t kWindow = 65U;
-
-PivotField Field(std::string name, PivotAxis axis = PivotAxis::None) {
-  PivotField field;
-  field.source_name = std::move(name);
-  field.axis = axis;
-  return field;
-}
-
-PivotCache BaseCache(const std::string& sheet_name) {
-  PivotCache cache;
-  cache.set_cache_id(kCacheId);
-  cache.mutable_fields().push_back(
-      PivotCacheField{"Region", {Value::text("North"), Value::text("South"), Value::text("East")}});
-  cache.mutable_fields().push_back(PivotCacheField{"Product", {Value::text("A"), Value::text("B")}});
-  cache.mutable_fields().push_back(PivotCacheField{"Amt", {}});
-  const double rows[][3] = {{0, 0, 100}, {1, 1, 200}, {2, 0, 300}, {0, 1, 400}, {1, 0, 500}};
-  for (const auto& row : rows) {
-    PivotCacheRecord record;
-    record.cells = {Value::number(row[0]), Value::number(row[1]), Value::number(row[2])};
-    record.cell_is_index = {true, true, false};
-    cache.mutable_records().push_back(std::move(record));
-  }
-  pivot::WorksheetSource& source = cache.mutable_worksheet_source();
-  source.present = true;
-  source.ref = "A1:C6";
-  source.sheet = sheet_name;
-  return cache;
-}
 
 std::unique_ptr<PivotTable> RegionPivot(const char* name, std::uint32_t row, std::uint32_t col) {
   auto table = std::make_unique<PivotTable>();
@@ -122,10 +98,6 @@ Workbook Book() {
   EXPECT_TRUE(static_cast<bool>(wb.add_pivot(kPivotSheet, RegionPivot("PT1", 2U, 0U))));
   EXPECT_TRUE(static_cast<bool>(wb.project_pivot(kPivotSheet, 0U, ReportPlacement::kRefuse)));
   return wb;
-}
-
-PivotTable& PivotAt(Workbook& wb, std::size_t index = 0U) {
-  return *wb.sheet(kPivotSheet).mutable_pivot_tables()[index];
 }
 
 PivotRect Extent(Workbook& wb, std::size_t index = 0U) {

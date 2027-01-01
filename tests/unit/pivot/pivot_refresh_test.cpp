@@ -38,6 +38,7 @@
 #include "pivot/pivot_types.h"
 #include "pivot/record_access.h"
 #include "pivot/shared_items_hints.h"
+#include "pivot_book_fixtures.h"
 #include "sheet.h"
 #include "styles.h"
 #include "table.h"
@@ -64,10 +65,13 @@ using pivot::RefreshContext;
 using pivot::RefreshPlan;
 using pivot::RefreshSource;
 using pivot::SharedItemsHints;
+using pivot::book_test::BaseCache;
+using pivot::book_test::Field;
+using pivot::book_test::kCacheId;
+using pivot::book_test::kDataSheet;
+using pivot::book_test::kPivotSheet;
+using pivot::book_test::PivotAt;
 
-constexpr std::size_t kDataSheet = 0U;
-constexpr std::size_t kPivotSheet = 1U;
-constexpr std::uint32_t kCacheId = 1U;
 constexpr std::uint32_t kRegion = 0U;
 constexpr std::uint32_t kAmt = 2U;
 
@@ -85,13 +89,6 @@ PivotItem Item(std::uint32_t x, std::string name = {}) {
   item.cache_index = x;
   item.name = std::move(name);
   return item;
-}
-
-PivotField Field(std::string name, PivotAxis axis = PivotAxis::None) {
-  PivotField field;
-  field.source_name = std::move(name);
-  field.axis = axis;
-  return field;
 }
 
 bool HasAttr(const PivotItem& item, const std::string& name) {
@@ -160,28 +157,6 @@ void SetNumber(Workbook& wb, std::uint32_t row, std::uint32_t col, double v) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(kDataSheet, row, col, Value::number(v))));
 }
 
-// The cache the base source reads to: Region and Product shared, Amt inline.
-PivotCache BaseCache(const std::string& sheet_name) {
-  PivotCache cache;
-  cache.set_cache_id(kCacheId);
-  cache.mutable_fields().push_back(
-      PivotCacheField{"Region", {Value::text("North"), Value::text("South"), Value::text("East")}});
-  cache.mutable_fields().push_back(PivotCacheField{"Product", {Value::text("A"), Value::text("B")}});
-  cache.mutable_fields().push_back(PivotCacheField{"Amt", {}});
-  const double rows[][3] = {{0, 0, 100}, {1, 1, 200}, {2, 0, 300}, {0, 1, 400}, {1, 0, 500}};
-  for (const auto& row : rows) {
-    PivotCacheRecord record;
-    record.cells = {Value::number(row[0]), Value::number(row[1]), Value::number(row[2])};
-    record.cell_is_index = {true, true, false};
-    cache.mutable_records().push_back(std::move(record));
-  }
-  pivot::WorksheetSource& source = cache.mutable_worksheet_source();
-  source.present = true;
-  source.ref = "A1:C6";
-  source.sheet = sheet_name;
-  return cache;
-}
-
 std::unique_ptr<PivotTable> RegionPivot(const char* name, std::uint32_t row, std::uint32_t col) {
   auto table = std::make_unique<PivotTable>();
   table->set_name(name);
@@ -227,10 +202,6 @@ Workbook Book(int pivots = 1, ExcelProfile profile = mac_365_en_us_profile()) {
 
 PivotCache& CacheOf(Workbook& wb) {
   return *wb.mutable_pivot_caches().front();
-}
-
-PivotTable& PivotAt(Workbook& wb, std::size_t index = 0U) {
-  return *wb.sheet(kPivotSheet).mutable_pivot_tables()[index];
 }
 
 Expected<void, Error> Refresh(Workbook& wb) {

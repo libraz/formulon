@@ -27,6 +27,7 @@
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
+#include "pivot_evaluator_fixtures.h"
 #include "sheet.h"
 #include "utils/arena.h"
 #include "value.h"
@@ -35,10 +36,7 @@
 namespace formulon::pivot {
 namespace {
 
-Value owned_text(PivotCache& cache, std::string s) {
-  cache.mutable_text_storage().push_back(std::move(s));
-  return Value::text(cache.text_storage().back());
-}
+using test::owned_text;
 
 // Region / Amount records: East 100, East 50, South 200, West 300. Region
 // shares items [East, South, West].

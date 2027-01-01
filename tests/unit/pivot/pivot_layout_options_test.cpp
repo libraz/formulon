@@ -34,33 +34,11 @@ namespace {
 
 using layout_test::build_basic_cache;
 using layout_test::build_missing_outer_item_report;
+using layout_test::build_region_product_cache;
 using layout_test::build_table;
 using layout_test::ja_jp_layout_options;
+using layout_test::kCacheId;
 using layout_test::owned_text;
-
-constexpr std::uint32_t kCacheId = 7;
-
-PivotCache build_region_product_cache() {
-  PivotCache cache;
-  cache.set_cache_id(kCacheId);
-  for (const char* name : {"Region", "Product", "Amt", "Qty"}) {
-    cache.mutable_fields().push_back(PivotCacheField{name, {}});
-  }
-  auto add = [&](const char* region, const char* product, double amt, double qty) {
-    PivotCacheRecord rec;
-    rec.cells.push_back(owned_text(cache, region));
-    rec.cells.push_back(owned_text(cache, product));
-    rec.cells.push_back(Value::number(amt));
-    rec.cells.push_back(Value::number(qty));
-    cache.mutable_records().push_back(std::move(rec));
-  };
-  add("North", "A", 100.0, 1.0);
-  add("North", "B", 200.0, 2.0);
-  add("South", "A", 300.0, 3.0);
-  add("South", "B", 400.0, 4.0);
-  add("East", "A", 500.0, 5.0);
-  return cache;
-}
 
 /// Region (and Product, unless `single_row_field`) on the rows, Sum of Amt and
 /// Sum of Qty on the columns, anchored at A3.
