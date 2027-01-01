@@ -6,7 +6,6 @@
 // the same registration topology. Comparison/setup/provider helpers live in
 // oracle_test_support.h.
 
-#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -19,8 +18,8 @@
 #include "eval/error_origin.h"
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
+#include "tests/oracle/capture_clock.h"
 #include "tests/oracle/oracle_test_support.h"
-#include "utils/date_time.h"
 
 #ifndef FORMULON_ORACLE_PRIMARY_PROFILE_ID
 #define FORMULON_ORACLE_PRIMARY_PROFILE_ID "mac-365-ja_JP"
@@ -102,15 +101,9 @@ TEST_P(OracleTest, Matches) {
     wb.set_date1904(date1904_v->as_bool());
   }
   // A date text without a year takes the current one, so the comparison runs under the clock of the capture.
-  if (const JsonValue* captured_v = param.environment.find("generated_at");
-      captured_v != nullptr && captured_v->is_string()) {
-    date_time::CivilTime captured{};
-    ASSERT_EQ(std::sscanf(captured_v->as_string().c_str(), "%d-%u-%uT%u:%u:%u", &captured.date.y, &captured.date.m,
-                          &captured.date.d, &captured.time.h, &captured.time.m, &captured.time.s),
-              6)
-        << param.source_file << ": generated_at " << captured_v->as_string();
-    wb.set_pinned_now(captured);
-  }
+  const auto captured = capture_clock(param.environment);
+  ASSERT_TRUE(static_cast<bool>(captured)) << param.source_file << ": " << captured.error().message;
+  wb.set_pinned_now(captured.value());
   // Honour the suite-level iterative-calc flag. The Python generator stamps
   // `environment.iterative` from the suite's `options.iterative`; when true
   // the workbook resolves circular formulas via fixed-point iteration

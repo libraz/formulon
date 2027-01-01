@@ -23,6 +23,7 @@
 #include "pivot/pivot_evaluator.h"
 #include "pivot/pivot_layout.h"
 #include "print/pagination.h"
+#include "tests/oracle/capture_clock.h"
 #include "tests/oracle/json_reader.h"
 #include "tests/oracle/oracle_runner.h"
 #include "value.h"
@@ -1018,6 +1019,22 @@ TEST(WorkbookBuilder, SheetIndicesFollowDeclarationOrderNotSheetName) {
   EXPECT_EQ(built.workbook->sheet(0).name(), "Report");
   EXPECT_EQ(built.workbook->sheet(1).name(), "Data");
   EXPECT_EQ(built.sheet_index, 1U);
+}
+
+TEST(CaptureClock, ReadsTheTimeAGoldenStates) {
+  auto record = parse_json(R"json({"generated_at": "2026-10-09T13:23:35Z"})json");
+  ASSERT_TRUE(record.has_value()) << record.error().message;
+  auto clock = capture_clock(record.value());
+  ASSERT_TRUE(static_cast<bool>(clock)) << clock.error().message;
+  EXPECT_TRUE(date_time::same_civil_time(clock.value(), date_time::CivilTime{{2026, 10U, 9U}, {13U, 23U, 35U}}));
+}
+
+TEST(CaptureClock, RefusesARecordWithoutOne) {
+  for (const char* text : {"null", "{}", R"({"generated_at": 46144})", R"({"generated_at": "2026-10-09"})"}) {
+    auto record = parse_json(text);
+    ASSERT_TRUE(record.has_value()) << text;
+    EXPECT_FALSE(static_cast<bool>(capture_clock(record.value()))) << text;
+  }
 }
 
 }  // namespace
