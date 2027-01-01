@@ -471,7 +471,7 @@ class CellSum {
   /// Leaves `slot` alone when no cell contributed or a cell was an error.
   void store(Value& slot) const {
     if (any_ && !error_) {
-      slot = Value::number(total_);
+      slot = finite_number(total_);
     }
   }
 

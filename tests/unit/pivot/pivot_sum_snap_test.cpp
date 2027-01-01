@@ -4,6 +4,7 @@
 // were read from Mac Excel 365 after refreshing a pivot over the same records.
 
 #include <cstddef>
+#include <cstdint>
 #include <utility>
 #include <vector>
 
@@ -98,6 +99,15 @@ TEST(PivotSumSnap, RowOnlyGrandTotalSnapsEachLeafCellStep) {
   const PivotResult r = evaluate_with(cache, build_sum_amount_table({0}, {}), Aggregation::Sum);
   ASSERT_TRUE(r.grand_total.is_number());
   EXPECT_EQ(r.grand_total.as_number(), 0.2);
+}
+
+TEST(PivotSumSnap, OverflowingTotalIsNum) {
+  const PivotCache cache = build_cache({{"R1", "A", 1e308}, {"R2", "A", 1e308}, {"R2", "B", 1.0}});
+  for (const std::vector<std::uint32_t>& cols : {std::vector<std::uint32_t>{}, std::vector<std::uint32_t>{1}}) {
+    const PivotResult r = evaluate_with(cache, build_sum_amount_table({0}, cols), Aggregation::Sum);
+    ASSERT_TRUE(r.grand_total.is_error());
+    EXPECT_EQ(r.grand_total.as_error(), ErrorCode::Num);
+  }
 }
 
 TEST(PivotSumSnap, NestedRowGrandTotalAddsAllLeafCells) {
