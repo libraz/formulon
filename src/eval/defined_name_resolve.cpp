@@ -185,6 +185,21 @@ const parser::AstNode& whole_axis_reference_node(const parser::AstNode& node, Ar
 
 namespace {
 
+// Evaluates a prepared body `root` in its context `def_ctx`.
+Value evaluate_body(const parser::AstNode& root, Arena& arena, const FunctionRegistry& registry,
+                    const EvalContext& def_ctx) {
+  // A range-shaped body (e.g. `Sheet1!$A$1:$A$5`) must surface as a
+  // `Value::Array` so range-aware consumers (`SUM`, `COUNT`, `VLOOKUP`, ...)
+  // and the spill committer pick up its full shape instead of collapsing it to
+  // the scalar `eval_node` would produce via implicit intersection. This mirrors
+  // how `INDIRECT` returns a range as an array. Scalar bodies (including a
+  // single-cell `Ref`) keep the scalar `eval_node` path.
+  if (is_range_shaped_ast(root)) {
+    return eval_node_as_array(root, arena, registry, def_ctx);
+  }
+  return eval_node(root, arena, registry, def_ctx);
+}
+
 // Evaluates the body of the already-located definition `def` in `ctx`.
 Value evaluate_defined_name(const DefinedName* def, Arena& arena, const FunctionRegistry& registry,
                             const EvalContext& ctx) {
@@ -195,16 +210,7 @@ Value evaluate_defined_name(const DefinedName* def, Arena& arena, const Function
   if (root == nullptr) {
     return Value::error(err);
   }
-  // A range-shaped body (e.g. `Sheet1!$A$1:$A$5`) must surface as a
-  // `Value::Array` so range-aware consumers (`SUM`, `COUNT`, `VLOOKUP`, ...)
-  // and the spill committer pick up its full shape instead of collapsing it to
-  // the scalar `eval_node` would produce via implicit intersection. This mirrors
-  // how `INDIRECT` returns a range as an array. Scalar bodies (including a
-  // single-cell `Ref`) keep the scalar `eval_node` path.
-  if (is_range_shaped_ast(*root)) {
-    return eval_node_as_array(*root, arena, registry, def_ctx);
-  }
-  return eval_node(*root, arena, registry, def_ctx);
+  return evaluate_body(*root, arena, registry, def_ctx);
 }
 
 // `evaluate_defined_name` keeping a whole column / row at its declared size. A
@@ -270,7 +276,7 @@ Value evaluate_defined_name_ref(const DefinedName* def, Arena& arena, const Func
       (root->kind() == parser::NodeKind::Call && calls_user_function(root->as_call_name(), registry, def_ctx))) {
     return eval_node_ref(*root, arena, registry, def_ctx);
   }
-  return evaluate_defined_name(def, arena, registry, ctx);
+  return evaluate_body(*root, arena, registry, def_ctx);
 }
 
 // What a call `def(...)` invokes. A body denoting a reference is `#REF!`: a local reference, a 3-D span or a
