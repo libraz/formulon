@@ -194,14 +194,7 @@ bool match_duplicate_or_unique(const CFRule& rule, const Value& cell_value, cons
     population = &fallback;
   }
   const std::size_t count = helpers::count_matches_in_population(cell_value, *population);
-  switch (rule.type) {
-    case RuleType::DuplicateValues:
-      return count >= 2;
-    case RuleType::UniqueValues:
-      return count == 1;
-    default:
-      return false;
-  }
+  return rule.type == RuleType::DuplicateValues ? count >= 2 : count == 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -291,8 +284,6 @@ bool match_top10(const CFRule& rule, const Value& cell_value, const CFEvalContex
 
 bool match_rule(const CFRule& rule, const Value& cell_value, const CFEvalContext& ctx) {
   switch (rule.type) {
-    case RuleType::Expression:
-      return match_expression(rule, ctx);
     case RuleType::CellIs:
       return match_cell_is(rule, cell_value, ctx);
     case RuleType::TimePeriod:
@@ -310,12 +301,13 @@ bool match_rule(const CFRule& rule, const Value& cell_value, const CFEvalContext
       return scales::resolve_data_bar(rule, cell_value, ctx).has_value();
     case RuleType::IconSet:
       return scales::resolve_icon_set(rule, cell_value, ctx).has_value();
+    case RuleType::Expression:
     case RuleType::ContainsText:
     case RuleType::NotContainsText:
     case RuleType::BeginsWith:
     case RuleType::EndsWith:
-      // Excel formats by the stored formula; `text` is only the dialog
-      // operand, so a rule with no formula formats nothing.
+      // Excel formats by the stored formula; a text rule's `text` is only the
+      // dialog operand, so a rule with no formula formats nothing.
       return match_expression(rule, ctx);
     // Excel draws the two positive types by the stored formula; a rule stored without one draws by its type.
     case RuleType::ContainsBlanks:

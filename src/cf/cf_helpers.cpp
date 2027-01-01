@@ -355,14 +355,6 @@ std::size_t count_matches_in_population(const Value& target, const DuplicateValu
   return it == population.keys.end() ? 0U : it->second;
 }
 
-const ColorScalePopulation& ensure_population(const CFEvalContext& ctx, ColorScalePopulation& fallback) {
-  if (ctx.cached_population != nullptr) {
-    return *ctx.cached_population;
-  }
-  fallback = gather_population(*ctx.sqref, *ctx.eval_ctx->current_sheet());
-  return fallback;
-}
-
 const ColorScalePopulation* numeric_population_for_cell(const Value& cell_value, const CFEvalContext& ctx,
                                                         ColorScalePopulation& fallback) {
   if (ctx.sqref == nullptr || ctx.eval_ctx == nullptr || ctx.eval_ctx->current_sheet() == nullptr) {
@@ -371,11 +363,12 @@ const ColorScalePopulation* numeric_population_for_cell(const Value& cell_value,
   if (!cell_value.is_number()) {
     return nullptr;
   }
-  const ColorScalePopulation& pop = ensure_population(ctx, fallback);
-  if (pop.sorted.empty()) {
-    return nullptr;
+  const ColorScalePopulation* pop = ctx.cached_population;
+  if (pop == nullptr) {
+    fallback = gather_population(*ctx.sqref, *ctx.eval_ctx->current_sheet());
+    pop = &fallback;
   }
-  return &pop;
+  return pop->sorted.empty() ? nullptr : pop;
 }
 
 // ---------------------------------------------------------------------------

@@ -168,15 +168,10 @@ DuplicateValuePopulation gather_duplicate_population(const std::vector<CFCellRan
 /// blanks, arrays and other non-scalar kinds.
 std::size_t count_matches_in_population(const Value& target, const DuplicateValuePopulation& population);
 
-/// Returns the cached population from `ctx` when present; otherwise
-/// gathers from the sheet into `fallback` and returns it. The returned
-/// reference is valid for as long as `fallback` (or the cache pointer)
-/// outlives the call site. Callers stack-allocate `fallback`.
-const ColorScalePopulation& ensure_population(const CFEvalContext& ctx, ColorScalePopulation& fallback);
-
-/// Returns a pointer to the numeric population usable for `cell_value`.
-/// Returns `nullptr` when the context lacks a sqref / sheet, when the
-/// cell is not numeric, or when the population is empty.
+/// Returns a pointer to the numeric population usable for `cell_value`: the
+/// cached one from `ctx` when present, otherwise one gathered into the
+/// caller's `fallback`. Returns `nullptr` when the context lacks a sqref /
+/// sheet, when the cell is not numeric, or when the population is empty.
 const ColorScalePopulation* numeric_population_for_cell(const Value& cell_value, const CFEvalContext& ctx,
                                                         ColorScalePopulation& fallback);
 

@@ -317,9 +317,7 @@ Expected<CellColors, Error> cell_colors(const Run& run, std::uint32_t row, std::
     }
     if (m.resolved_fill_color.has_value() && !fill_set) {
       const cf::Color& c = *m.resolved_fill_color;
-      out.fill_rgb = c.is_symbolic()
-                         ? rgb_of(run.wb, c.spec, 0U, ColorContext::kFillForeground)
-                         : (static_cast<std::uint32_t>(c.r) << 16U) | (static_cast<std::uint32_t>(c.g) << 8U) | c.b;
+      out.fill_rgb = (static_cast<std::uint32_t>(c.r) << 16U) | (static_cast<std::uint32_t>(c.g) << 8U) | c.b;
       out.has_fill = true;
       out.solid_fill = true;
       fill_set = true;
@@ -395,11 +393,9 @@ Expected<void, Error> apply_column(const FilterColumn& column, const Run& run, s
                             column.kind == FilterKind::kTop10 || column.kind == FilterKind::kDynamic;
   const bool needs_numbers = column.kind == FilterKind::kTop10 || column.kind == FilterKind::kDynamic;
   std::vector<Value> values;
-  if (needs_values) {
-    values.reserve(run.body_rows);
-  }
   std::vector<double> numbers;
   if (needs_values) {
+    values.reserve(run.body_rows);
     for (std::uint32_t i = 0; i < run.body_rows; ++i) {
       values.push_back(run.sheet.resolve_cell_value(run.first_body_row + i, col));
       if (needs_numbers && values.back().is_number()) {
