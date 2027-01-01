@@ -1106,7 +1106,7 @@ constexpr std::string_view kCalcFieldXml =
 
 TEST(PivotCacheCalculated, CalculatedFieldRoundTripsAsMeasured) {
   const std::string input =
-      DefinitionXml(" refreshedBy=\"libraz\"",
+      DefinitionXml(" refreshedBy=\"Alice\"",
                     "<cacheField name=\"Amt\" numFmtId=\"0\"><sharedItems containsNumber=\"1\"/></cacheField>" +
                         std::string(kCalcFieldXml),
                     "");
@@ -1178,7 +1178,7 @@ constexpr std::string_view kCalcItemsXml =
     "</calculatedItem></calculatedItems>";
 
 TEST(PivotCacheCalculated, CalculatedItemRoundTripsAsMeasured) {
-  const std::string input = DefinitionXml(" refreshedBy=\"libraz\"", kCalcItemFields, kCalcItemsXml);
+  const std::string input = DefinitionXml(" refreshedBy=\"Alice\"", kCalcItemFields, kCalcItemsXml);
   const std::string out = write_pivot_cache_definition(ReadCache(input));
   EXPECT_TRUE(Has(out, "<s v=\"X\" f=\"1\"/>")) << out;
   EXPECT_FALSE(Has(out, "<s v=\"South\" f=")) << out;
