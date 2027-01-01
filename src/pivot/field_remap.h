@@ -65,6 +65,10 @@ struct FieldRemap {
 /// Sorting collates under the caller's `eval::ScopedEvalProfile`.
 void remap_table(PivotTable& table, const PivotCache& cache, const FieldRemap& remap);
 
+/// Whether item `a` of `cache_field` sorts before item `b` ascending: an in-place group's items by
+/// `in_place_group_item_rank`, shared items by value. The caller holds an `eval::ScopedEvalProfile`.
+bool item_order_less(const PivotCacheField& cache_field, std::uint32_t a, std::uint32_t b);
+
 /// Removes the formats, then the chart formats, whose area `drop` returns true for; `drop` may rewrite the area.
 void erase_areas_if(PivotTable& table, FunctionRef<bool(PivotTableArea&)> drop);
 

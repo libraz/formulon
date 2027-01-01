@@ -868,14 +868,7 @@ void keep_field_items(PivotField& field, const PivotCacheField& cache_field) {
         order.push_back(static_cast<std::uint32_t>(k));
       }
     } else {
-      const auto less = [&cache_field, &shared, in_place](std::uint32_t a, std::uint32_t b) {
-        if (in_place) {
-          return in_place_group_item_rank(a, shared.size()) < in_place_group_item_rank(b, shared.size());
-        }
-        return identity_less(
-            ItemIdentity{shared[a], shared[a].is_number() && flag_at(cache_field.shared_item_is_date, a)},
-            ItemIdentity{shared[b], shared[b].is_number() && flag_at(cache_field.shared_item_is_date, b)});
-      };
+      const auto less = [&cache_field](std::uint32_t a, std::uint32_t b) { return item_order_less(cache_field, a, b); };
       sorted_index_order(order, static_cast<std::uint32_t>(shared.size()), make_index_less(less));
       if (!field.sort.ascending) {
         std::reverse(order.begin(), order.end());

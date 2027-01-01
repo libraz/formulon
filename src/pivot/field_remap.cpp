@@ -41,17 +41,10 @@ void set_flag_attr(std::vector<std::pair<std::string, std::string>>& attrs, std:
   }
 }
 
-// The item `cache_index` of `cache_field` stands for, for sorting.
-ItemIdentity item_identity(const PivotCacheField& cache_field, std::uint32_t cache_index) {
-  if (has_group_items(cache_field)) {
-    const std::vector<Value>& items = cache_field.field_group->group_items;
-    return ItemIdentity{cache_index < items.size() ? items[cache_index] : Value::blank()};
-  }
-  if (cache_index >= cache_field.shared_items.size()) {
-    return ItemIdentity{Value::blank()};
-  }
-  const Value& value = cache_field.shared_items[cache_index];
-  return ItemIdentity{value, value.is_number() && flag_at(cache_field.shared_item_is_date, cache_index)};
+// Shared item `k` of `cache_field`, which must be in range, for sorting.
+ItemIdentity sort_identity(const PivotCacheField& cache_field, std::uint32_t k) {
+  const Value& value = cache_field.shared_items[k];
+  return ItemIdentity{value, value.is_number() && flag_at(cache_field.shared_item_is_date, k)};
 }
 
 // Rewrites `field`'s items through `map` onto `cache_field`, filling `positions`.
@@ -104,14 +97,9 @@ void remap_items(PivotField& field, const IndexMap& map, const PivotCacheField& 
       !kept_item_sort(field).has_value()) {
     const bool ascending = field.sort.ascending;
     const auto less = [&](std::uint32_t a, std::uint32_t b) {
-      if (in_place) {
-        const std::uint32_t ra = in_place_group_item_rank(kept[a].cache_index, item_count);
-        const std::uint32_t rb = in_place_group_item_rank(kept[b].cache_index, item_count);
-        return ascending ? ra < rb : rb < ra;
-      }
-      const ItemIdentity va = item_identity(cache_field, kept[a].cache_index);
-      const ItemIdentity vb = item_identity(cache_field, kept[b].cache_index);
-      return ascending ? identity_less(va, vb) : identity_less(vb, va);
+      const std::uint32_t ia = kept[a].cache_index;
+      const std::uint32_t ib = kept[b].cache_index;
+      return ascending ? item_order_less(cache_field, ia, ib) : item_order_less(cache_field, ib, ia);
     };
     std::vector<std::uint32_t> order;
     sorted_index_order(order, static_cast<std::uint32_t>(kept.size()), make_index_less(less));
@@ -206,6 +194,14 @@ bool remap_area(PivotTableArea& area, const IndexMap& fields, const FieldRemap& 
 }
 
 }  // namespace
+
+bool item_order_less(const PivotCacheField& cache_field, std::uint32_t a, std::uint32_t b) {
+  if (is_in_place_group(cache_field)) {
+    const std::size_t count = cache_field.field_group->group_items.size();
+    return in_place_group_item_rank(a, count) < in_place_group_item_rank(b, count);
+  }
+  return identity_less(sort_identity(cache_field, a), sort_identity(cache_field, b));
+}
 
 void erase_areas_if(PivotTable& table, FunctionRef<bool(PivotTableArea&)> drop) {
   std::vector<PivotFormat>& formats = table.mutable_formats();
