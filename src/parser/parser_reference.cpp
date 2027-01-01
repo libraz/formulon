@@ -393,20 +393,7 @@ AstNode* Parser::parse_sheet_qualified_ref(std::string_view sheet, bool quoted, 
       record_error_with_token(ParseErrorCode::InvalidReference, sheet_range, sheet_lexeme);
       return nullptr;
     }
-    Reference first;
-    Reference last;
-    bool is_range = false;
-    TextRange tail_range;
-    if (!parse_3d_ref_tail(&first, &last, &is_range, &tail_range)) {
-      return nullptr;
-    }
-    AstNode* n = is_range ? make_ref3d_range(arena_, sheet_begin, sheet_end, first, last)
-                          : make_ref3d(arena_, sheet_begin, sheet_end, first);
-    if (n == nullptr) {
-      return nullptr;
-    }
-    n->set_range(SpanRange(sheet_range, tail_range));
-    return n;
+    return parse_cells_of_span(sheet_begin, sheet_end, sheet_range);
   }
 
   // Five possibilities:
@@ -517,37 +504,30 @@ bool Parser::parse_3d_ref_tail(Reference* first, Reference* last, bool* is_range
   return true;
 }
 
+AstNode* Parser::parse_cells_of_span(std::string_view sheet_begin, std::string_view sheet_end, TextRange start_range) {
+  Reference first;
+  Reference last;
+  bool is_range = false;
+  TextRange tail_range;
+  if (!parse_3d_ref_tail(&first, &last, &is_range, &tail_range)) {
+    return nullptr;
+  }
+  // A further `:` after a range tail stays a range-operator chain.
+  AstNode* n = is_range ? make_ref3d_range(arena_, sheet_begin, sheet_end, first, last)
+                        : make_ref3d(arena_, sheet_begin, sheet_end, first);
+  if (n != nullptr) {
+    n->set_range(SpanRange(start_range, tail_range));
+  }
+  return n;
+}
+
 AstNode* Parser::parse_3d_ref(std::string_view sheet1, TextRange sheet1_range) {
   // The caller guarantees the current token is `Colon`, the next is an
   // `Ident` / `Bool`, and the one after that is `Bang`.
   advance();  // Colon
-  const Token& sheet2_tok = peek();
-  const std::string_view sheet2 = sheet2_tok.lexeme;
-  advance();  // second sheet name
+  const std::string_view sheet2 = advance().lexeme;
   advance();  // Bang
-
-  Reference r;
-  Reference r2;
-  bool has_range_tail = false;
-  TextRange tail_range;
-  if (!parse_3d_ref_tail(&r, &r2, &has_range_tail, &tail_range)) {
-    return nullptr;
-  }
-  // A range tail (`Sheet1:Sheet2!A1:B2`) builds a range `Ref3D`; a further `:` stays a range-operator chain.
-  if (has_range_tail) {
-    AstNode* range_node = make_ref3d_range(arena_, sheet1, sheet2, r, r2);
-    if (range_node == nullptr) {
-      return nullptr;
-    }
-    range_node->set_range(SpanRange(sheet1_range, tail_range));
-    return range_node;
-  }
-  AstNode* n = make_ref3d(arena_, sheet1, sheet2, r);
-  if (n == nullptr) {
-    return nullptr;
-  }
-  n->set_range(SpanRange(sheet1_range, tail_range));
-  return n;
+  return parse_cells_of_span(sheet1, sheet2, sheet1_range);
 }
 
 }  // namespace parser

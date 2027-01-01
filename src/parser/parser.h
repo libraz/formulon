@@ -252,6 +252,8 @@ class Parser {
   // when the tail names two distinct endpoints, in which case `*last` holds
   // the second. Records a diagnostic and returns false on a malformed tail.
   bool parse_3d_ref_tail(Reference* first, Reference* last, bool* is_range, TextRange* tail_range);
+  // The same part as a `Ref3D` over `sheet_begin` to `sheet_end`, whose source extent starts at `start_range`.
+  AstNode* parse_cells_of_span(std::string_view sheet_begin, std::string_view sheet_end, TextRange start_range);
   // Parses the tail of a cross-workbook reference, from the `!` onwards.
   // The caller has split the qualifier into its directory `path` (empty
   // when absent), `book`, `sheet` and the 3-D span's `sheet_end` (empty for
