@@ -14,7 +14,6 @@
 
 #include "eval/builtins/financial_bond_simple.h"
 
-#include <cmath>
 #include <cstdint>
 
 #include "eval/builtins/financial_helpers.h"

@@ -42,7 +42,6 @@
 
 #include "eval/builtins/registration_helpers.h"
 #include "eval/builtins/text_detail.h"
-#include "eval/coerce.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/function_registry.h"
 #include "eval/jp_fold.h"

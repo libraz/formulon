@@ -17,7 +17,6 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
-#include <string_view>
 
 #include "eval/builtins/registration_helpers.h"
 #include "eval/builtins/text_bahttext.h"

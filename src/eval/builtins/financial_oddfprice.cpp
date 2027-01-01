@@ -11,7 +11,6 @@
 
 #include "eval/builtins/financial_oddfprice.h"
 
-#include <cmath>
 #include <cstdint>
 
 #include "eval/builtins/financial_helpers.h"

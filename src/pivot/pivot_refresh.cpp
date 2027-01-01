@@ -5,7 +5,6 @@
 #include "pivot/pivot_refresh.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>

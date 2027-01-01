@@ -18,13 +18,8 @@
 #include "eval/builtins/complex_num.h"
 
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <limits>
-#include <optional>
-#include <string>
-#include <string_view>
 #include <utility>
 
 #include "eval/builtins/complex_num_text.h"
@@ -32,7 +27,6 @@
 #include "eval/builtins/registration_helpers.h"
 #include "eval/coerce.h"
 #include "eval/function_registry.h"
-#include "eval/locale_text.h"
 #include "utils/arena.h"
 #include "utils/elementary_math.h"
 #include "utils/expected.h"

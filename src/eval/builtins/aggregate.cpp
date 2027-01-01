@@ -14,7 +14,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <vector>
 
 #include "eval/builtins/numeric_helpers.h"
 #include "eval/builtins/registration_helpers.h"
@@ -28,7 +27,6 @@
 #include "eval/range_args.h"
 #include "parser/ast.h"
 #include "utils/arena.h"
-#include "utils/error.h"
 #include "utils/status_macros.h"
 #include "utils/subnormal_flush.h"
 #include "utils/text_ops.h"

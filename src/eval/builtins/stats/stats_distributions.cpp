@@ -17,10 +17,8 @@
 // families share a different helper set (bracket-then-Newton inverses, log-
 // space PDFs with more aggressive overflow guards).
 
-#include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 
 #include "eval/builtins/stats/stats_helpers.h"
 #include "eval/coerce.h"

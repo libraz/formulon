@@ -12,7 +12,6 @@
 #include "eval/collated_wildcard.h"
 #include "eval/dbcs_table.h"
 #include "eval/eval_profile_scope.h"
-#include "eval/wildcard.h"
 #include "excel_locale.h"
 #include "utils/status_macros.h"
 #include "utils/text_ops.h"

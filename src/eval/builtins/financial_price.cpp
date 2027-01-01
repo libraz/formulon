@@ -25,7 +25,6 @@
 
 #include "eval/builtins/financial_price.h"
 
-#include <cmath>
 #include <cstdint>
 
 #include "eval/builtins/financial_clean_price.h"

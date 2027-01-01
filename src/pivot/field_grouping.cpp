@@ -21,7 +21,6 @@
 #include "pivot/field_grouping_internal.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_locale.h"
-#include "pivot/pivot_refresh.h"
 #include "pivot/pivot_types.h"
 #include "pivot/record_access.h"
 #include "utils/cancellation_snap.h"

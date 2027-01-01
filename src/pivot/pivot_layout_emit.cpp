@@ -2,7 +2,6 @@
 // Cell emission for the pivot layout: page block, header block, body rows,
 // grand-total strips and merged ranges, projected from a `LayoutPlan`.
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -18,7 +17,6 @@
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "pivot/value_order.h"
-#include "utils/error.h"
 #include "utils/strings.h"
 #include "value.h"
 

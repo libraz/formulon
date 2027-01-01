@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
-#include <string>
 #include <vector>
 
 #include "column_width.h"
@@ -13,7 +12,6 @@
 #include "print/sheet_geometry.h"
 #include "sheet.h"
 #include "sheet_index_error.h"
-#include "styles.h"
 #include "utils/index_sort.h"
 #include "utils/resource_budget.h"
 #include "utils/status_macros.h"

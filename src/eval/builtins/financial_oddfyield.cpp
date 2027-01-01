@@ -12,7 +12,6 @@
 
 #include "eval/builtins/financial_oddfyield.h"
 
-#include <cmath>
 #include <cstdint>
 
 #include "eval/builtins/financial_helpers.h"

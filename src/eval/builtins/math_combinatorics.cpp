@@ -11,7 +11,6 @@
 
 #include "eval/builtins/math_combinatorics.h"
 
-#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>

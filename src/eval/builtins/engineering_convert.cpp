@@ -26,10 +26,8 @@
 
 #include "eval/builtins/engineering_convert.h"
 
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <string>
 #include <string_view>
 
 #include "eval/builtins/numeric_helpers.h"

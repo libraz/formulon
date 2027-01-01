@@ -49,11 +49,8 @@
 
 #include "eval/builtins/service_stubs.h"
 
-#include <cstdint>
-
 #include "eval/builtins/registration_helpers.h"
 #include "eval/function_registry.h"
-#include "utils/error.h"
 #include "value.h"
 
 namespace formulon {

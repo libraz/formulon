@@ -7,13 +7,10 @@
 
 #include "eval/builtins/text_format.h"
 
-#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
 #include <string>
 #include <string_view>
 

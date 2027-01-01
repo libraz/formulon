@@ -4,7 +4,6 @@
 #include <unordered_set>
 
 #include "sheet.h"
-#include "styles.h"
 
 namespace formulon {
 namespace print {

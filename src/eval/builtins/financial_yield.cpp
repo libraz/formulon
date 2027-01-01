@@ -30,12 +30,10 @@
 
 #include "eval/builtins/financial_yield.h"
 
-#include <cmath>
 #include <cstdint>
 
 #include "eval/builtins/financial_clean_price.h"
 #include "eval/builtins/financial_helpers.h"
-#include "eval/coupon_schedule.h"
 #include "utils/arena.h"
 #include "utils/date_time.h"
 #include "utils/expected.h"
