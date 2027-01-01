@@ -35,11 +35,13 @@ namespace {
 
 // Removes the format and chart-format areas of `table` naming pivot field `field`.
 void drop_formats_on_field(PivotTable& table, std::size_t field) {
-  std::vector<bool> gone(table.fields().size(), false);
-  if (field < gone.size()) {
-    gone[field] = true;
+  IndexMap kept(table.fields().size());
+  for (std::size_t i = 0; i < kept.size(); ++i) {
+    if (i != field) {
+      kept[i] = static_cast<std::uint32_t>(i);
+    }
   }
-  drop_formats_on_fields(table, gone);
+  drop_formats_on_fields(table, kept);
 }
 
 using detail::group_error;
@@ -165,9 +167,7 @@ void remove_group_pivot_fields(PivotTable& table, std::size_t base, std::size_t 
     kept_fields[i] = static_cast<std::uint32_t>(i);
   }
   remap_retained_filter_fields(table, kept_fields);
-  std::vector<bool> gone(fields.size(), false);
-  std::fill(gone.begin() + static_cast<std::ptrdiff_t>(first), gone.end(), true);
-  drop_formats_on_fields(table, gone);
+  drop_formats_on_fields(table, kept_fields);
   auto drop = [first](const PivotFilter& filter) {
     return filter.source.has_value() && filter.source->field_index >= first;
   };

@@ -354,13 +354,7 @@ void remap_table(PivotTable& table, const PivotCache& cache, const FieldRemap& r
   erase_areas_if(table, names_gone);
 }
 
-void drop_formats_on_fields(PivotTable& table, const std::vector<bool>& gone) {
-  IndexMap fields(table.fields().size());
-  for (std::size_t i = 0; i < fields.size(); ++i) {
-    if (i >= gone.size() || !gone[i]) {
-      fields[i] = static_cast<std::uint32_t>(i);
-    }
-  }
+void drop_formats_on_fields(PivotTable& table, const IndexMap& fields) {
   const FieldRemap keep_items;
   const std::vector<PositionMap> positions;
   const auto names_gone = [&](PivotTableArea& area) { return !remap_area(area, fields, keep_items, positions); };

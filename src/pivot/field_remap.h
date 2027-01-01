@@ -69,8 +69,9 @@ void remap_table(PivotTable& table, const PivotCache& cache, const FieldRemap& r
 void erase_areas_if(PivotTable& table, FunctionRef<bool(PivotTableArea&)> drop);
 
 /// Removes the format and chart-format areas of `table` naming a pivot field
-/// `gone` marks; the field list itself is left as it is.
-void drop_formats_on_fields(PivotTable& table, const std::vector<bool>& gone);
+/// `fields` maps to none; a field it keeps maps to its own index, and the field
+/// list itself is left as it is.
+void drop_formats_on_fields(PivotTable& table, const IndexMap& fields);
 
 /// Empties the item list of field `field_index`, with what addresses its positions: a page selection and a show-as
 /// base item are cleared, and the formats and chart formats naming its items are removed.
