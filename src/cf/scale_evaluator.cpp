@@ -109,9 +109,6 @@ std::optional<double> resolve_cfvo(const CfValueObject& cfvo, const ColorScalePo
       return helpers::interpolate_interval(pop.min, pop.max, *pct / helpers::kPercentDivisor);
     }
     case CfvoType::Percentile: {
-      if (pop.sorted.empty()) {
-        return std::nullopt;
-      }
       if (cfvo_holds_formula(cfvo)) {
         const PercentileFormula kind = classify_percentile_formula(cfvo.value, ctx);
         if (kind == PercentileFormula::kZero) {
@@ -129,10 +126,10 @@ std::optional<double> resolve_cfvo(const CfValueObject& cfvo, const ColorScalePo
     }
     case CfvoType::Min:
     case CfvoType::AutoMin:
-      return pop.sorted.empty() ? std::optional<double>() : std::optional<double>(pop.min);
+      return pop.min;
     case CfvoType::Max:
     case CfvoType::AutoMax:
-      return pop.sorted.empty() ? std::optional<double>() : std::optional<double>(pop.max);
+      return pop.max;
     case CfvoType::Formula:
       return formula_threshold(cfvo.value, ctx);
   }
@@ -224,11 +221,6 @@ double automatic_axis_position(double threshold_min, double threshold_max) {
   // negative bars meet at the same axis. Rare degenerate case
   // (threshold_min == 0 == threshold_max) is handled by the branches
   // above.
-  const double negative_span = -threshold_min;
-  const double total_span = negative_span + threshold_max;
-  if (std::isfinite(total_span)) {
-    return (negative_span / total_span) * kAxisRight;
-  }
   return helpers::interval_fraction(0.0, threshold_min, threshold_max) * kAxisRight;
 }
 
