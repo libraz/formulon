@@ -671,7 +671,7 @@ const std::string* find_placeholder_ref(const std::vector<std::pair<std::uint32_
 void remap_vml_shape_anchors(Workbook& wb, Sheet& target, const StructuralEdit& edit) {
   // The legacy VML shapes of form controls and OLE objects move by the same
   // rule. Shapes the sheet models are written afresh once moved; a drawing it
-  // only retains (an `.xlsb` sheet without notes) is rewritten in place.
+  // only retains (an `.xlsb` one the reader could not take apart) is rewritten in place.
   std::optional<Geometry> geo;
   const auto offset_pt = [&](bool row_axis, std::uint32_t line) {
     if (!geo) {

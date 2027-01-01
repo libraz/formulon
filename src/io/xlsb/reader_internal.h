@@ -97,8 +97,9 @@ void LiftSheetDrawing(Sheet& sheet, std::size_t sheet_index, const detail::Conte
 
 /// Moves a sheet's notes, their VML drawing and its threads from the retained
 /// BrtLegacyDrawing record and relationships into the model, as the xlsx
-/// reader holds them. The VML part stays passthrough, as it does for xlsx. A
-/// sheet whose parts do not resolve one to one stays retained and is logged.
+/// reader holds them, and so the form controls such a drawing holds on a sheet
+/// without notes. The VML part stays passthrough, as it does for xlsx. A sheet
+/// whose parts do not resolve one to one stays retained and is logged.
 Expected<void, Error> LiftSheetNotes(Sheet& sheet, std::size_t sheet_index, const ZipReader& zip,
                                      const std::vector<FontRecord>& fonts,
                                      std::unordered_set<std::string>& consumed_parts, ReadDiagnostics& diagnostics);

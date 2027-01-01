@@ -31,6 +31,7 @@
 #include "io/ooxml_writer.h"
 #include "io/worksheet_child_refs.h"
 #include "io/xlsb/cf_records.h"
+#include "io/xlsb/drawing_record.h"
 #include "io/xlsb/dv_records.h"
 #include "io/xlsb/frt_records.h"
 #include "io/xlsb/reader.h"
@@ -705,6 +706,82 @@ TEST(RetainedChildrenEditFixture, XlsxSaveCountsEachRetainedRecordBlockItCannotW
     ASSERT_TRUE(static_cast<bool>(saved));
     EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, blocks);
   }
+}
+
+// Excel's .xlsb keeps form controls in the VML drawing its BrtLegacyDrawing names. The .xlsx save names the same
+// drawing in `<legacyDrawing>`, on a sheet with a header picture's drawing too, and an .xlsb save keeps the record.
+TEST(RetainedChildrenEditFixture, XlsxSaveOfAnXlsbNamesTheFormControlDrawing) {
+  for (const char* book : {"controls_0_base", "controls_R_ins_in_bt", "controls_C_del_in_cb"}) {
+    for (const bool header_picture : {false, true}) {
+      SCOPED_TRACE(std::string(book) + (header_picture ? " with a header picture" : ""));
+      Workbook wb = Load(ReadFixture(std::string(book) + ".xlsb"), true);
+      if (header_picture) {
+        PassthroughPart part;
+        part.path = "xl/drawings/vmlDrawing9.vml";
+        part.content_type = "application/vnd.openxmlformats-officedocument.vmlDrawing";
+        part.bytes = {'<', 'x', 'm', 'l', '/', '>'};
+        ASSERT_TRUE(static_cast<bool>(wb.add_passthrough_part(std::move(part))));
+        std::vector<UnknownRelationship> rels = wb.sheet(0).unknown_relationships();
+        UnknownRelationship rel;
+        rel.id = "rId90";
+        rel.type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing";
+        rel.target = "xl/drawings/vmlDrawing9.vml";
+        rels.push_back(rel);
+        wb.sheet(0).set_unknown_relationships(std::move(rels));
+      }
+      wb = Load(Save(wb, true), true);
+      const std::string shapes = wb.sheet(0).comment_vml_extra_xml();
+      EXPECT_NE(shapes.find("ObjectType=\"Checkbox\""), std::string::npos);
+      const std::vector<std::uint8_t> xlsx = Save(wb, false);
+      EXPECT_NE(ReadEntry(xlsx, "xl/worksheets/sheet1.xml").find("<legacyDrawing r:id="), std::string::npos);
+      EXPECT_EQ(Load(xlsx, false).sheet(0).comment_vml_extra_xml(), shapes);
+    }
+  }
+}
+
+// A drawing that holds note shapes alone on a sheet without notes has nothing to save. One that holds an element the
+// model has no place for stays with the sheet, and the .xlsx save counts it.
+TEST(RetainedChildrenEditFixture, XlsxSaveCountsADrawingWithoutNotesByWhatItHolds) {
+  const std::string root =
+      "<xml xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:x=\"urn:schemas-microsoft-com:office:excel\">";
+  const std::pair<std::string, std::uint32_t> cases[] = {
+      {root + "<v:shape id=\"_x0000_s1025\"><x:ClientData ObjectType=\"Note\"/></v:shape></xml>", 0U},
+      {root + "<v:rect id=\"_x0000_s1025\"><x:ClientData ObjectType=\"Rect\"/></v:rect></xml>", 1U},
+      {root + "<v:shape id=\"_x0000_s1025\">", 1U},
+  };
+  for (const auto& [vml, counted] : cases) {
+    SCOPED_TRACE(vml);
+    Workbook wb = Workbook::create();
+    PassthroughPart part;
+    part.path = "xl/drawings/vmlDrawing1.vml";
+    part.content_type = "application/vnd.openxmlformats-officedocument.vmlDrawing";
+    part.bytes.assign(vml.begin(), vml.end());
+    ASSERT_TRUE(static_cast<bool>(wb.add_passthrough_part(std::move(part))));
+    UnknownRelationship rel;
+    rel.id = "rId7";
+    rel.type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing";
+    rel.target = "xl/drawings/vmlDrawing1.vml";
+    wb.sheet(0).set_unknown_relationships({rel});
+    XlsbSheetTail tail;
+    ASSERT_TRUE(xlsb::splice_legacy_drawing(tail.after_hyperlinks, "rId7"));
+    wb.sheet(0).set_xlsb_tail(std::move(tail));
+    wb = Load(Save(wb, true), true);
+    EXPECT_EQ(wb.sheet(0).unknown_relationships().size(), counted);
+    auto saved = write_ooxml_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(saved));
+    EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, counted);
+  }
+}
+
+// A drawing record that names no part cannot be stated in an .xlsx, so the save counts it.
+TEST(RetainedChildrenEditFixture, XlsxSaveCountsAFormControlDrawingItCannotName) {
+  Workbook wb = Workbook::create();
+  XlsbSheetTail tail;
+  ASSERT_TRUE(xlsb::splice_legacy_drawing(tail.after_hyperlinks, "rId7"));
+  wb.sheet(0).set_xlsb_tail(std::move(tail));
+  auto saved = write_ooxml_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(saved));
+  EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 1U);
 }
 
 /// The `<sortState>` element of `package`'s first sheet, without the namespace Excel declares on it.

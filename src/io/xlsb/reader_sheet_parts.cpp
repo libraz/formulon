@@ -22,7 +22,9 @@
 #include "io/xlsb/package_loader.h"
 #include "io/xlsb/reader_internal.h"
 #include "io/xlsb/record_ids.h"
+#include "io/xml_utils.h"
 #include "io/zip_reader.h"
+#include "pugixml.hpp"
 #include "sheet.h"
 #include "unknown_relationship.h"
 #include "utils/error.h"
@@ -155,37 +157,69 @@ void LiftSheetDrawing(Sheet& sheet, std::size_t sheet_index, const ContentTypesV
   sheet.set_unknown_relationships(std::move(rels));
 }
 
+/// True when every element of the VML drawing `text` is a shape, a shape type or their layout, the elements
+/// `vml_non_note_shapes` reads. Text that is no XML may hold anything.
+bool HoldsOnlyShapes(std::string_view text) {
+  pugi::xml_document doc;
+  if (!doc.load_buffer(text.data(), text.size())) {
+    return false;
+  }
+  for (const pugi::xml_node& node : doc.document_element().children()) {
+    const std::string_view name = local_name(node);
+    if (node.type() == pugi::node_element && name != "shape" && name != "shapetype" && name != "shapelayout") {
+      return false;
+    }
+  }
+  return true;
+}
+
 /// Moves a sheet's notes, their VML drawing and its threads from the retained
 /// BrtLegacyDrawing record and relationships into the model, as the xlsx
-/// reader holds them. The VML part stays passthrough, as it does for xlsx. A
-/// sheet whose parts do not resolve one to one stays retained and is logged.
+/// reader holds them, and so the form controls such a drawing holds on a sheet
+/// without notes. The VML part stays passthrough, as it does for xlsx. A sheet
+/// whose parts do not resolve one to one stays retained and is logged.
 Expected<void, Error> LiftSheetNotes(Sheet& sheet, std::size_t sheet_index, const ZipReader& zip,
                                      const std::vector<FontRecord>& fonts,
                                      std::unordered_set<std::string>& consumed_parts, ReadDiagnostics& diagnostics) {
   const UnknownRelationship* comments = nullptr;
   const UnknownRelationship* vml = nullptr;
   const UnknownRelationship* threads = nullptr;
-  std::size_t counts[3] = {0, 0, 0};
+  std::size_t counts[2] = {0, 0};
+  const DrawingRecordScan scan = scan_drawing_records(sheet.xlsb_tail().after_hyperlinks, kBrtLegacyDrawing);
   for (const UnknownRelationship& rel : sheet.unknown_relationships()) {
-    const UnknownRelationship** slot = rel.type == kRelComments          ? &comments
-                                       : rel.type == kRelVmlDrawing      ? &vml
-                                       : rel.type == kRelThreadedComment ? &threads
-                                                                         : nullptr;
-    if (slot != nullptr && !rel.target_external) {
-      *slot = &rel;
-      ++counts[slot == &comments ? 0 : slot == &vml ? 1 : 2];
+    if (rel.target_external) {
+      continue;
+    }
+    if (rel.type == kRelComments) {
+      comments = &rel;
+      ++counts[0];
+    } else if (rel.type == kRelThreadedComment) {
+      threads = &rel;
+      ++counts[1];
+    } else if (rel.type == kRelVmlDrawing && scan.rel_id && rel.id == *scan.rel_id) {
+      // A header or footer picture has a VML drawing of its own, named by another record.
+      vml = &rel;
     }
   }
-  if (comments == nullptr && threads == nullptr) {
+  const bool has_notes = comments != nullptr || threads != nullptr;
+  if (!has_notes && scan.count == 0U) {
     return {};
   }
-  const DrawingRecordScan scan = scan_drawing_records(sheet.xlsb_tail().after_hyperlinks, kBrtLegacyDrawing);
-  if (counts[0] != 1U || counts[1] != 1U || counts[2] > 1U || scan.count != 1U || !scan.rel_id ||
-      *scan.rel_id != vml->id || !zip.has_entry(comments->target) || !zip.has_entry(vml->target) ||
-      (threads != nullptr && !zip.has_entry(threads->target))) {
+  if (vml == nullptr || !zip.has_entry(vml->target) ||
+      (has_notes && (counts[0] != 1U || counts[1] > 1U || !zip.has_entry(comments->target) ||
+                     (threads != nullptr && !zip.has_entry(threads->target))))) {
     StructuredLog("xlsb.reader.notes_retained").field("sheet_index", static_cast<std::int64_t>(sheet_index)).warn();
     return {};
   }
+  ASSIGN_OR_RETURN(auto vml_bytes, zip.read_entry(vml->target));
+  const std::string_view vml_text(reinterpret_cast<const char*>(vml_bytes.data()), vml_bytes.size());
+  std::string other_shapes = vml_non_note_shapes(vml_text);
+  if (!has_notes && other_shapes.empty() && !HoldsOnlyShapes(vml_text)) {
+    StructuredLog("xlsb.reader.notes_retained").field("sheet_index", static_cast<std::int64_t>(sheet_index)).warn();
+    return {};
+  }
+  sheet.set_comment_vml_extra_xml(std::move(other_shapes));
+  sheet.set_comment_vml_path(vml->target);
   std::vector<std::string> skipped_thread_ids;
   if (threads != nullptr) {
     ASSIGN_OR_RETURN(auto thread_bytes, zip.read_entry(threads->target));
@@ -193,34 +227,34 @@ Expected<void, Error> LiftSheetNotes(Sheet& sheet, std::size_t sheet_index, cons
     diagnostics.skipped_feature_count += static_cast<std::uint32_t>(skipped_thread_ids.size());
     consumed_parts.insert(threads->target);
   }
-  ASSIGN_OR_RETURN(auto vml_bytes, zip.read_entry(vml->target));
-  const std::string_view vml_text(reinterpret_cast<const char*>(vml_bytes.data()), vml_bytes.size());
-  sheet.set_comment_vml_extra_xml(vml_non_note_shapes(vml_text));
-  ASSIGN_OR_RETURN(auto comment_bytes, zip.read_entry(comments->target));
-  std::vector<std::string> authors;
-  std::uint32_t skipped_notes = 0;
-  ASSIGN_OR_RETURN(auto notes, read_comments_bin(ByteSpan{comment_bytes.data(), comment_bytes.size()}, fonts, &authors,
-                                                 &skipped_notes));
-  diagnostics.skipped_feature_count += skipped_notes;
-  const std::uint32_t orphaned_stubs = drop_thread_stubs(notes, sheet.threaded_comments(), skipped_thread_ids);
-  apply_vml_note_shapes(vml_text, notes);
-  sheet.mutable_comments() = std::move(notes);
-  authors.erase(
-      std::remove_if(authors.begin(), authors.end(), [](const std::string& a) { return is_thread_stub_author(a); }),
-      authors.end());
-  sheet.set_comment_authors(std::move(authors));
-  sheet.set_comment_vml_path(vml->target);
-  sheet.set_comment_vml_shapes(comment_shapes_read_with(sheet, skipped_notes + orphaned_stubs));
-  consumed_parts.insert(comments->target);
+  if (comments != nullptr) {
+    ASSIGN_OR_RETURN(auto comment_bytes, zip.read_entry(comments->target));
+    std::vector<std::string> authors;
+    std::uint32_t skipped_notes = 0;
+    ASSIGN_OR_RETURN(auto notes, read_comments_bin(ByteSpan{comment_bytes.data(), comment_bytes.size()}, fonts,
+                                                   &authors, &skipped_notes));
+    diagnostics.skipped_feature_count += skipped_notes;
+    const std::uint32_t orphaned_stubs = drop_thread_stubs(notes, sheet.threaded_comments(), skipped_thread_ids);
+    apply_vml_note_shapes(vml_text, notes);
+    sheet.mutable_comments() = std::move(notes);
+    authors.erase(
+        std::remove_if(authors.begin(), authors.end(), [](const std::string& a) { return is_thread_stub_author(a); }),
+        authors.end());
+    sheet.set_comment_authors(std::move(authors));
+    sheet.set_comment_vml_shapes(comment_shapes_read_with(sheet, skipped_notes + orphaned_stubs));
+    consumed_parts.insert(comments->target);
+  }
 
   XlsbSheetTail tail = sheet.xlsb_tail();
   strip_drawing_records(tail.after_hyperlinks, kBrtLegacyDrawing);
   sheet.set_xlsb_tail(std::move(tail));
-  const std::string ids[3] = {comments->id, vml->id, threads != nullptr ? threads->id : std::string()};
+  const std::string ids[3] = {vml->id, comments != nullptr ? comments->id : std::string(),
+                              threads != nullptr ? threads->id : std::string()};
   std::vector<UnknownRelationship> rels = sheet.unknown_relationships();
   rels.erase(std::remove_if(rels.begin(), rels.end(),
                             [&ids](const UnknownRelationship& rel) {
-                              return rel.id == ids[0] || rel.id == ids[1] || (!ids[2].empty() && rel.id == ids[2]);
+                              return rel.id == ids[0] || (!ids[1].empty() && rel.id == ids[1]) ||
+                                     (!ids[2].empty() && rel.id == ids[2]);
                             }),
              rels.end());
   sheet.set_unknown_relationships(std::move(rels));
