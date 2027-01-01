@@ -18,7 +18,6 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <utility>
 #include <vector>
 
 #include "cf/cf_evaluator.h"
@@ -95,30 +94,8 @@ inline constexpr double kPercentDivisor = 100.0;
 /// text payload (unlike `Value::Text`, which is a non-owning view), so
 /// it can survive parse helpers' stack frames without an arena.
 struct LiteralOperand {
-  enum class Kind : std::uint8_t { Number, Bool, Text };
-  Kind kind = Kind::Number;
-  double number_value = 0.0;
-  bool bool_value = false;
-  std::string text_value;
-
-  static LiteralOperand number(double value) {
-    LiteralOperand operand;
-    operand.kind = Kind::Number;
-    operand.number_value = value;
-    return operand;
-  }
-  static LiteralOperand boolean(bool value) {
-    LiteralOperand operand;
-    operand.kind = Kind::Bool;
-    operand.bool_value = value;
-    return operand;
-  }
-  static LiteralOperand text(std::string value) {
-    LiteralOperand operand;
-    operand.kind = Kind::Text;
-    operand.text_value = std::move(value);
-    return operand;
-  }
+  Value value;       ///< Number, Bool or Text; a Text value's bytes are read from `text`.
+  std::string text;  ///< Empty unless `value` is Text.
 };
 
 /// Parses a `cellIs` formula source as a literal. Excel emits cellIs

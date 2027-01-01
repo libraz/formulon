@@ -78,20 +78,20 @@ std::optional<LiteralOperand> parse_literal(const std::string& source) {
 
   // Quoted text literal with `""` -> `"` unescape.
   if (is_quoted_text_literal(source)) {
-    return LiteralOperand::text(unquote_text_literal(source));
+    return LiteralOperand{Value::text({}), unquote_text_literal(source)};
   }
 
   // Boolean keywords (case-insensitive, matching Excel's tolerance).
   if (strings::case_insensitive_eq(source, "TRUE")) {
-    return LiteralOperand::boolean(true);
+    return LiteralOperand{Value::boolean(true), {}};
   }
   if (strings::case_insensitive_eq(source, "FALSE")) {
-    return LiteralOperand::boolean(false);
+    return LiteralOperand{Value::boolean(false), {}};
   }
 
   // Numeric literal, consumed in full or rejected.
   if (const std::optional<double> parsed = parse_double(source)) {
-    return LiteralOperand::number(*parsed);
+    return LiteralOperand{Value::number(*parsed), {}};
   }
   return std::nullopt;
 }
@@ -107,31 +107,17 @@ std::optional<int> compare_cell_to_literal(const Value& cell, const LiteralOpera
   // number and "" against text, and numbers < text < booleans. `LiteralOperand`
   // owns its text payload, so the non-owning `Value::text` view is valid for
   // the duration of this call.
-  Value rhs = Value::blank();
-  switch (operand.kind) {
-    case LiteralOperand::Kind::Text:
-      rhs = Value::text(operand.text_value);
-      break;
-    case LiteralOperand::Kind::Number:
-      rhs = Value::number(operand.number_value);
-      break;
-    case LiteralOperand::Kind::Bool:
-      rhs = Value::boolean(operand.bool_value);
-      break;
-  }
+  const Value rhs = operand.value.is_text() ? Value::text(operand.text) : operand.value;
   bool unordered = false;
   return eval::compare_values(cell, rhs, &unordered);
 }
 
 std::optional<LiteralOperand> value_to_operand(const Value& evaluated) {
-  if (evaluated.is_number()) {
-    return LiteralOperand::number(evaluated.as_number());
-  }
-  if (evaluated.is_boolean()) {
-    return LiteralOperand::boolean(evaluated.as_boolean());
+  if (evaluated.is_number() || evaluated.is_boolean()) {
+    return LiteralOperand{evaluated, {}};
   }
   if (evaluated.is_text()) {
-    return LiteralOperand::text(std::string(evaluated.as_text()));
+    return LiteralOperand{Value::text({}), std::string(evaluated.as_text())};
   }
   return std::nullopt;
 }
