@@ -64,42 +64,21 @@ std::size_t count_axis_leaves(const std::vector<AxisHierarchyNode>& roots, std::
   return count;
 }
 
-std::vector<std::size_t> subtotal_counts_for_axis(const PivotTable& table,
-                                                  const std::vector<std::uint32_t>& field_order) {
-  std::vector<std::size_t> counts(field_order.size(), 0);
+void read_axis_fields(const PivotTable& table, const std::vector<std::uint32_t>& field_order, AxisShape& shape) {
+  shape.subtotal_counts.assign(field_order.size(), 0);
+  shape.subtotal_fns.resize(field_order.size());
+  shape.fields.assign(field_order.size(), nullptr);
   for (std::size_t depth = 0; depth < field_order.size(); ++depth) {
-    const std::uint32_t field_index = field_order[depth];
-    if (field_index >= table.fields().size()) {
+    if (field_order[depth] >= table.fields().size()) {
       continue;
     }
-    const PivotField& field = table.fields()[field_index];
+    const PivotField& field = table.fields()[field_order[depth]];
+    shape.fields[depth] = &field;
+    shape.subtotal_fns[depth] = ordered_subtotal_fns(field);
     // One row per custom function, else the automatic one.
-    counts[depth] = shows_subtotals(field) ? std::max<std::size_t>(ordered_subtotal_fns(field).size(), 1U) : 0U;
+    shape.subtotal_counts[depth] =
+        shows_subtotals(field) ? std::max<std::size_t>(shape.subtotal_fns[depth].size(), 1U) : 0U;
   }
-  return counts;
-}
-
-/// Per depth, the field the axis places there.
-std::vector<const PivotField*> fields_for_axis(const PivotTable& table, const std::vector<std::uint32_t>& field_order) {
-  std::vector<const PivotField*> fields(field_order.size(), nullptr);
-  for (std::size_t depth = 0; depth < field_order.size(); ++depth) {
-    if (field_order[depth] < table.fields().size()) {
-      fields[depth] = &table.fields()[field_order[depth]];
-    }
-  }
-  return fields;
-}
-
-/// Per depth, the field's custom subtotal functions in Excel's fixed order.
-std::vector<std::vector<SubtotalFn>> subtotal_fns_for_axis(const PivotTable& table,
-                                                           const std::vector<std::uint32_t>& field_order) {
-  std::vector<std::vector<SubtotalFn>> fns(field_order.size());
-  for (std::size_t depth = 0; depth < field_order.size(); ++depth) {
-    if (field_order[depth] < table.fields().size()) {
-      fns[depth] = ordered_subtotal_fns(table.fields()[field_order[depth]]);
-    }
-  }
-  return fns;
 }
 
 namespace {

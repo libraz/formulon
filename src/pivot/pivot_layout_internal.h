@@ -174,11 +174,8 @@ inline std::size_t shared_levels(const AxisEntry* prev, const AxisEntry& entry, 
 std::vector<AxisLeaf> collect_axis_leaves(const std::vector<AxisHierarchyNode>& roots, std::size_t depth);
 /// The number of leaves `collect_axis_leaves` would return.
 std::size_t count_axis_leaves(const std::vector<AxisHierarchyNode>& roots, std::size_t depth);
-std::vector<std::size_t> subtotal_counts_for_axis(const PivotTable& table,
-                                                  const std::vector<std::uint32_t>& field_order);
-std::vector<const PivotField*> fields_for_axis(const PivotTable& table, const std::vector<std::uint32_t>& field_order);
-std::vector<std::vector<SubtotalFn>> subtotal_fns_for_axis(const PivotTable& table,
-                                                           const std::vector<std::uint32_t>& field_order);
+/// Fills the per-depth subtotals, custom functions and fields of `shape` from the fields the axis places.
+void read_axis_fields(const PivotTable& table, const std::vector<std::uint32_t>& field_order, AxisShape& shape);
 
 /// Projects one axis hierarchy into its entries. `axis` names the axis in
 /// diagnostics. Instantiated for `RowSubtotal` and `ColSubtotal`.

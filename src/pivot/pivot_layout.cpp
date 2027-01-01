@@ -109,9 +109,7 @@ Expected<LayoutPlan, Error> build_layout_plan(const PivotTable& table, const Piv
       }
     }
   }
-  row_shape.subtotal_counts = subtotal_counts_for_axis(table, table.row_field_order());
-  row_shape.subtotal_fns = subtotal_fns_for_axis(table, table.row_field_order());
-  row_shape.fields = fields_for_axis(table, table.row_field_order());
+  read_axis_fields(table, table.row_field_order(), row_shape);
   // Blank rows follow only the blocks of an outer row field.
   row_shape.blank_after.assign(row_depth, false);
   for (std::size_t depth = 0; depth + 1 < row_depth; ++depth) {
@@ -122,9 +120,7 @@ Expected<LayoutPlan, Error> build_layout_plan(const PivotTable& table, const Piv
   if (values_on_cols) {
     col_shape.values_at = std::min(table.col_values_position().value_or(col_depth), col_depth);
   }
-  col_shape.subtotal_counts = subtotal_counts_for_axis(table, table.col_field_order());
-  col_shape.subtotal_fns = subtotal_fns_for_axis(table, table.col_field_order());
-  col_shape.fields = fields_for_axis(table, table.col_field_order());
+  read_axis_fields(table, table.col_field_order(), col_shape);
   const std::size_t row_levels = row_depth + (values_on_rows ? 1 : 0);
   const std::size_t col_levels = col_depth + (values_on_cols ? 1 : 0);
 
