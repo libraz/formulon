@@ -60,12 +60,8 @@ std::int32_t quasi_period_count(double last_interest, double maturity, int month
 
 }  // namespace
 
-Expected<OddLastSchedule, ErrorCode> compute_odd_last_schedule(double settlement, double maturity, double last_interest,
-                                                               double rate, int frequency, int basis,
-                                                               double last_date) noexcept {
-  const double s = std::trunc(settlement);
-  const double m = std::trunc(maturity);
-  const double li = std::trunc(last_interest);
+Expected<OddLastSchedule, ErrorCode> compute_odd_last_schedule(double s, double m, double li, double rate,
+                                                               int frequency, int basis, double last_date) noexcept {
   const int months = 12 / frequency;
   const double coupon = 100.0 * rate / static_cast<double>(frequency);
   const std::int32_t periods = quasi_period_count(li, m, months);

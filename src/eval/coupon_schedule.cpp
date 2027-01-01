@@ -20,13 +20,10 @@ using date_time::basis_days_between;
 
 }  // namespace
 
-bool compute_coupon_dates(double settlement, double maturity, int frequency, int basis, CouponDates* out) noexcept {
+bool compute_coupon_dates(double s, double m, int frequency, int basis, CouponDates* out) noexcept {
   if (out == nullptr) {
     return false;
   }
-  const double s = std::trunc(settlement);
-  const double m = std::trunc(maturity);
-
   // Decompose maturity into (y, m, d). The anchor day-of-month is
   // preserved across the backward walk and clamped to each target
   // month's last day as needed. A month-end maturity anchors every coupon

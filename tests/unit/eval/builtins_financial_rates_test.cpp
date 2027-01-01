@@ -92,7 +92,7 @@ TEST(FinancialDateArguments, ANegativeFractionIsNumErrorInBothDateSystems) {
 }
 
 TEST(FinancialDisc1904, AgreesWithThe1900EquivalentCalendarDate) {
-  // Exercises DISC's `yearfrac_for_basis` choke point: decomposing the
+  // Exercises DISC's `day_count_span` choke point: decomposing the
   // serial without threading date1904 would shift the computed year
   // fraction (and hence the rate) by the ~1462-day epoch gap.
   const Value v1900 = EvalSource("=DISC(DATE(2018,1,25), DATE(2018,6,15), 97.975, 100, 1)");
@@ -289,7 +289,7 @@ TEST(FinancialTBillYield, MicrosoftDocExample) {
 TEST(FinancialTBillYield1904, AgreesWithThe1900EquivalentCalendarDate) {
   // Exercises `t_bill_dsm`'s direct `ymd_from_serial` call (the
   // anniversary-rule check), a separate choke point from
-  // `yearfrac_for_basis`.
+  // `day_count_span`.
   const Value v1900 = EvalSource("=TBILLYIELD(DATE(2008,3,31), DATE(2008,6,1), 98.45)");
   const Value v1904 = EvalSource1904("=TBILLYIELD(DATE(2008,3,31), DATE(2008,6,1), 98.45)");
   ASSERT_TRUE(v1900.is_number());

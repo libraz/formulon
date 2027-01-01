@@ -51,8 +51,8 @@ struct CouponDates {
 ///   - `frequency` in {1, 2, 4}
 ///   - `basis` in {0..4}
 ///
-/// `settlement` and `maturity` are 1900-system serials, and so are the
-/// dates in `out`.
+/// `settlement` and `maturity` are whole 1900-system serials, and so are
+/// the dates in `out`.
 ///
 /// Returns `false` on an unrecoverable internal error (e.g. date
 /// decomposition failure). Given valid pre-validated inputs this path

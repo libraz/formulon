@@ -91,8 +91,8 @@ Value eval_xnpv_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
 // ACCRINTM, DISC / INTRATE / RECEIVED / TBILLPRICE / TBILLYIELD / TBILLEQ,
 // PRICE* / YIELD* (regular, discount, maturity, and odd-period variants),
 // DURATION / MDURATION, and AMORDEGRC / AMORLINC all decompose a date
-// serial (directly, or through `yearfrac_for_basis` / `compute_coupon_dates`
-// in `eval/builtins/financial_helpers.h` / `eval/coupon_schedule.h`), so
+// serial (directly, or through `yearfrac_by_basis` / `compute_coupon_dates`
+// in `eval/builtins/numeric_helpers.h` / `eval/coupon_schedule.h`), so
 // they need the workbook's `EvalContext::date1904()` the same way the
 // calendar family does (see `eval/datetime_lazy.h`) -- unreachable through
 // the eager `FunctionDef` calling convention. They live in this TU rather

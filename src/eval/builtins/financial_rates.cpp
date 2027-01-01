@@ -4,8 +4,8 @@
 // from `financial.cpp` via `register_financial_builtins`.
 //
 // All six share the following conventions:
-//   * Date arguments are Excel serial numbers (doubles); the integer part
-//     is taken with `std::trunc` before use.
+//   * Date arguments are Excel serial numbers; the shared reader cuts them
+//     to whole days.
 //   * `settlement < maturity` is required; otherwise `#NUM!`.
 //   * `basis` (where present) must be in {0, 1, 2, 3, 4} after truncation.
 //   * T-Bill entries additionally require that maturity falls no more
@@ -55,10 +55,10 @@ Expected<double, ErrorCode> t_bill_dsm(double settlement, double maturity, bool 
   // year" anniversary of settlement, regardless of raw day count. This
   // matches Excel 365 (and is stricter than the naive `dsm > 366` rule,
   // which accepted 366-day spans that actually cross the anniversary).
-  const auto s_ymd = date_time::ymd_from_serial(std::floor(settlement), date1904);
+  const auto s_ymd = date_time::ymd_from_serial(settlement, date1904);
   const double anniversary = date_time::serial_from_ymd(s_ymd.y + 1, s_ymd.m, s_ymd.d, date1904);
   // The anniversary itself must be a date of the calendar.
-  if (std::floor(maturity) > anniversary || anniversary > date_time::max_date_serial(date1904)) {
+  if (maturity > anniversary || anniversary > date_time::max_date_serial(date1904)) {
     return ErrorCode::Num;
   }
   return dsm;

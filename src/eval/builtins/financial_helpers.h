@@ -186,21 +186,6 @@ inline Expected<CouponBondTail, ErrorCode> read_coupon_bond_tail(const Value* ar
   return CouponBondTail{v[0], v[1], v[2], frequency, basis};
 }
 
-// Computes YEARFRAC(start, end, basis) under the same rules as the
-// YEARFRAC builtin. Allows a zero result; callers that divide by the
-// year fraction should reject zero before use. `start` / `end` are
-// 1900-system serials.
-inline Expected<double, ErrorCode> yearfrac_for_basis(double start, double end, int basis) {
-  if (basis < 0 || basis > kMaxDayCountBasis) {
-    return ErrorCode::Num;
-  }
-  const double s = std::trunc(start);
-  const double e = std::trunc(end);
-  const date_time::YMD a = date_time::ymd_from_serial(s);
-  const date_time::YMD b = date_time::ymd_from_serial(e);
-  return builtins_detail::finite_or_num(builtins_detail::yearfrac_by_basis(basis, s, e, a, b));
-}
-
 // `base^exponent` as Excel's financial kernels evaluate it: the shared IEEE
 // POWER evaluation, NaN where it reports an error.
 inline double excel_power(double base, double exponent) noexcept {
@@ -209,18 +194,14 @@ inline double excel_power(double base, double exponent) noexcept {
 }
 
 // A span between two dates as DISC / YIELDMAT count it: the day count and the
-// year length it is measured against (`days / year` is the YEARFRAC value).
+// year length it is measured against (`days / year` is the YEARFRAC value). The dates are whole 1900-system serials and
+// the basis is one `read_day_count_basis` accepted.
 struct DayCountSpan {
   double days;
   double year;
 };
 
-inline Expected<DayCountSpan, ErrorCode> day_count_span(double start, double end, int basis) {
-  if (basis < 0 || basis > kMaxDayCountBasis) {
-    return ErrorCode::Num;
-  }
-  const double s = std::trunc(start);
-  const double e = std::trunc(end);
+inline DayCountSpan day_count_span(double s, double e, int basis) {
   switch (basis) {
     case 0:
     case 4:
@@ -257,14 +238,12 @@ struct SecurityRateSpan {
   DayCountSpan span;
 };
 
-// Reads `SecurityRateArgs` and measures the settlement-to-maturity span; the
-// argument error precedes the basis error.
+// Reads `SecurityRateArgs` and measures the settlement-to-maturity span.
 inline Expected<SecurityRateSpan, ErrorCode> read_security_rate_span(const Value* args, std::uint32_t arity,
                                                                      bool date1904) {
   ASSIGN_OR_RETURN(auto parsed, read_security_rate_args(args, arity, date1904));
   const SecurityRateArgs& a = parsed;
-  ASSIGN_OR_RETURN(auto span, day_count_span(a.settlement, a.maturity, a.basis));
-  return SecurityRateSpan{a.amount1, a.amount2, span};
+  return SecurityRateSpan{a.amount1, a.amount2, day_count_span(a.settlement, a.maturity, a.basis)};
 }
 
 // Normalises the `type` argument (end-vs-begin of period). Excel accepts

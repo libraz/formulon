@@ -46,10 +46,8 @@ namespace formulon {
 namespace eval {
 namespace financial_detail {
 double years_to_maturity(double settlement, double maturity, int basis) {
-  const double s = std::trunc(settlement);
-  const double m = std::trunc(maturity);
-  const date_time::YMD sd = date_time::ymd_from_serial(s);
-  const date_time::YMD md = date_time::ymd_from_serial(m);
+  const date_time::YMD sd = date_time::ymd_from_serial(settlement);
+  const date_time::YMD md = date_time::ymd_from_serial(maturity);
   const bool after_anniversary = md.m > sd.m || (md.m == sd.m && md.d >= sd.d);
   double whole = static_cast<double>(md.y) - static_cast<double>(sd.y);
   int anniversary_year = md.y;
@@ -62,7 +60,7 @@ double years_to_maturity(double settlement, double maturity, int basis) {
   // The anniversary of settlement in the year before maturity, rolled over
   // (a February 29 settlement lands on March 1 in a common year).
   const double anniversary = date_time::serial_from_ymd(anniversary_year, sd.m, 1u) + static_cast<double>(sd.d) - 1.0;
-  const double days = date_time::basis_days_between(anniversary, m, basis);
+  const double days = date_time::basis_days_between(anniversary, maturity, basis);
   const double year = year_length_for_basis(basis, md.y);
   return days / year + whole;
 }
@@ -106,10 +104,9 @@ Expected<double, ErrorCode> compute_yield(const Value* args, std::uint32_t arity
   // --- n == 1: closed-form inversion of the simple-interest discount branch.
   if (n == 1) {
     if (tail.basis == 2 || tail.basis == 3) {
-      period_days = std::trunc(maturity.value()) - cd.pcd;
+      period_days = maturity.value() - cd.pcd;
     }
-    const double dsm =
-        date_time::basis_days_between(std::trunc(settlement.value()), std::trunc(maturity.value()), tail.basis);
+    const double dsm = date_time::basis_days_between(settlement.value(), maturity.value(), tail.basis);
     const double coupon = rate / freq_d;
     const double face = red / 100.0 + coupon;
     const double paid = pr_v / 100.0 + coupon * (accrued_days / period_days);

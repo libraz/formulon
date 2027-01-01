@@ -136,9 +136,9 @@ double accrint_periods(double issue, double first_interest, double settlement, i
 Value Accrint(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
   double v[5];
   RETURN_IF_ERROR_WITH(read_required_numbers(args, "sssnn", v, date1904), Value::error);
-  const double issue = std::trunc(v[0]);
-  const double first_interest = std::trunc(v[1]);
-  const double settlement = std::trunc(v[2]);
+  const double issue = v[0];
+  const double first_interest = v[1];
+  const double settlement = v[2];
   const double rate = v[3];
   const double par = v[4];
   ASSIGN_OR_RETURN_WITH(auto frequency, read_coupon_frequency(args, 5), Value::error);
@@ -169,8 +169,9 @@ Value Accrint(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool dat
 Value Accrintm(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
   ASSIGN_OR_RETURN_WITH(auto parsed, read_security_rate_args(args, arity, date1904), Value::error);
   const auto [issue, settlement, rate, par, basis] = parsed;
-  ASSIGN_OR_RETURN_WITH(auto yf, yearfrac_for_basis(issue, settlement, basis), Value::error);
-  return to_finite_value(par * rate * yf);
+  return to_finite_value(par * rate *
+                         builtins_detail::yearfrac_by_basis(basis, issue, settlement, date_time::ymd_from_serial(issue),
+                                                            date_time::ymd_from_serial(settlement)));
 }
 
 }  // namespace financial_detail

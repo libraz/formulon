@@ -86,12 +86,12 @@ Expected<AmorArgs, ErrorCode> read_amor_args(const Value* args, std::uint32_t ar
       period > kMaxDepreciationPeriods) {
     return ErrorCode::Num;
   }
-  if (basis == 2 || std::trunc(v[2]) < std::trunc(v[1])) {
+  if (basis == 2 || v[2] < v[1]) {
     return ErrorCode::Num;
   }
   const double shift = security_date_shift(date1904);
   const double first_period = v[2] + shift;
-  const bool full_first_period = date1904 && std::trunc(first_period) > kMaxSecurityDate1904;
+  const bool full_first_period = date1904 && first_period > kMaxSecurityDate1904;
   return AmorArgs{cost, v[1] + shift, first_period, salvage, period, rate, basis, full_first_period};
 }
 
@@ -102,8 +102,8 @@ double first_period_fraction(const AmorArgs& args) noexcept {
   if (args.full_first_period) {
     return 0.0;
   }
-  const double purchased = std::trunc(args.date_purchased);
-  const double first_period = std::trunc(args.first_period);
+  const double purchased = args.date_purchased;
+  const double first_period = args.first_period;
   if (args.basis == 0 || args.basis == 4) {
     return date_time::days_30_360(purchased, first_period, 2, args.basis == 0, /*date1904=*/false) / 360.0;
   }

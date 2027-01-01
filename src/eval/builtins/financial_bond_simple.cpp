@@ -5,8 +5,8 @@
 //
 // All four closed-form helpers share the following conventions with the
 // sibling `financial_rates.cpp` TU:
-//   * Date arguments are Excel serial numbers (doubles); the integer part
-//     is taken with `std::trunc` before use.
+//   * Date arguments are Excel serial numbers; the shared reader cuts them
+//     to whole days.
 //   * Date ordering is validated per the Microsoft documentation:
 //     PRICEDISC / YIELDDISC require `settlement < maturity`; PRICEMAT /
 //     YIELDMAT additionally require `issue < settlement`.
@@ -67,9 +67,9 @@ struct MaturityDays {
   double year;       ///< Under basis 1, the year length of the issue-to-settlement span.
 };
 
-Expected<MaturityDays, ErrorCode> maturity_days(const MaturityInterestArgs& in) {
-  ASSIGN_OR_RETURN(auto accrued, day_count_span(in.issue, in.settlement, in.basis));
-  ASSIGN_OR_RETURN(auto term, day_count_span(in.issue, in.maturity, in.basis));
+MaturityDays maturity_days(const MaturityInterestArgs& in) {
+  const DayCountSpan accrued = day_count_span(in.issue, in.settlement, in.basis);
+  const DayCountSpan term = day_count_span(in.issue, in.maturity, in.basis);
   return MaturityDays{accrued.days, term.days - accrued.days, term.days, accrued.year};
 }
 
@@ -119,7 +119,7 @@ Value PriceMat(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
   if (yld < 0.0) {
     return Value::error(ErrorCode::Num);
   }
-  ASSIGN_OR_RETURN_WITH(auto days, maturity_days(parsed), Value::error);
+  const MaturityDays days = maturity_days(parsed);
   const double a = days.accrued / days.year;
   const double dsm = days.remaining / days.year;
   const double dim = days.term / days.year;
@@ -154,7 +154,7 @@ Value YieldMat(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
   if (pr <= 0.0) {
     return Value::error(ErrorCode::Num);
   }
-  ASSIGN_OR_RETURN_WITH(auto days, maturity_days(parsed), Value::error);
+  const MaturityDays days = maturity_days(parsed);
   if (days.remaining == 0.0) {
     return Value::error(ErrorCode::Num);
   }
