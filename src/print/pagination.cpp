@@ -88,22 +88,25 @@ struct AxisInput {
   double edge_track_pt = 0.0;
 };
 
+/// The track range one page covers on one axis, with its scaled extent.
+struct PageSpan {
+  std::uint32_t first = 0;
+  std::uint32_t last = 0;
+  double extent_pt = 0.0;
+};
+
 /// Walks one axis, accumulating track sizes until the printable limit is
 /// reached. Appends the absolute index each break precedes to `out_breaks`
-/// and returns the number of pages produced (always >= 1 when the axis has
-/// at least one track). `out_page_starts` receives the absolute index of
-/// each page's first track, in ascending order. A last page the track past the
-/// area (`edge_track_pt`) would overflow also lists a break before that track,
-/// which starts no page.
-std::uint32_t WalkAxis(const AxisInput& axis, std::vector<std::uint32_t>* out_breaks,
-                       std::vector<std::uint32_t>* out_manual_breaks, std::vector<std::uint32_t>* out_page_starts) {
+/// and returns the pages in track order; the axis has at least one track. A
+/// last page the track past the area (`edge_track_pt`) would overflow also
+/// lists a break before that track, which starts no page.
+std::vector<PageSpan> WalkAxis(const AxisInput& axis, std::vector<std::uint32_t>* out_breaks,
+                               std::vector<std::uint32_t>* out_manual_breaks) {
   const std::size_t track_count = axis.track_sizes.size();
-  if (track_count == 0) {
-    return 0;
-  }
 
-  std::uint32_t pages = 1;
-  out_page_starts->push_back(axis.first);
+  std::vector<PageSpan> pages;
+  PageSpan page;
+  page.first = axis.first;
   double accumulated = 0.0;
   std::size_t manual_cursor = static_cast<std::size_t>(
       std::lower_bound(axis.manual_ids->begin(), axis.manual_ids->end(), axis.first) - axis.manual_ids->begin());
@@ -135,8 +138,10 @@ std::uint32_t WalkAxis(const AxisInput& axis, std::vector<std::uint32_t>* out_br
       if (manual_break) {
         ++manual_cursor;
       }
-      ++pages;
-      out_page_starts->push_back(absolute);
+      page.last = absolute - 1U;
+      page.extent_pt = accumulated;
+      pages.push_back(page);
+      page.first = absolute;
       accumulated = 0.0;
     }
     accumulated += size;
@@ -144,15 +149,11 @@ std::uint32_t WalkAxis(const AxisInput& axis, std::vector<std::uint32_t>* out_br
   if (axis.edge_track_pt > 0.0 && accumulated + axis.edge_track_pt > axis.limit_pt * (1.0 + kAxisFitEpsilon)) {
     out_breaks->push_back(static_cast<std::uint32_t>(axis.first + track_count));
   }
+  page.last = static_cast<std::uint32_t>(axis.first + track_count - 1U);
+  page.extent_pt = accumulated;
+  pages.push_back(page);
   return pages;
 }
-
-/// The track range one page covers on one axis, with its scaled extent.
-struct PageSpan {
-  std::uint32_t first = 0;
-  std::uint32_t last = 0;
-  double extent_pt = 0.0;
-};
 
 /// The `<pageSetup scale>` percentage as a factor, floored at the minimum.
 double FixedScaleFactor(const PageSetup& setup) {
@@ -346,23 +347,6 @@ TitleExtent MeasureTitles(const Sheet& sheet, const PrintTitles& titles, const C
     }
   }
   return extent;
-}
-
-/// The track range and scaled extent of each page the walk started on one axis.
-std::vector<PageSpan> PagesOfAxis(const AxisInput& axis, const std::vector<std::uint32_t>& starts,
-                                  std::uint32_t area_last) {
-  std::vector<PageSpan> spans;
-  spans.reserve(starts.size());
-  for (std::size_t i = 0; i < starts.size(); ++i) {
-    PageSpan span;
-    span.first = starts[i];
-    span.last = i + 1 < starts.size() ? starts[i + 1] - 1U : area_last;
-    for (std::uint32_t track = span.first; track <= span.last; ++track) {
-      span.extent_pt += axis.track_sizes[track - axis.first];
-    }
-    spans.push_back(span);
-  }
-  return spans;
 }
 
 /// The axis input for tracks [`first`, `last`] of one area. `model_pt` holds
@@ -584,8 +568,7 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
       row_axis.edge_track_pt =
           RowHeightsPt(sheet, rect.last_row + 1U, rect.last_row + 1U, column_geometry, printed_rows)[0] * scale;
     }
-    std::vector<std::uint32_t> row_starts;
-    const std::uint32_t row_pages = WalkAxis(row_axis, &all_h, &manual_h, &row_starts);
+    const std::vector<PageSpan> row_spans = WalkAxis(row_axis, &all_h, &manual_h);
 
     // Column axis: the same per-area walk against the body width. A wide
     // print area wraps onto further page-columns rather than being clipped at
@@ -597,19 +580,16 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
       const double chars = column_widths_chars(sheet, rect.last_col + 1U, rect.last_col + 1U, column_geometry)[0];
       col_axis.edge_track_pt = column_chars_to_points(chars, column_geometry) * scale;
     }
-    std::vector<std::uint32_t> col_starts;
-    const std::uint32_t col_pages = WalkAxis(col_axis, &all_v, &manual_v, &col_starts);
+    const std::vector<PageSpan> col_spans = WalkAxis(col_axis, &all_v, &manual_v);
 
-    total_pages += static_cast<std::uint64_t>(col_pages) * static_cast<std::uint64_t>(row_pages);
+    total_pages += static_cast<std::uint64_t>(col_spans.size()) * static_cast<std::uint64_t>(row_spans.size());
     if (total_pages > kMaxPaginationPages) {
       return make_error(FormulonErrorCode::kSecurityResourceLimit, "Pagination page count exceeds the supported limit",
                         limit_context("print_pages", total_pages, kMaxPaginationPages));
     }
 
-    // Pages of this area: the walk's page starts bound each page's track
-    // range. Print areas follow one another.
-    AppendAreaPages(area_indices[area], PagesOfAxis(row_axis, row_starts, rect.last_row),
-                    PagesOfAxis(col_axis, col_starts, rect.last_col), titles, title_height_pt, title_width_pt, &result);
+    // Print areas follow one another.
+    AppendAreaPages(area_indices[area], row_spans, col_spans, titles, title_height_pt, title_width_pt, &result);
   }
 
   // 5. Sort the aggregated break positions. Excel's COM collections are
