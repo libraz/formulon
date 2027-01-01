@@ -168,15 +168,15 @@ bool body_budget_spent(WalkState& state) {
   return true;
 }
 
-// Whether the body of `owner` is to be walked: always within the budget, once past it.
-bool take_body(const void* owner, WalkState& state) {
+// Whether the body of `owner` is to be walked: always within the budget, past it only if not yet in `once`.
+bool take_body(const void* owner, WalkState& state, std::vector<const void*>& once) {
   if (!body_budget_spent(state)) {
     return true;
   }
-  if (std::find(state.walked_once.begin(), state.walked_once.end(), owner) != state.walked_once.end()) {
+  if (std::find(once.begin(), once.end(), owner) != once.end()) {
     return false;
   }
-  state.walked_once.push_back(owner);
+  once.push_back(owner);
   return true;
 }
 
@@ -520,7 +520,7 @@ void walk_invoked_lambda_body(const parser::AstNode& lambda, WalkState& state, c
     walk_deferred_args(args, 0U, state);
     return;
   }
-  if (!take_body(&lambda, state)) {
+  if (!take_body(&lambda, state, state.walked_once)) {
     invoke_argument_lambdas(args, state);
     walk_deferred_args(args, 0U, state);
     return;
@@ -636,7 +636,7 @@ void with_defined_name_body(const DefinedName& def, WalkState& state, const Fn& 
 
 // Walks a defined name's body as a value read, recursing into it through the shared `walk()`.
 void expand_defined_name(const DefinedName& def, WalkState& state) {
-  if (!take_body(&def, state)) {
+  if (!take_body(&def, state, state.walked_once)) {
     return;
   }
   with_defined_name_body(def, state, [&state](const parser::AstNode& body) { walk(body, state); });
@@ -693,17 +693,6 @@ struct LambdaResolution {
   bool site_read = false;
   /// The names and curried lambdas this run opened past the walk's budget, each once.
   std::vector<const void*> opened_once;
-
-  bool take_body(const void* owner) {
-    if (!body_budget_spent(state)) {
-      return true;
-    }
-    if (std::find(opened_once.begin(), opened_once.end(), owner) != opened_once.end()) {
-      return false;
-    }
-    opened_once.push_back(owner);
-    return true;
-  }
 };
 
 void resolve_lambdas(const parser::AstNode& node, LambdaResolution& run);
@@ -727,7 +716,7 @@ void resolve_named_lambdas(const DefinedName& def, LambdaResolution& run) {
     run.visitor.refused(run.calls.back(), run.state, run.visitor.context);
     return;
   }
-  if (!run.take_body(&def)) {
+  if (!take_body(&def, run.state, run.opened_once)) {
     return;
   }
   with_defined_name_body(def, run.state, [&run](const parser::AstNode& body) { resolve_lambdas(body, run); });
@@ -747,7 +736,7 @@ void resolve_called_lambda(const parser::AstNode& lambda, LambdaResolution& run)
     run.visitor.refused(args, state, run.visitor.context);
     return;
   }
-  if (!run.take_body(&lambda)) {
+  if (!take_body(&lambda, state, run.opened_once)) {
     return;
   }
   const WalkState::EnvFrame* const outer = open_lambda(lambda, args, state);
@@ -1916,53 +1905,30 @@ void walk(const parser::AstNode& node, WalkState& state) {
       walk_name_ref(node, state);
       return;
 
-    case parser::NodeKind::UnaryOp:
-      walk(node.as_unary_operand(), state);
-      return;
-
-    case parser::NodeKind::BinaryOp:
-      for (std::uint32_t i = 0; i < node.as_binary_arity(); ++i) {
-        walk(node.as_binary_operand(i), state);
-      }
-      return;
-
     case parser::NodeKind::RangeOp:
       walk_range_op(node, state);
       return;
 
-    case parser::NodeKind::UnionOp: {
-      const std::uint32_t arity = node.as_union_arity();
-      for (std::uint32_t i = 0; i < arity; ++i) {
-        walk(node.as_union_child(i), state);
-      }
-      return;
-    }
-
     case parser::NodeKind::IntersectOp:
       // A spill operand intersects over the spill's current shape: read at run time, not volatile.
       (void)dynamic_aware_footprint(node, state);
-      walk(node.as_intersect_lhs(), state);
-      walk(node.as_intersect_rhs(), state);
-      return;
+      [[fallthrough]];
 
+    // A node with no rule of its own walks its children in order.
+    case parser::NodeKind::UnaryOp:
+    case parser::NodeKind::BinaryOp:
+    case parser::NodeKind::UnionOp:
     case parser::NodeKind::ImplicitIntersection:
-      walk(node.as_implicit_intersection_operand(), state);
+    case parser::NodeKind::ArrayLiteral:
+      parser::any_child_node(node, [&state](const parser::AstNode& child) {
+        walk(child, state);
+        return false;
+      });
       return;
 
     case parser::NodeKind::Call:
       walk_call(node, state);
       return;
-
-    case parser::NodeKind::ArrayLiteral: {
-      const std::uint32_t rows = node.as_array_rows();
-      const std::uint32_t cols = node.as_array_cols();
-      for (std::uint32_t r = 0; r < rows; ++r) {
-        for (std::uint32_t c = 0; c < cols; ++c) {
-          walk(node.as_array_element(r, c), state);
-        }
-      }
-      return;
-    }
 
     case parser::NodeKind::Lambda:
       // A lambda value's body runs wherever the value is called, which the
