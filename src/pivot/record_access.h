@@ -27,7 +27,7 @@ inline bool cell_is_shared_index(const PivotCacheRecord& record, const PivotCach
     return record.cell_is_index[i];
   }
   return i < record.cells.size() && !field.shared_items.empty() && record.cells[i].is_number() &&
-         !(i < record.cell_is_date.size() && record.cell_is_date[i]);
+         !flag_at(record.cell_is_date, i);
 }
 
 /// Fixes every cell encoding `record` leaves to inference, so a field turning
@@ -161,9 +161,9 @@ inline bool cell_is_date_value(const PivotCache& cache, const PivotCacheRecord& 
     const Value& cell = record.cells[field_index];
     const std::optional<std::size_t> index =
         cell.is_number() ? index_from_double(cell.as_number(), field.shared_items.size()) : std::nullopt;
-    return index.has_value() && *index < field.shared_item_is_date.size() && field.shared_item_is_date[*index];
+    return index.has_value() && flag_at(field.shared_item_is_date, *index);
   }
-  return field_index < record.cell_is_date.size() && record.cell_is_date[field_index];
+  return flag_at(record.cell_is_date, field_index);
 }
 
 /// True when every present (non-blank) value of `field_index` is a date-marked number, which is what

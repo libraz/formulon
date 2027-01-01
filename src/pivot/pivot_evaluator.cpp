@@ -473,8 +473,7 @@ void add_recordless_items(const PivotTable& table, const PivotCache& cache, cons
       const std::set<ItemIdentity, ItemIdentityLess> hidden = hidden_items(fi);
       std::optional<PivotCacheRecord> probe;
       for (std::size_t k = 0; k < cache_field.shared_items.size(); ++k) {
-        const bool calculated =
-            k < cache_field.shared_item_is_calculated.size() && cache_field.shared_item_is_calculated[k];
+        const bool calculated = flag_at(cache_field.shared_item_is_calculated, k);
         const ItemIdentity key = shared_item_identity(cache, fi, k);
         // A calculated item left without a formula stays in the cache and out of the report, as in Excel.
         if ((calculated ? !detail::item_has_formula(cache, fi, k) : !field.show_all) || hidden.count(key) != 0 ||
@@ -498,9 +497,8 @@ void add_recordless_items(const PivotTable& table, const PivotCache& cache, cons
       const std::set<ItemIdentity, ItemIdentityLess> hidden = hidden_items(fi);
       std::vector<RecordlessItem>& listed = fill[depth].emplace();
       for (std::size_t k = 0; k < cache_field.shared_items.size(); ++k) {
-        const bool missing = k < cache_field.shared_item_is_missing.size() && cache_field.shared_item_is_missing[k];
-        const bool calculated =
-            k < cache_field.shared_item_is_calculated.size() && cache_field.shared_item_is_calculated[k];
+        const bool missing = flag_at(cache_field.shared_item_is_missing, k);
+        const bool calculated = flag_at(cache_field.shared_item_is_calculated, k);
         const ItemIdentity key = shared_item_identity(cache, fi, k);
         if ((missing && !table.fields()[fi].show_all) || hidden.count(key) != 0 ||
             (calculated && !detail::item_has_formula(cache, fi, k))) {
