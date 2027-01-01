@@ -87,14 +87,14 @@ Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const Functio
 
   // -- arg 3: field_headers ∈ {0,1,2,3}; omitted detects a header row ------
   int field_headers = kFieldHeadersAuto;
-  if (!read_field_headers(args, 3U, kFieldHeadersAuto, &field_headers, &err)) {
+  if (!read_field_headers(args, 3U, &field_headers, &err)) {
     return err;
   }
   field_headers = resolve_auto_field_headers(field_headers, *values);
 
   // -- arg 4: total_depth, an integer up to the key-column count; default 1 -
   int total_depth = 1;
-  if (!read_total_depth(args, 4U, 1, &total_depth, &err)) {
+  if (!read_total_depth(args, 4U, &total_depth, &err)) {
     return err;
   }
 
@@ -119,7 +119,7 @@ Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const Functio
   // A flat table has no levels to subtotal, and the depth cannot exceed the key columns.
   static constexpr int kFieldRelationships[] = {kHierarchy, kFlatTable};
   int field_relationship = kHierarchy;
-  if (!read_optional_int_in_set(args, 7U, 0, kFieldRelationships, std::size(kFieldRelationships), &field_relationship,
+  if (!read_optional_int_in_set(args, 7U, kFieldRelationships, std::size(kFieldRelationships), &field_relationship,
                                 &err)) {
     return err;
   }

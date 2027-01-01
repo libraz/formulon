@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -34,7 +35,6 @@
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/error.h"
-#include "utils/expected.h"
 #include "utils/index_sort.h"
 #include "value.h"
 
@@ -407,12 +407,8 @@ bool read_fields(const parser::AstNode& call, std::uint32_t field_count, Arena& 
 
 namespace {
 
-// The array an argument was read as; a non-array is #VALUE!.
+// The array an argument scanned without an error was read as; a non-array is #VALUE!.
 const ArrayValue* array_of(const Value& v, Value* out_err) {
-  if (v.is_error()) {
-    *out_err = v;
-    return nullptr;
-  }
   if (!v.is_array()) {
     *out_err = Value::error(ErrorCode::Value);
     return nullptr;
@@ -445,8 +441,8 @@ bool values_array(const CallArgs& args, std::uint32_t index, const ArrayValue** 
 FilterArg filter_arg(const CallArgs& args, std::uint32_t index) {
   FilterArg filter;
   filter.node = args.node[index];
-  if (filter.node != nullptr) {
-    filter.mask = array_of(args.value[index], &filter.error);
+  if (args.value[index].is_array()) {
+    filter.mask = args.value[index].as_array();
   }
   return filter;
 }
@@ -498,23 +494,20 @@ bool read_int_in_set(const Value& v, const int* allowed, std::size_t count, int*
 
 }  // namespace
 
-bool read_optional_int_in_set(const CallArgs& args, std::uint32_t index, int default_value, const int* allowed,
-                              std::size_t count, int* out, Value* out_err) {
-  *out = default_value;
+bool read_optional_int_in_set(const CallArgs& args, std::uint32_t index, const int* allowed, std::size_t count,
+                              int* out, Value* out_err) {
   if (args.node[index] == nullptr) {
     return true;
   }
   return read_int_in_set(args.value[index], allowed, count, out, out_err);
 }
 
-bool read_field_headers(const CallArgs& args, std::uint32_t index, int default_value, int* out, Value* out_err) {
+bool read_field_headers(const CallArgs& args, std::uint32_t index, int* out, Value* out_err) {
   static constexpr int kFieldHeaders[] = {0, 1, 2, 3};
-  return read_optional_int_in_set(args, index, default_value, kFieldHeaders,
-                                  sizeof(kFieldHeaders) / sizeof(kFieldHeaders[0]), out, out_err);
+  return read_optional_int_in_set(args, index, kFieldHeaders, std::size(kFieldHeaders), out, out_err);
 }
 
-bool read_total_depth(const CallArgs& args, std::uint32_t index, int default_value, int* out, Value* out_err) {
-  *out = default_value;
+bool read_total_depth(const CallArgs& args, std::uint32_t index, int* out, Value* out_err) {
   if (args.node[index] == nullptr) {
     return true;
   }
@@ -778,21 +771,14 @@ int resolve_auto_field_headers(int field_headers, const ArrayValue& values) {
 namespace {
 
 // Computes input/output header layout from `field_headers` in {0,1,2,3} and
-// the input row count.
-Expected<HeaderLayout, ErrorCode> resolve_header_layout(int field_headers, std::uint32_t input_rows) {
+// the input row count, at least one (`check_field_rows`).
+HeaderLayout resolve_header_layout(int field_headers, std::uint32_t input_rows) {
   HeaderLayout layout;
   layout.inputs_have_header = (field_headers == 1 || field_headers == 3);
   layout.output_emits_header = (field_headers == 2 || field_headers == 3);
-  if (layout.inputs_have_header && input_rows < 1U) {
-    return Expected<HeaderLayout, ErrorCode>::Err(ErrorCode::Value);
-  }
   layout.data_start_row = layout.inputs_have_header ? 1U : 0U;
-  if (input_rows < layout.data_start_row) {
-    note_unknown_error_origin();
-    return Expected<HeaderLayout, ErrorCode>::Err(ErrorCode::Calc);
-  }
   layout.data_row_count = input_rows - layout.data_start_row;
-  return Expected<HeaderLayout, ErrorCode>::Ok(layout);
+  return layout;
 }
 
 // Applies a filter read by `filter_arg` to `data_row_count` rows. A filter as long as the input also covers the
@@ -800,7 +786,7 @@ Expected<HeaderLayout, ErrorCode> resolve_header_layout(int field_headers, std::
 bool apply_filter_mask(const FilterArg& filter, const EvalContext& ctx, std::uint32_t header_rows,
                        std::uint32_t data_row_count, std::vector<bool>* include_row, Value* out_err) {
   if (filter.mask == nullptr) {
-    *out_err = filter.error;
+    *out_err = Value::error(ErrorCode::Value);
     return false;
   }
   const ArrayValue& mask = *filter.mask;
@@ -828,12 +814,7 @@ bool apply_filter_mask(const FilterArg& filter, const EvalContext& ctx, std::uin
 
 bool read_layout_and_mask(const FilterArg& filter, int field_headers, std::uint32_t input_rows, const EvalContext& ctx,
                           HeaderLayout* layout, std::vector<bool>* include_row, Value* out_err) {
-  auto layout_result = resolve_header_layout(field_headers, input_rows);
-  if (!layout_result) {
-    *out_err = Value::error(layout_result.error());
-    return false;
-  }
-  *layout = layout_result.take();
+  *layout = resolve_header_layout(field_headers, input_rows);
   include_row->assign(layout->data_row_count, true);
   if (filter.node != nullptr) {
     return apply_filter_mask(filter, ctx, layout->data_start_row, layout->data_row_count, include_row, out_err);
@@ -884,14 +865,8 @@ std::size_t find_or_add_group(const ArrayValue& keys, std::uint32_t row,
 std::vector<Value> aggregate_value_columns(const ArrayValue& values, std::uint32_t val_cols,
                                            const std::vector<std::uint32_t>& row_indices, const Aggregator& agg,
                                            Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
+  assert(!row_indices.empty());
   std::vector<Value> cells(val_cols, Value::blank());
-  if (row_indices.empty()) {
-    note_unknown_error_origin();
-    for (std::uint32_t v = 0; v < val_cols; ++v) {
-      cells[v] = Value::error(ErrorCode::Calc);
-    }
-    return cells;
-  }
   for (std::uint32_t v = 0; v < val_cols; ++v) {
     cells[v] = aggregate_group(agg, values, v, row_indices, arena, registry, ctx);
   }
@@ -899,10 +874,7 @@ std::vector<Value> aggregate_value_columns(const ArrayValue& values, std::uint32
 }
 
 Value rows_to_array_value(const std::vector<std::vector<Value>>& rows, std::uint32_t out_cols, Arena& arena) {
-  if (rows.empty()) {
-    note_unknown_error_origin();
-    return Value::error(ErrorCode::Calc);
-  }
+  assert(!rows.empty());
   return array_by_cell(static_cast<std::uint32_t>(rows.size()), out_cols, arena,
                        [&](std::uint32_t r, std::uint32_t c) { return rows[r][c]; });
 }

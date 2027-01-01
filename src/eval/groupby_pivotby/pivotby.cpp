@@ -95,8 +95,7 @@ bool parse_pivotby_args(const parser::AstNode& call, Arena& arena, const Functio
   }
 
   // -- arg 4: field_headers ∈ {0,1,2,3}; omitted detects a header row ------
-  a.field_headers = kFieldHeadersAuto;
-  if (!read_field_headers(args, 4U, kFieldHeadersAuto, &a.field_headers, &err)) {
+  if (!read_field_headers(args, 4U, &a.field_headers, &err)) {
     return false;
   }
   a.field_headers = resolve_auto_field_headers(a.field_headers, *a.values);
@@ -105,8 +104,7 @@ bool parse_pivotby_args(const parser::AstNode& call, Arena& arena, const Functio
   // The grand-total row (showing column totals) defaults to the BOTTOM of
   // the result. |depth| >= 2 adds subtotal rows for each row-key prefix of
   // length 1..|depth|-1; the depth cannot exceed the row-key count.
-  a.row_total_depth = 1;
-  if (!read_total_depth(args, 5U, 1, &a.row_total_depth, &err)) {
+  if (!read_total_depth(args, 5U, &a.row_total_depth, &err)) {
     return false;
   }
   if (!total_depth_fits(a.row_total_depth, a.row_fields->cols)) {
@@ -125,8 +123,7 @@ bool parse_pivotby_args(const parser::AstNode& call, Arena& arena, const Functio
   // The grand-total column (showing row totals) defaults to the RIGHT of
   // the result. |depth| >= 2 adds subtotal blocks for each column-key prefix
   // of length 1..|depth|-1; the depth cannot exceed the column-key count.
-  a.col_total_depth = 1;
-  if (!read_total_depth(args, 7U, 1, &a.col_total_depth, &err)) {
+  if (!read_total_depth(args, 7U, &a.col_total_depth, &err)) {
     return false;
   }
   if (!total_depth_fits(a.col_total_depth, a.col_fields->cols)) {
@@ -153,9 +150,7 @@ bool parse_pivotby_args(const parser::AstNode& call, Arena& arena, const Functio
 
   // -- arg 10: relative_to ∈ {0..4}, default 0 (column totals) -------------
   static constexpr int kRelativeToValues[] = {kColumnTotal, kRowTotal, kGrandTotal, kParentColumn, kParentRow};
-  a.relative_to = kColumnTotal;
-  if (!read_optional_int_in_set(args, 10U, kColumnTotal, kRelativeToValues, std::size(kRelativeToValues),
-                                &a.relative_to, &err)) {
+  if (!read_optional_int_in_set(args, 10U, kRelativeToValues, std::size(kRelativeToValues), &a.relative_to, &err)) {
     return false;
   }
   return true;

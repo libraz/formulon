@@ -30,7 +30,6 @@
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/error.h"
-#include "utils/expected.h"
 #include "value.h"
 
 namespace formulon {
@@ -195,8 +194,7 @@ bool values_array(const CallArgs& args, std::uint32_t index, const ArrayValue** 
 /// The filter_array argument, read once ahead of the row agreement it takes part in.
 struct FilterArg {
   const parser::AstNode* node = nullptr;  ///< Null when the argument is absent or omitted.
-  const ArrayValue* mask = nullptr;       ///< Null when absent, omitted, or unreadable (`error`).
-  Value error = Value::blank();           ///< The read failure, reported where the mask is applied.
+  const ArrayValue* mask = nullptr;       ///< Null when absent, omitted, or not an array.
   /// More than one element; a lone value applies to every row.
   bool is_array() const { return mask != nullptr && static_cast<std::uint64_t>(mask->rows) * mask->cols > 1U; }
 };
@@ -211,16 +209,16 @@ FilterArg filter_arg(const CallArgs& args, std::uint32_t index);
 bool check_field_rows(const ArrayValue* const* fields, std::uint32_t field_count, const ArrayValue& values,
                       const FilterArg& filter, Value* out_err);
 
-/// Optional integer-in-set at `index`, `default_value` when omitted.
-bool read_optional_int_in_set(const CallArgs& args, std::uint32_t index, int default_value, const int* allowed,
-                              std::size_t count, int* out, Value* out_err);
+/// Optional integer-in-set at `index`; omitted leaves `*out` as it is.
+bool read_optional_int_in_set(const CallArgs& args, std::uint32_t index, const int* allowed, std::size_t count,
+                              int* out, Value* out_err);
 
-/// Optional `field_headers` slot, a member of {0,1,2,3}.
-bool read_field_headers(const CallArgs& args, std::uint32_t index, int default_value, int* out, Value* out_err);
+/// Optional `field_headers` slot, a member of {0,1,2,3}; omitted leaves `*out` as it is.
+bool read_field_headers(const CallArgs& args, std::uint32_t index, int* out, Value* out_err);
 
-/// Optional `total_depth` slot: an integer (a fractional value is #VALUE!).
+/// Optional `total_depth` slot: an integer (a fractional value is #VALUE!); omitted leaves `*out` as it is.
 /// `total_depth_fits` bounds it by the axis's key count.
-bool read_total_depth(const CallArgs& args, std::uint32_t index, int default_value, int* out, Value* out_err);
+bool read_total_depth(const CallArgs& args, std::uint32_t index, int* out, Value* out_err);
 
 /// Reads an optional sort-order slot (GROUPBY `sort_order`, PIVOTBY
 /// `row_sort_order` / `col_sort_order`): one signed 1-based column index, or
@@ -302,13 +300,12 @@ std::size_t find_or_add_group(const ArrayValue& keys, std::uint32_t row,
                               std::vector<std::vector<std::uint32_t>>* member_rows,
                               std::unordered_map<std::string, std::size_t>* index);
 
-/// Aggregates each value column over the given row indices; an empty row set
-/// yields `#CALC!` in every column.
+/// Aggregates each value column over the given row indices, at least one.
 std::vector<Value> aggregate_value_columns(const ArrayValue& values, std::uint32_t val_cols,
                                            const std::vector<std::uint32_t>& row_indices, const Aggregator& agg,
                                            Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx);
 
-/// Materialises a rectangular output buffer into a spilled `Value::array`.
+/// Materialises a rectangular output buffer of at least one row into a spilled `Value::array`.
 Value rows_to_array_value(const std::vector<std::vector<Value>>& rows, std::uint32_t out_cols, Arena& arena);
 
 }  // namespace eval
