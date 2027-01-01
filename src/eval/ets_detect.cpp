@@ -341,10 +341,15 @@ std::vector<double> make_acf(const std::vector<double>& std_y) {
   return acf;
 }
 
+struct Peak {
+  std::int64_t period;
+  double power;
+  double acf;
+};
+
 // Descending order by `power`; up to eight items use a selection sort, whose
 // tie order differs from a stable sort.
-template <typename T>
-void sort_by_power_desc(std::vector<T>* items) {
+void sort_by_power_desc(std::vector<Peak>* items) {
   if (items->size() <= 8U) {
     for (std::size_t hi = items->size(); hi-- > 1U;) {
       std::size_t mx = 0;
@@ -359,24 +364,13 @@ void sort_by_power_desc(std::vector<T>* items) {
     }
     return;
   }
-  sort_by_index(*items, [](const T& a, const T& b) { return a.power > b.power; });
+  sort_by_index(*items, [](const Peak& a, const Peak& b) { return a.power > b.power; });
 }
-
-struct Candidate {
-  std::int64_t period;
-  double power;
-};
 
 struct LagRange {
   std::int64_t period;
   std::int64_t lo;
   std::int64_t hi;
-};
-
-struct Peak {
-  std::int64_t period;
-  double power;
-  double acf;
 };
 
 class Detector {
@@ -463,10 +457,11 @@ class Detector {
     }
   }
 
-  std::vector<Candidate> candidates() const {
+  // Periodogram peaks to score; their `acf` is not yet known.
+  std::vector<Peak> candidates() const {
     const std::size_t bins = n_ >> 1U;
-    std::vector<Candidate> cands;
-    std::vector<Candidate> strong;
+    std::vector<Peak> cands;
+    std::vector<Peak> strong;
     const std::vector<double>& pw = std_.power;
     for (std::size_t i = 0; i < bins; ++i) {
       const double p = pw[i];
@@ -477,7 +472,7 @@ class Detector {
       if (per < 4 || static_cast<std::int64_t>(n_) <= 2 * per) {
         continue;
       }
-      cands.push_back(Candidate{per, p});
+      cands.push_back(Peak{per, p, 0.0});
       if (i == 0U || i == bins - 1U) {
         continue;
       }
@@ -486,19 +481,18 @@ class Detector {
       if (sign_of(prev) != 0 && sign_of(next) != 0) {
         if (bit_compare(guarded_div(p, prev), kStrongPeakRatio) == 1 &&
             bit_compare(guarded_div(p, next), kStrongPeakRatio) == 1) {
-          strong.push_back(Candidate{per, p});
+          strong.push_back(Peak{per, p, 0.0});
         }
       } else if (sign_of(prev) == 0 && sign_of(next) == 0) {
-        strong.push_back(Candidate{per, p});
+        strong.push_back(Peak{per, p, 0.0});
       }
     }
     sort_by_power_desc(&cands);
     while (cands.size() > 3U) {
       cands.pop_back();
     }
-    for (const Candidate& e : strong) {
-      const bool known =
-          std::any_of(cands.begin(), cands.end(), [&](const Candidate& c) { return c.period == e.period; });
+    for (const Peak& e : strong) {
+      const bool known = std::any_of(cands.begin(), cands.end(), [&](const Peak& c) { return c.period == e.period; });
       if (!known) {
         cands.push_back(e);
       }
@@ -506,7 +500,7 @@ class Detector {
     return cands;
   }
 
-  LagRange lag_range(const Candidate& c) const {
+  LagRange lag_range(const Peak& c) const {
     const double dn = static_cast<double>(n_);
     const double d = guarded_div(dn, static_cast<double>(c.period));
     const std::int64_t lo = to_index(round_away(guarded_div(dn, d + 1.0) - 1.0));
@@ -627,13 +621,13 @@ class Detector {
 
   // Long-period candidates from the standardised periodogram.
   void long_stage() {
-    const std::vector<Candidate> cands = candidates();
+    const std::vector<Peak> cands = candidates();
     if (cands.empty()) {
       return;
     }
     std::vector<Peak> scored;
     const std::int64_t n = static_cast<std::int64_t>(n_);
-    for (const Candidate& c : cands) {
+    for (const Peak& c : cands) {
       LagRange r = lag_range(c);
       const std::int64_t half = to_index(std::floor(guarded_div(static_cast<double>(r.period), 2.0)));
       if (half < r.hi) {
@@ -686,23 +680,11 @@ class Detector {
     }
     sort_by_power_desc(&pool);
     const std::size_t cnt = pool.size();
-    std::size_t reach = 1;
-    if (cnt >= 2U) {
-      std::size_t i = 0;
-      while (true) {
-        const double ratio = guarded_div(pool[i].power, pool[i + 1U].power);
-        if (bit_compare(ratio, kSelectionRatio) == 1) {
-          reach = i;
-          break;
-        }
-        ++i;
-        if (i + 1U >= cnt) {
-          reach = cnt;
-          break;
-        }
-      }
+    // The first peak with more than kSelectionRatio times the next one's power ends the choice.
+    std::size_t top = 0;
+    while (top + 1U < cnt && bit_compare(guarded_div(pool[top].power, pool[top + 1U].power), kSelectionRatio) != 1) {
+      ++top;
     }
-    const std::size_t top = reach < cnt ? reach : cnt - 1U;
     double cur = kInt32Min;
     for (std::size_t k = top + 1U; k-- > 0U;) {
       if (bit_compare(pool[k].acf, cur) == 1) {
