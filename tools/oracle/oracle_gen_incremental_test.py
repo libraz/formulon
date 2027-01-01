@@ -11,6 +11,7 @@ from pathlib import Path
 from tools.oracle import case_schema, oracle_gen
 
 ENV = {"excel_version": "16.113.3", "excel_locale": "en-US", "date1904": False, "iterative": False}
+RUN_ENV = dict(ENV, generated_at="2026-12-01T00:00:00Z")
 
 
 def _suite(cases: list) -> case_schema.Suite:
@@ -44,13 +45,13 @@ class ReusableExpectationsTest(unittest.TestCase):
                 {"id": "setup", "formula": "=A1", "setup": {"A1": 6}, "expect": {"kind": "number", "value": 6.0}},
             ]
         )
-        kept = oracle_gen._reusable_expectations(suite, golden, ENV)
+        kept = oracle_gen._reusable_expectations(suite, golden, RUN_ENV)
         self.assertEqual(kept, {"same": {"kind": "number", "value": 2.0}})
 
     def test_a_skipped_record_is_not_reused(self) -> None:
         suite = _suite([{"id": "a", "formula": "=1"}])
         golden = _golden([{"id": "a", "formula": "=1", "setup": {}, "skipped": "driver skip: x"}])
-        self.assertEqual(oracle_gen._reusable_expectations(suite, golden, ENV), {})
+        self.assertEqual(oracle_gen._reusable_expectations(suite, golden, RUN_ENV), {})
 
     def test_a_different_capture_environment_reuses_nothing(self) -> None:
         suite = _suite([{"id": "a", "formula": "=1"}])
@@ -58,7 +59,13 @@ class ReusableExpectationsTest(unittest.TestCase):
         for key, value in (("excel_version", "16.112"), ("excel_locale", "ja-JP"), ("date1904", True)):
             with self.subTest(key=key):
                 golden = _golden([record], env=dict(ENV, **{key: value}))
-                self.assertEqual(oracle_gen._reusable_expectations(suite, golden, ENV), {})
+                self.assertEqual(oracle_gen._reusable_expectations(suite, golden, RUN_ENV), {})
+
+    def test_a_golden_of_another_year_is_not_reused(self) -> None:
+        suite = _suite([{"id": "a", "formula": '=VALUE("1/2")'}])
+        record = {"id": "a", "formula": '=VALUE("1/2")', "setup": {}, "expect": {"kind": "number", "value": 46024.0}}
+        run = dict(ENV, generated_at="2027-01-02T00:00:00Z")
+        self.assertEqual(oracle_gen._reusable_expectations(suite, _golden([record]), run), {})
 
     def test_shape_captures_are_always_rerun(self) -> None:
         suite = _suite([{"id": "a", "formula": "=SEQUENCE(9)", "capture": "shape", "samples": ["Z1"]}])
@@ -73,7 +80,7 @@ class ReusableExpectationsTest(unittest.TestCase):
                 }
             ]
         )
-        self.assertEqual(oracle_gen._reusable_expectations(suite, golden, ENV), {})
+        self.assertEqual(oracle_gen._reusable_expectations(suite, golden, RUN_ENV), {})
 
     def test_written_golden_merges_kept_and_captured_cases_in_yaml_order(self) -> None:
         suite = _suite([{"id": "kept", "formula": "=1"}, {"id": "fresh", "formula": "=2"}])

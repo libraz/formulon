@@ -216,8 +216,10 @@ def _reusable_expectations(
 ) -> Dict[str, Dict[str, object]]:
     """Expectations an incremental run may keep from the suite's existing golden.
 
-    A case is kept when the golden captured it under the same Excel version,
-    locale and workbook options and its recorded inputs equal the YAML's.
+    A case is kept when the golden captured it in the same year, under the same
+    Excel version, locale and workbook options, and its recorded inputs equal
+    the YAML's. A date text without a year takes the current one, and a golden
+    states one capture time for all its cases.
     Shape-captured cases are always re-run, since their samples are not
     recorded in the golden.
     """
@@ -226,6 +228,8 @@ def _reusable_expectations(
         return {}
     old_env = existing.get("environment") or {}
     if any(old_env.get(key) != env_json.get(key) for key in _REUSE_ENV_KEYS):
+        return {}
+    if str(old_env.get("generated_at"))[:4] != str(env_json.get("generated_at"))[:4]:
         return {}
     old_cases = {c.get("id"): c for c in existing.get("cases", []) if isinstance(c, dict)}
     keep: Dict[str, Dict[str, object]] = {}
@@ -734,8 +738,8 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Drive only the cases the suite's existing golden lacks or recorded "
             "with different inputs, and keep the rest. A suite whose golden was "
-            "captured under another Excel version, locale or workbook option is "
-            "captured in full."
+            "captured in another year, or under another Excel version, locale or "
+            "workbook option, is captured in full."
         ),
     )
     parser.add_argument(
