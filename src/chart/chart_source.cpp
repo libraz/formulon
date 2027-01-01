@@ -149,6 +149,22 @@ std::string chart_ref_storage(const Workbook& wb, std::size_t host_sheet, std::s
   return areas.size() > 1 ? out + ")" : out;
 }
 
+SheetRect chart_format_cell(const std::vector<SheetRect>& areas) {
+  const SheetRect& a = areas[0];
+  if (a.bottom > a.top) {
+    return SheetRect{a.sheet, a.top + 1U, a.left, a.top + 1U, a.left};
+  }
+  if (a.right > a.left) {
+    return SheetRect{a.sheet, a.top, a.left + 1U, a.top, a.left + 1U};
+  }
+  const SheetRect& b = areas.size() > 1 ? areas[1] : a;
+  return SheetRect{b.sheet, b.top, b.left, b.top, b.left};
+}
+
+namespace {
+
+// Whole-column / whole-row rectangles stop at the sheet's populated extent; an
+// empty extent yields an inverted rectangle (`top > bottom`).
 SheetRect trim_to_populated(const Workbook& wb, SheetRect r) {
   const bool whole_col = a1::spans_all_rows(r.top, r.bottom);
   const bool whole_row = a1::spans_all_cols(r.left, r.right);
@@ -170,18 +186,19 @@ SheetRect trim_to_populated(const Workbook& wb, SheetRect r) {
   return r;
 }
 
-SheetRect chart_format_cell(const std::vector<SheetRect>& areas) {
-  const SheetRect& a = areas[0];
-  if (a.bottom > a.top) {
-    return SheetRect{a.sheet, a.top + 1U, a.left, a.top + 1U, a.left};
-  }
-  if (a.right > a.left) {
-    return SheetRect{a.sheet, a.top, a.left + 1U, a.top, a.left + 1U};
-  }
-  const SheetRect& b = areas.size() > 1 ? areas[1] : a;
-  return SheetRect{b.sheet, b.top, b.left, b.top, b.left};
+// The orientation is decided on `area`, the untrimmed reference (a whole-column
+// pair stays down however few rows hold data), with `square_across` settling a
+// square one; the indices span `r`, the part read.
+CategoryAxis category_axis(const SheetRect& area, const SheetRect& r, bool square_across) {
+  const std::uint32_t height = area.bottom - area.top;
+  const std::uint32_t width = area.right - area.left;
+  const bool down = height > width || (height == width && !square_across);
+  return {down, down ? r.top : r.left, down ? r.bottom : r.right, down ? r.left : r.top, down ? r.right : r.bottom};
 }
 
+// The part of 2-D category reference `area` that holds points: it keeps every level and the leading points, and
+// ends at the last point with a populated cell, however far `area` reaches, as Excel caches it; an inverted
+// rectangle (`top > bottom`) when `area` holds no cell.
 SheetRect category_points(const Workbook& wb, const SheetRect& area, bool square_across) {
   SheetRect r = area;
   const auto extent = wb.sheet(area.sheet).populated_extent(area.top, area.left, area.bottom, area.right);
@@ -196,14 +213,7 @@ SheetRect category_points(const Workbook& wb, const SheetRect& area, bool square
   return r;
 }
 
-bool values_run_across(const std::vector<SheetRect>& values) {
-  return values.size() == 1U && values[0].right - values[0].left > values[0].bottom - values[0].top;
-}
-
-Value chart_cell_value(const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
-  return picture_read_as_value_error(sheet.resolve_cell_value(row, col));
-}
-
+// Whether `row` / `col` is hidden by the sheet's layout.
 bool row_hidden(const Sheet& sheet, std::uint32_t row) {
   if (const RowLayout* entry = find_row_override(sheet.layout(), row); entry != nullptr) {
     return entry->hidden;
@@ -218,6 +228,72 @@ bool col_hidden(const Sheet& sheet, std::uint32_t col) {
     }
   }
   return false;
+}
+
+}  // namespace
+
+Expected<CategoryCells, Error> category_cells(const Workbook& wb, const SheetRect& area, bool square_across,
+                                              bool hide) {
+  const SheetRect r = category_points(wb, area, square_across);
+  CategoryCells out{r.sheet, category_axis(area, r, square_across), r.top <= r.bottom && r.left <= r.right, {}};
+  if (!out.populated) {
+    return out;
+  }
+  if (const std::uint64_t cells = cell_count(r); cells > kMaxRangeExpansionCells) {
+    return chart_cell_budget_error(cells);
+  }
+  const Sheet& sheet = wb.sheet(r.sheet);
+  for (std::uint32_t i = out.axis.first; i <= out.axis.last; ++i) {
+    if (!hide || !(out.axis.down ? row_hidden(sheet, i) : col_hidden(sheet, i))) {
+      out.points.push_back(i);
+    }
+  }
+  return out;
+}
+
+Expected<std::vector<SheetRect>, Error> populated_areas(const Workbook& wb, const std::vector<SheetRect>& areas) {
+  std::vector<SheetRect> trimmed;
+  trimmed.reserve(areas.size());
+  ResourceBudget cells(kMaxRangeExpansionCells, "chart_range_cells");
+  for (const SheetRect& area : areas) {
+    trimmed.push_back(trim_to_populated(wb, area));
+    const std::uint64_t area_cells = cell_count(trimmed.back());
+    if (!cells.consume(area_cells)) {
+      return chart_cell_budget_error(cells.used() + area_cells);
+    }
+  }
+  return trimmed;
+}
+
+SourceCells source_cells(const Workbook& wb, const std::vector<SheetRect>& areas, const std::vector<SheetRect>& trimmed,
+                         bool hide) {
+  SourceCells out;
+  for (std::size_t a = 0; a < areas.size(); ++a) {
+    const SheetRect& r = trimmed[a];
+    const Sheet& sheet = wb.sheet(r.sheet);
+    for (std::uint32_t col = r.left; col <= r.right && r.top <= r.bottom; ++col) {
+      if (hide && col_hidden(sheet, col)) {
+        continue;
+      }
+      for (std::uint32_t row = r.top; row <= r.bottom; ++row) {
+        if (!hide || !row_hidden(sheet, row)) {
+          out.cells.push_back(SourceCells::Cell{out.point_count++, ChartCellPos{r.sheet, row, col}});
+        }
+      }
+    }
+    const std::uint64_t seen = cell_count(r);
+    out.had_cells = out.had_cells || seen > 0;
+    out.point_count += cell_count(areas[a]) - seen;
+  }
+  return out;
+}
+
+bool values_run_across(const std::vector<SheetRect>& values) {
+  return values.size() == 1U && values[0].right - values[0].left > values[0].bottom - values[0].top;
+}
+
+Value chart_cell_value(const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
+  return picture_read_as_value_error(sheet.resolve_cell_value(row, col));
 }
 
 Error chart_cell_budget_error(std::uint64_t cells) {

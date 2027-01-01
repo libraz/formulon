@@ -55,10 +55,6 @@ Expected<void, Error> check_chart_title_ref(const Workbook& wb, std::size_t host
 std::string chart_ref_storage(const Workbook& wb, std::size_t host_sheet, std::string_view formula,
                               const eval::FunctionRegistry& registry);
 
-/// Whole-column / whole-row rectangles stop at the sheet's populated extent; an
-/// empty extent yields an inverted rectangle (`top > bottom`).
-SheetRect trim_to_populated(const Workbook& wb, SheetRect r);
-
 /// The one-cell rectangle whose number format a series' numbers take: the second cell of the first area as written,
 /// a whole column or row untrimmed, else the next area's first cell, else the only cell. `areas` is not empty.
 SheetRect chart_format_cell(const std::vector<SheetRect>& areas);
@@ -74,28 +70,51 @@ struct CategoryAxis {
   std::uint32_t lvl_last;   ///< Last level index.
 };
 
-/// The orientation is decided on `area`, the untrimmed reference (a whole-column
-/// pair stays down however few rows hold data), with `square_across` settling a
-/// square one; the indices span `r`, the part read.
-inline CategoryAxis category_axis(const SheetRect& area, const SheetRect& r, bool square_across) {
-  const std::uint32_t height = area.bottom - area.top;
-  const std::uint32_t width = area.right - area.left;
-  const bool down = height > width || (height == width && !square_across);
-  return {down, down ? r.top : r.left, down ? r.bottom : r.right, down ? r.left : r.top, down ? r.right : r.bottom};
-}
+struct ChartCellPos {
+  std::size_t sheet;
+  std::uint32_t row;
+  std::uint32_t col;
+};
 
-/// The part of 2-D category reference `area` that holds points: it keeps every level and the leading points, and
-/// ends at the last point with a populated cell, however far `area` reaches, as Excel caches it; an inverted
-/// rectangle (`top > bottom`) when `area` holds no cell.
-SheetRect category_points(const Workbook& wb, const SheetRect& area, bool square_across);
+/// The cells a 2-D category reference reads.
+struct CategoryCells {
+  std::size_t sheet;
+  CategoryAxis axis;                  ///< Spans every level and the points up to the last populated one.
+  bool populated;                     ///< False when the reference holds no cell.
+  std::vector<std::uint32_t> points;  ///< Point lines, hidden ones dropped.
+
+  ChartCellPos at(std::uint32_t point, std::uint32_t level) const {
+    return axis.down ? ChartCellPos{sheet, point, level} : ChartCellPos{sheet, level, point};
+  }
+};
+
+/// The cells of 2-D category reference `area`, oriented by its untrimmed extent with `square_across` settling a square
+/// one; `hide` drops hidden lines. Fails when they exceed the cell budget.
+Expected<CategoryCells, Error> category_cells(const Workbook& wb, const SheetRect& area, bool square_across, bool hide);
+
+/// `areas` with whole columns and rows stopped at the sheet's populated extent; an empty extent yields an inverted
+/// rectangle (`top > bottom`). Fails when the cells left exceed the cell budget.
+Expected<std::vector<SheetRect>, Error> populated_areas(const Workbook& wb, const std::vector<SheetRect>& areas);
+
+/// The cells of a source in point order.
+struct SourceCells {
+  struct Cell {
+    std::uint64_t idx;
+    ChartCellPos pos;
+  };
+  std::vector<Cell> cells;
+  std::uint64_t point_count = 0;  ///< Counts the unpopulated tail of a whole column or row too.
+  bool had_cells = false;         ///< The reference covered cells before hidden ones were dropped.
+};
+
+/// The cells of `areas`, read over their `populated_areas` `trimmed`, column by column. `hide` drops hidden rows and
+/// columns and renumbers the rest.
+SourceCells source_cells(const Workbook& wb, const std::vector<SheetRect>& areas, const std::vector<SheetRect>& trimmed,
+                         bool hide);
 
 /// Whether the series' value reference `values` runs across a row (one area wider than tall), which puts a square
 /// category's points across.
 bool values_run_across(const std::vector<SheetRect>& values);
-
-/// Whether `row` / `col` is hidden by the sheet's layout.
-bool row_hidden(const Sheet& sheet, std::uint32_t row);
-bool col_hidden(const Sheet& sheet, std::uint32_t col);
 
 /// The value a chart reads from a cell; a picture reads as #VALUE!, as Excel's behaviour over a picture is not
 /// modelled.

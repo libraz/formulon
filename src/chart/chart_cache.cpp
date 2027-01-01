@@ -28,7 +28,6 @@
 #include "sheet.h"
 #include "style_resolve.h"
 #include "styles.h"
-#include "utils/resource_budget.h"
 #include "utils/xsd_bool.h"
 #include "workbook.h"
 
@@ -104,20 +103,14 @@ std::string ref_formula(const pugi::xml_node& ref) {
   return text;
 }
 
-struct Pos {
-  std::size_t sheet;
-  std::uint32_t row;
-  std::uint32_t col;
-};
-
 class Gatherer {
  public:
   Gatherer(const Workbook& wb, bool vis_only) : wb_(wb), vis_only_(vis_only) {}
 
   /// Builds into `cache` the cache `ref` would carry on save. `kind` may
   /// change from numeric to string when a category holds text. False, with
-  /// `kind` untouched, when the populated cells exceed
-  /// `kMaxRangeExpansionCells`; the existing cache then stays as it is.
+  /// `kind` untouched, when the populated cells exceed the cell budget; the
+  /// existing cache then stays as it is.
   /// `square_across` orients a square multi-level category.
   bool build(const std::vector<SheetRect>& areas, ChartRefKind& kind, std::string_view role, bool apply_hidden,
              bool square_across, Cache& cache) const {
@@ -126,11 +119,14 @@ class Gatherer {
         areas[0].left != areas[0].right) {
       return build_levels(areas[0], hide, square_across, cache);
     }
-    std::vector<Item> items;
-    bool had_cells = false;
-    if (!flatten(areas, hide, items, had_cells, cache.point_count)) {
+    const auto trimmed = populated_areas(wb_, areas);
+    if (!trimmed) {
       return false;
     }
+    const SourceCells source = source_cells(wb_, areas, trimmed.value(), hide);
+    const std::vector<Item>& items = source.cells;
+    const bool had_cells = source.had_cells;
+    cache.point_count = source.point_count;
     if (kind == ChartRefKind::kNum && (role == "cat" || role == "xVal") && has_text(items)) {
       kind = ChartRefKind::kStr;
     }
@@ -169,10 +165,8 @@ class Gatherer {
   }
 
  private:
-  struct Item {
-    std::uint64_t idx;
-    Pos pos;
-  };
+  using Item = SourceCells::Cell;
+  using Pos = ChartCellPos;
 
   Value value_at(const Pos& p) const { return chart_cell_value(wb_.sheet(p.sheet), p.row, p.col); }
 
@@ -219,30 +213,20 @@ class Gatherer {
     cache.lvls[0].push_back(std::move(pt));
   }
 
-  /// A 2-D category: the last column (or row) is the lowest level. Only the
-  /// part `category_points` keeps is read and charged against the cell budget.
+  /// A 2-D category: the last column (or row) is the lowest level.
   bool build_levels(const SheetRect& r, bool hide, bool square_across, Cache& cache) const {
-    const SheetRect t = category_points(wb_, r, square_across);
-    const bool populated = t.top <= t.bottom && t.left <= t.right;
-    ResourceBudget cells(kMaxRangeExpansionCells, "chart_range_cells");
-    if (populated && !cells.consume(cell_count(t))) {
+    const auto source = category_cells(wb_, r, square_across, hide);
+    if (!source) {
       return false;
     }
-    const CategoryAxis axis = category_axis(r, t, square_across);
-    const bool down = axis.down;
-    const std::uint32_t first = axis.first;
-    const std::uint32_t lvl_first = axis.lvl_first;
-    const std::uint32_t lvl_last = axis.lvl_last;
-    const std::uint64_t end = populated ? std::uint64_t{axis.last} + 1U : first;
-    const Sheet& sheet = wb_.sheet(r.sheet);
+    const CategoryCells& category = source.value();
+    const std::uint32_t lvl_first = category.axis.lvl_first;
+    const std::uint32_t lvl_last = category.axis.lvl_last;
     cache.lvls.assign(lvl_last - lvl_first + 1U, {});
     std::uint64_t next = 0;
-    for (std::uint32_t i = first; i < end; ++i) {
-      if (hide && (down ? row_hidden(sheet, i) : col_hidden(sheet, i))) {
-        continue;
-      }
+    for (const std::uint32_t point : category.points) {
       for (std::uint32_t lv = lvl_last + 1U; lv-- > lvl_first;) {
-        const Pos p = down ? Pos{r.sheet, i, lv} : Pos{r.sheet, lv, i};
+        const Pos p = category.at(point, lv);
         const std::string text = display(p, value_at(p));
         if (!text.empty()) {
           cache.lvls[lvl_last - lv].push_back(CachePt{next, false, 0.0, text, {}});
@@ -252,45 +236,6 @@ class Gatherer {
     }
     cache.point_count = next;
     cache.present = next > 0 || !hide;  // every point hidden
-    return true;
-  }
-
-  /// Cells in point order (column by column) with hidden ones dropped
-  /// and the rest renumbered, and the point count in `point_count`. False
-  /// when the populated cells exceed the cell budget.
-  bool flatten(const std::vector<SheetRect>& areas, bool hide, std::vector<Item>& items, bool& had_cells,
-               std::uint64_t& point_count) const {
-    std::vector<SheetRect> trimmed;
-    trimmed.reserve(areas.size());
-    ResourceBudget cells(kMaxRangeExpansionCells, "chart_range_cells");
-    for (const SheetRect& area : areas) {
-      trimmed.push_back(trim_to_populated(wb_, area));
-      if (!cells.consume(cell_count(trimmed.back()))) {
-        return false;
-      }
-    }
-    std::uint64_t next = 0;
-    for (std::size_t a = 0; a < areas.size(); ++a) {
-      const SheetRect& area = areas[a];
-      const Sheet& sheet = wb_.sheet(area.sheet);
-      const SheetRect& r = trimmed[a];
-      std::uint64_t kept = 0;
-      for (std::uint32_t col = r.left; col <= r.right && r.top <= r.bottom; ++col) {
-        if (hide && col_hidden(sheet, col)) {
-          continue;
-        }
-        for (std::uint32_t row = r.top; row <= r.bottom; ++row) {
-          if (!hide || !row_hidden(sheet, row)) {
-            items.push_back(Item{next + kept++, Pos{area.sheet, row, col}});
-          }
-        }
-      }
-      const std::uint64_t full = cell_count(area);
-      const std::uint64_t seen = cell_count(r);
-      had_cells = had_cells || seen > 0;
-      next += kept + (full - seen);
-    }
-    point_count = next;
     return true;
   }
 

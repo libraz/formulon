@@ -101,31 +101,11 @@ class Reader {
     const std::vector<SheetRect>& areas = out.ranges;
     if (values != nullptr && areas.size() == 1 && areas[0].top != areas[0].bottom && areas[0].left != areas[0].right) {
       const bool square_across = runs_across(*values);
-      const SheetRect r = category_points(wb_, areas[0], square_across);
-      if (r.top <= r.bottom && r.left <= r.right) {
-        const std::uint64_t cells = cell_count(r);
-        if (cells > kMaxRangeExpansionCells) {
-          return chart_cell_budget_error(cells);
-        }
-      }
-      gather_levels(areas[0], r, square_across, want_display, out);
+      ASSIGN_OR_RETURN(const CategoryCells category, category_cells(wb_, areas[0], square_across, plot_vis_only_));
+      gather_levels(category, want_display, out);
       return out;
     }
-    std::vector<SheetRect> trimmed;
-    trimmed.reserve(areas.size());
-    ResourceBudget cells(kMaxRangeExpansionCells, "chart_range_cells");
-    for (const SheetRect& area : areas) {
-      const SheetRect r = trim_to_populated(wb_, area);
-      if (r.top > r.bottom || r.left > r.right) {
-        continue;
-      }
-      const std::uint64_t area_cells = cell_count(r);
-      if (!cells.consume(area_cells)) {
-        return chart_cell_budget_error(cells.used() + area_cells);
-      }
-      trimmed.push_back(r);
-    }
-    out.had_cells = cells.used() != 0;
+    ASSIGN_OR_RETURN(const std::vector<SheetRect> trimmed, populated_areas(wb_, areas));
     if (ranges_only) {
       return out;
     }
@@ -133,18 +113,12 @@ class Reader {
       const SheetRect at = chart_format_cell(areas);
       out.format_code = cell_format_code(Pos{at.sheet, at.top, at.left});
     }
-    for (const SheetRect& r : trimmed) {
-      const Sheet& sheet = wb_.sheet(r.sheet);
-      for (std::uint32_t col = r.left; col <= r.right && r.top <= r.bottom; ++col) {
-        // Hidden rows and columns drop out of a visible-only plot; a hidden sheet's cells do not.
-        const bool col_dropped = plot_vis_only_ && col_hidden(sheet, col);
-        for (std::uint32_t row = r.top; row <= r.bottom; ++row) {
-          const Pos p{r.sheet, row, col};
-          if (!col_dropped && !(plot_vis_only_ && row_hidden(sheet, row))) {
-            out.cells.push_back(read(p, want_display));
-          }
-        }
-      }
+    // Hidden rows and columns drop out of a visible-only plot; a hidden sheet's cells do not.
+    const SourceCells source = source_cells(wb_, areas, trimmed, plot_vis_only_);
+    out.had_cells = source.had_cells;
+    out.cells.reserve(source.cells.size());
+    for (const SourceCells::Cell& cell : source.cells) {
+      out.cells.push_back(read(cell.pos, want_display));
     }
     return out;
   }
@@ -166,11 +140,7 @@ class Reader {
     return resolved && values_run_across(resolved.value().areas);
   }
 
-  struct Pos {
-    std::size_t sheet;
-    std::uint32_t row;
-    std::uint32_t col;
-  };
+  using Pos = ChartCellPos;
 
   /// The cell's number format as it reads back (`read_back_num_fmt`); points render through the cell's own display.
   std::string cell_format_code(const Pos& p) const {
@@ -208,34 +178,20 @@ class Reader {
   }
 
   /// A 2-D category: the last column (or row) is the lowest level, the others
-  /// carry their group labels at the points where they are not blank. Oriented
-  /// by the reference `area`, read over `r`, the part `category_points` keeps.
-  void gather_levels(const SheetRect& area, const SheetRect& r, bool square_across, bool want_display,
-                     Gathered& out) const {
-    if (r.top > r.bottom || r.left > r.right) {
+  /// carry their group labels at the points where they are not blank.
+  void gather_levels(const CategoryCells& category, bool want_display, Gathered& out) const {
+    if (!category.populated) {
       return;
     }
-    const CategoryAxis axis = category_axis(area, r, square_across);
-    const bool down = axis.down;
-    const std::uint32_t first = axis.first;
-    const std::uint32_t last = axis.last;
-    const std::uint32_t lvl_first = axis.lvl_first;
-    const std::uint32_t lvl_last = axis.lvl_last;
-    const auto at = [&](std::uint32_t point, std::uint32_t level) {
-      return down ? Pos{r.sheet, point, level} : Pos{r.sheet, level, point};
-    };
-    out.levels.assign(lvl_last - lvl_first, {});
+    const CategoryAxis& axis = category.axis;
+    out.levels.assign(axis.lvl_last - axis.lvl_first, {});
     out.had_cells = true;
-    const std::uint32_t format_point = first < last ? first + 1U : first;
-    out.format_code = cell_format_code(at(format_point, lvl_last));
-    const Sheet& sheet = wb_.sheet(r.sheet);
-    for (std::uint32_t i = first; i <= last; ++i) {
-      if (plot_vis_only_ && (down ? row_hidden(sheet, i) : col_hidden(sheet, i))) {
-        continue;
-      }
-      out.cells.push_back(read(at(i, lvl_last), want_display));
-      for (std::uint32_t lv = lvl_first; lv < lvl_last; ++lv) {
-        out.levels[lv - lvl_first].push_back(read(at(i, lv), true).display);
+    const std::uint32_t format_point = axis.first < axis.last ? axis.first + 1U : axis.first;
+    out.format_code = cell_format_code(category.at(format_point, axis.lvl_last));
+    for (const std::uint32_t point : category.points) {
+      out.cells.push_back(read(category.at(point, axis.lvl_last), want_display));
+      for (std::uint32_t lv = axis.lvl_first; lv < axis.lvl_last; ++lv) {
+        out.levels[lv - axis.lvl_first].push_back(read(category.at(point, lv), true).display);
       }
     }
   }
