@@ -351,6 +351,16 @@ TEST(FinancialNPV, ArrayRateLiftsTheCall) {
   EXPECT_EQ(v.as_array()->cells[1].as_number(), 300.0);
 }
 
+// An element that is itself an array is #N/A to NPV and #VALUE! to FVSCHEDULE.
+TEST(FinancialNPV, AGroupOfSeveralValuesIsNA) {
+  const Value npv = EvalSource("=NPV(0.1,TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),,-1))");
+  ASSERT_TRUE(npv.is_error());
+  EXPECT_EQ(npv.as_error(), ErrorCode::NA);
+  const Value schedule = EvalSource("=FVSCHEDULE(1,TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),,-1))");
+  ASSERT_TRUE(schedule.is_error());
+  EXPECT_EQ(schedule.as_error(), ErrorCode::Value);
+}
+
 TEST(FinancialNPV, ArityTooFew) {
   const Value v = EvalSource("=NPV(0.1)");
   ASSERT_TRUE(v.is_error());
