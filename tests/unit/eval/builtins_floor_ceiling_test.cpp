@@ -9,6 +9,7 @@
 // See oracle reference `tests/oracle/cases/floor_ceiling_edges.yaml` and
 // the sibling matching-sign cases in `tests/oracle/cases/math.yaml`.
 
+#include <cmath>
 #include <string_view>
 
 #include "eval/eval_context.h"
@@ -101,6 +102,30 @@ TEST(CeilingNegNumPosSig, ReturnsNumeric) {
   const Value v = EvalSource("=CEILING(-4.3, 1)");
   ASSERT_TRUE(v.is_number());
   EXPECT_EQ(v.as_number(), -4.0);
+}
+
+// ---------------------------------------------------------------------------
+// A negative number rounded to zero keeps its sign, whatever the sign of the
+// significance or the mode.
+// ---------------------------------------------------------------------------
+
+TEST(FloorCeilingZeroSign, NegativeNumberRoundedToZeroIsNegativeZero) {
+  for (const std::string_view source : {"=FLOOR(-1,-5)", "=CEILING(-1,5)", "=CEILING.MATH(-1,5)",
+                                        "=CEILING.MATH(-1,-5)", "=FLOOR.MATH(-1,5,1)", "=FLOOR.MATH(-1,-5,1)"}) {
+    const Value v = EvalSource(source);
+    ASSERT_TRUE(v.is_number()) << source;
+    EXPECT_EQ(v.as_number(), 0.0) << source;
+    EXPECT_TRUE(std::signbit(v.as_number())) << source;
+  }
+}
+
+TEST(FloorCeilingZeroSign, PositiveNumberRoundedToZeroIsPositiveZero) {
+  for (const std::string_view source : {"=FLOOR(1,5)", "=FLOOR.MATH(1,5)", "=FLOOR.MATH(1,-5)", "=FLOOR.MATH(1,5,1)"}) {
+    const Value v = EvalSource(source);
+    ASSERT_TRUE(v.is_number()) << source;
+    EXPECT_EQ(v.as_number(), 0.0) << source;
+    EXPECT_FALSE(std::signbit(v.as_number())) << source;
+  }
 }
 
 // ---------------------------------------------------------------------------

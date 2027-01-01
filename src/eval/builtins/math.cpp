@@ -211,9 +211,7 @@ inline double signum(double x) {
 // Shared frame of legacy CEILING / FLOOR. `ceiling` selects ceil vs floor on
 // the quotient and the `significance == 0` result (0 for CEILING, #DIV/0! for FLOOR).
 //
-// Matching signs round the magnitude, then restore the sign; mismatched signs
-// round the signed quotient. The quotient is read through its 15-digit view
-// (`FLOOR(7.1, 0.1)` is 7.1, not 7).
+// The quotient is read through its 15-digit view (`FLOOR(7.1, 0.1)` is 7.1, not 7).
 Value legacy_significance_round(const Value* args, bool ceiling) {
   const auto round = ceiling ? +[](double q) { return std::ceil(q); } : +[](double q) { return std::floor(q); };
   ASSIGN_OR_RETURN_WITH(auto operands, builtins_detail::read_number_pair(args, 0, 1), Value::error);
@@ -232,11 +230,7 @@ Value legacy_significance_round(const Value* args, bool ceiling) {
   if (s == 0.0) {
     return ceiling ? Value::number(0.0) : Value::error(ErrorCode::Div0);
   }
-  const double abs_s = std::fabs(s);
-  const double r = (signum(n) == signum(s))
-                       ? signum(n) * round(builtins_detail::significance_quotient(std::fabs(n) / abs_s)) * abs_s
-                       : round(builtins_detail::significance_quotient(n / abs_s)) * abs_s;
-  return to_finite_value(r);
+  return to_finite_value(round(builtins_detail::significance_quotient(n / s)) * s);
 }
 
 // CEILING(number, significance) - legacy: nearest multiple of
