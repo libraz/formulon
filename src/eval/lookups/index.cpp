@@ -83,55 +83,6 @@ Value index_whole_array(const Value* cells, std::size_t count, std::uint32_t row
   return Value::array(out);
 }
 
-enum class IndexTileKind : std::uint8_t { kScalar, kRow, kWhole };
-
-struct IndexTile {
-  IndexTileKind kind = IndexTileKind::kScalar;
-  std::uint32_t rows = 1U;
-  std::uint32_t cols = 1U;
-  std::uint32_t source_row = 0U;
-};
-
-// `rows` x `cols` is the source's shape, which decides the selection; a tile
-// spans `span_rows` x `span_cols`, the part of the source that holds values.
-// The caller has already read a zero selector as 1 wherever it selects one
-// cell, so only the two-argument form over a 2-D source yields a tile.
-IndexTile index_tile_for(std::uint32_t rows, std::uint32_t cols, std::uint32_t span_rows, std::uint32_t span_cols,
-                         std::uint32_t row_idx, bool col_explicit) {
-  IndexTile tile;
-  if (col_explicit || rows == 1U || cols == 1U) {
-    return tile;
-  }
-  // The omitted column argument reads as zero, so a row selector returns that
-  // complete row and a zero selector the whole array, as `INDEX(src, 0, 0)`.
-  tile.cols = span_cols;
-  if (row_idx == 0U) {
-    tile.kind = IndexTileKind::kWhole;
-    tile.rows = span_rows;
-  } else {
-    tile.kind = IndexTileKind::kRow;
-    tile.source_row = row_idx - 1U;
-  }
-  return tile;
-}
-
-template <typename CellAt>
-Value index_tile_cell(const CellAt& cell_at, std::uint32_t source_rows, std::uint32_t span_rows,
-                      std::uint32_t span_cols, std::uint32_t row_idx, std::uint32_t col_idx, bool col_explicit,
-                      const IndexTile& tile, std::uint32_t output_row, std::uint32_t output_col) {
-  if (tile.kind == IndexTileKind::kScalar) {
-    if (col_explicit) {
-      return cell_at(row_idx - 1U, col_idx - 1U);
-    }
-    return source_rows == 1U ? cell_at(0U, row_idx - 1U) : cell_at(row_idx - 1U, 0U);
-  }
-  const std::uint32_t source_row = tile.kind == IndexTileKind::kRow ? tile.source_row : output_row;
-  if ((tile.kind == IndexTileKind::kWhole && source_row >= span_rows) || output_col >= span_cols) {
-    return Value::error(ErrorCode::NA);
-  }
-  return cell_at(source_row, output_col);
-}
-
 // The rectangle INDEX selects from, in its declared shape. A static
 // reference is read on demand, so a single-cell selection reads one cell; a
 // whole row, column or array spans the walked extent, as a full expansion
@@ -362,14 +313,15 @@ Value eval_index_array_selector(const IndexSource& source, bool source_ok, Error
             continue;
           }
         }
-        if (!index_pick(source_rows, source_cols, row.index, col.index, col_explicit, /*reference=*/false)
-                 .has_value()) {
+        const auto pick = index_pick(source_rows, source_cols, row.index, col.index, col_explicit, /*reference=*/false);
+        // A row of a one-column source is one cell; any other row or the whole source tiles its walked extent.
+        if (!pick.has_value() || pick.value().kind == IndexPickKind::kCell || source_cols == 1U) {
           continue;
         }
-        const IndexTile tile =
-            index_tile_for(source_rows, source_cols, source.span_rows(), source.span_cols(), row.index, col_explicit);
-        out_rows = std::max(out_rows, tile.rows);
-        out_cols = std::max(out_cols, tile.cols);
+        if (pick.value().kind == IndexPickKind::kWhole) {
+          out_rows = std::max(out_rows, source.span_rows());
+        }
+        out_cols = std::max(out_cols, source.span_cols());
       }
     }
   }
@@ -399,14 +351,21 @@ Value eval_index_array_selector(const IndexSource& source, bool source_ok, Error
     if (!source_ok) {
       return Value::error(source_error);
     }
-    if (!index_pick(source_rows, source_cols, row.index, col.index, col_explicit, /*reference=*/false).has_value()) {
+    const auto pick = index_pick(source_rows, source_cols, row.index, col.index, col_explicit, /*reference=*/false);
+    if (!pick.has_value()) {
       return Value::error(ErrorCode::Ref);
     }
-    const IndexTile tile =
-        index_tile_for(source_rows, source_cols, source.span_rows(), source.span_cols(), row.index, col_explicit);
-    return promote_array_result_cell(picked_group_lane(index_tile_cell(
-        [&source](std::uint32_t row_at, std::uint32_t col_at) { return source.at(row_at, col_at); }, source_rows,
-        source.span_rows(), source.span_cols(), row.index, col.index, col_explicit, tile, r, c)));
+    const IndexPick& picked = pick.value();
+    Value cell = Value::error(ErrorCode::NA);
+    if (picked.kind == IndexPickKind::kCell || source_cols == 1U) {
+      cell = source.at(picked.row, picked.col);
+    } else {
+      const bool one_row = picked.kind == IndexPickKind::kRow;
+      if (c < source.span_cols() && (one_row || r < source.span_rows())) {
+        cell = source.at(one_row ? picked.row : r, c);
+      }
+    }
+    return promote_array_result_cell(picked_group_lane(cell));
   });
 }
 
