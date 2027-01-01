@@ -74,10 +74,9 @@ int error_order(ErrorCode code) {
 // Bool (FALSE < TRUE), Rank 3 = Error (ordered by ERROR.TYPE code), Rank 4 =
 // Blank, all blanks equal. Anything else (Array, Ref, Lambda) is incomparable
 // and the function returns `false` so callers can decide how to handle it. On
-// success writes the sign to `*out_cmp` and returns `true`. `text_lookup`, when
-// given, is `lookup`'s text keyed once for repeated compares.
-bool xlookup_cmp(const Value& cell, const Value& lookup, ExcelProfile profile, int* out_cmp,
-                 const CollateQuery* text_lookup = nullptr) {
+// success writes the sign to `*out_cmp` and returns `true`. `text_lookup` is
+// `lookup`'s text keyed once for repeated compares, non-null whenever `lookup` is text.
+bool xlookup_cmp(const Value& cell, const Value& lookup, int* out_cmp, const CollateQuery* text_lookup) {
   auto rank_of = [](const Value& v, int* rank) -> bool {
     if (v.is_number()) {
       *rank = 0;
@@ -112,8 +111,7 @@ bool xlookup_cmp(const Value& cell, const Value& lookup, ExcelProfile profile, i
   }
   // Same kind — compare values directly.
   if (cell_rank == 1) {
-    *out_cmp = text_lookup != nullptr ? text_lookup->compare(cell.as_text())
-                                      : collate(cell.as_text(), lookup.as_text(), profile, CollationStrength::kDynamic);
+    *out_cmp = text_lookup->compare(cell.as_text());
     return true;
   }
   if (cell_rank == 3) {
@@ -132,16 +130,6 @@ bool xlookup_cmp(const Value& cell, const Value& lookup, ExcelProfile profile, i
   }
   *out_cmp = compare_numbers(cell.as_number(), lookup.as_number());
   return true;
-}
-
-// Exact-equality test for the scan paths that do not prepare a wildcard
-// query. Text pairs compare through the collator; the other kinds use literal
-// equality, a blank lookup_value staying blank (`BlankLookup::kBlank`).
-bool xlookup_exact_eq(const Value& cell, const Value& lookup, ExcelProfile profile) {
-  if (lookup.is_text()) {
-    return cell.is_text() && collate(cell.as_text(), lookup.as_text(), profile, CollationStrength::kDynamic) == 0;
-  }
-  return literal_equals(cell, typed_lookup_value(lookup, BlankLookup::kBlank));
 }
 
 // Scan `cells` (already flattened to a 1-D axis of the lookup_array) for
@@ -191,7 +179,7 @@ std::size_t xlookup_scan(const std::vector<Value>& cells, std::size_t declared_l
         } else if (text_query != nullptr) {
           hit = cells[i].is_text() && text_query->compare(cells[i].as_text()) == 0;
         } else {
-          hit = xlookup_exact_eq(cells[i], lookup_value, profile);
+          hit = literal_equals(cells[i], lookup_value);
         }
         if (hit) {
           return i;
@@ -218,7 +206,7 @@ std::size_t xlookup_scan(const std::vector<Value>& cells, std::size_t declared_l
     for (std::size_t k = 0; k < n; ++k) {
       const std::size_t i = idx_at(k);
       int cmp = 0;
-      if (!xlookup_cmp(cells[i], lookup_value, profile, &cmp, text_query)) {
+      if (!xlookup_cmp(cells[i], lookup_value, &cmp, text_query)) {
         continue;
       }
       if (cmp == 0) {
@@ -233,7 +221,7 @@ std::size_t xlookup_scan(const std::vector<Value>& cells, std::size_t declared_l
       }
       // A candidate nearer the lookup than the current best replaces it.
       int pair_cmp = 0;
-      if (xlookup_cmp(cells[i], cells[best], profile, &pair_cmp, best_key.has_value() ? &best_key.value() : nullptr) &&
+      if (xlookup_cmp(cells[i], cells[best], &pair_cmp, best_key.has_value() ? &best_key.value() : nullptr) &&
           (smaller ? pair_cmp > 0 : pair_cmp < 0)) {
         take(i);
       }
@@ -249,7 +237,7 @@ std::size_t xlookup_scan(const std::vector<Value>& cells, std::size_t declared_l
   const Value blank = Value::blank();
   const auto probe = [&](std::size_t i) -> int {
     int cmp = 0;
-    return xlookup_cmp(i < cells.size() ? cells[i] : blank, lookup_value, profile, &cmp, text_query) ? cmp : 1;
+    return xlookup_cmp(i < cells.size() ? cells[i] : blank, lookup_value, &cmp, text_query) ? cmp : 1;
   };
   const SortedSearchResult r = sorted_search(n, descending, /*prefer_last=*/descending, probe);
   if (r.found != SIZE_MAX) {
@@ -399,7 +387,7 @@ Expected<XlookupPlan, Value> plan_xlookup(const parser::AstNode& call, Arena& ar
   XlookupPlan plan;
 
   // 1) lookup_value — errors propagate; a blank stays blank and finds blank
-  //    cells (`BlankLookup::kBlank`).
+  //    cells.
   plan.lookup = eval_lookup_value(call, arena, registry, ctx);
   if (plan.lookup.is_error()) {
     return plan.lookup;

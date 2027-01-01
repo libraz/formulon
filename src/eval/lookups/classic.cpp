@@ -178,7 +178,7 @@ class ApproxComparer {
 // Approximate mode follows `approximate_search`: a cell of another type than the
 // lookup value ends the binary search and the rest is scanned linearly.
 // `descending` (MATCH -1) replaces the binary search with `descending_scan`.
-// A blank `raw_lookup` is the number 0 (`BlankLookup::kZero`).
+// A blank `raw_lookup` is the number 0.
 // `declared` is the vector's declared length when it is longer than the cells
 // read (a whole-axis reference read up to its last populated cell): the
 // ascending binary search runs over that length with the rest blank, as Excel
@@ -186,7 +186,7 @@ class ApproxComparer {
 std::size_t lookup_scan(const std::vector<Value>& flat, std::uint32_t rows, std::uint32_t cols, LookupAxis axis,
                         const Value& raw_lookup, bool approximate, ExcelProfile profile, bool descending = false,
                         std::size_t declared = 0U) {
-  const Value lookup_value = typed_lookup_value(raw_lookup, BlankLookup::kZero);
+  const Value lookup_value = raw_lookup.is_blank() ? Value::number(0.0) : raw_lookup;
   const std::size_t n = axis == LookupAxis::Column ? rows : cols;
   if (n == 0) {
     return SIZE_MAX;
