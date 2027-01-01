@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "merge_range.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 
@@ -33,12 +34,7 @@ inline constexpr std::string_view kPrintTitlesName = "_xlnm.Print_Titles";
 ///
 /// `first_row <= last_row` and `first_col <= last_col` hold for every
 /// range returned by this module; the parser normalises swapped corners.
-struct CellRange {
-  std::uint32_t first_row = 0;
-  std::uint32_t first_col = 0;
-  std::uint32_t last_row = 0;
-  std::uint32_t last_col = 0;
-};
+using CellRange = MergeRange;
 
 /// The repeat-rows / repeat-columns encoded by `_xlnm.Print_Titles`.
 ///
