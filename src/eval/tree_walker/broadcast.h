@@ -30,6 +30,7 @@
 #include "eval/tail_array.h"
 #include "parser/ast.h"
 #include "utils/arena.h"
+#include "utils/function_ref.h"
 #include "value.h"
 
 namespace formulon {
@@ -108,6 +109,11 @@ Shaped broadcast_binop(parser::BinOp op, const Shaped& lhs, const Shaped& rhs, A
 // `Shaped` overload of `broadcast_unary`; a `TailArray` operand yields a
 // `TailArray` of the same declared size.
 Shaped broadcast_unary(parser::UnaryOp op, const Shaped& operand, Arena& arena);
+
+// `in`, a dense array or a `TailArray` with its head short of the declared size, rebuilt in the same shape with
+// `fn(cell, row, col)` at each position. A scalar error when `arena` is exhausted.
+Shaped map_shaped(const Shaped& in, Arena& arena,
+                  FunctionRef<Value(const Value& cell, std::uint32_t row, std::uint32_t col)> fn);
 
 // Evaluates a scalar (non-range-aware) function element-wise across the
 // broadcast rectangle of its already-collected arguments, of which `tails[i]`

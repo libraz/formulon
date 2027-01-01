@@ -306,46 +306,12 @@ Shaped snap_result(const Shaped& out, const Shaped& lhs, const Shaped& rhs, Aren
     const std::optional<double> b = broadcast_operand_number(ra, r, c);
     return a && b ? Value::number(snap_cancellation(*a, v.as_number())) : v;
   };
-  if (out.tail_array != nullptr) {
-    const TailArray& ta = *out.tail_array;
-    const bool by_rows = ta.axis == TailAxis::kRows;
-    const std::uint32_t head_rows = by_rows ? ta.head : ta.rows;
-    const std::uint32_t head_cols = by_rows ? ta.cols : ta.head;
-    const std::size_t count = static_cast<std::size_t>(head_rows) * head_cols;
-    const std::uint32_t tail_len = by_rows ? ta.cols : ta.rows;
-    Value* cells = count == 0U ? nullptr : arena.create_array<Value>(count);
-    Value* tail = arena.create_array<Value>(tail_len);
-    if ((count != 0U && cells == nullptr) || tail == nullptr) {
-      return out;
-    }
-    for (std::uint32_t r = 0; r < head_rows; ++r) {
-      for (std::uint32_t c = 0; c < head_cols; ++c) {
-        const std::size_t i = static_cast<std::size_t>(r) * head_cols + c;
-        cells[i] = snapped(ta.cells[i], r, c);
-      }
-    }
-    for (std::uint32_t k = 0; k < tail_len; ++k) {
-      tail[k] = by_rows ? snapped(ta.tail[k], ta.head, k) : snapped(ta.tail[k], k, ta.head);
-    }
-    const TailArray* made = make_tail_array(arena, ta.rows, ta.cols, ta.head, ta.axis, cells, tail, ta.from_reference);
-    return made != nullptr ? Shaped{Value::blank(), made} : out;
-  }
-  if (!out.value.is_array()) {
+  if (out.tail_array == nullptr && !out.value.is_array()) {
     return Shaped{snapped(out.value, 0U, 0U), nullptr};
   }
-  const ArrayValue* src = out.value.as_array();
-  Value* cells = nullptr;
-  ArrayValue* made = allocate_derived_array_value(src->rows, src->cols, arena, cells);
-  if (made == nullptr) {
-    return out;
-  }
-  for (std::uint32_t r = 0; r < src->rows; ++r) {
-    for (std::uint32_t c = 0; c < src->cols; ++c) {
-      const std::size_t i = static_cast<std::size_t>(r) * src->cols + c;
-      cells[i] = snapped(src->cells[i], r, c);
-    }
-  }
-  return Shaped{Value::array(made), nullptr};
+  const Shaped made = map_shaped(out, arena, snapped);
+  // An exhausted arena leaves the result unsnapped.
+  return made.tail_array != nullptr || made.value.is_array() ? made : out;
 }
 
 // A left operand that already decides the result (an error, or text an

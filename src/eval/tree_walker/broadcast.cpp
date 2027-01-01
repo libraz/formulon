@@ -315,6 +315,21 @@ Shaped broadcast_unary(parser::UnaryOp op, const Shaped& operand, Arena& arena) 
   });
 }
 
+Shaped map_shaped(const Shaped& in, Arena& arena,
+                  FunctionRef<Value(const Value& cell, std::uint32_t row, std::uint32_t col)> fn) {
+  if (in.tail_array != nullptr) {
+    const TailArray& t = *in.tail_array;
+    return tail_result_with(t.rows, t.cols, t.head, t.axis, arena,
+                            [&](std::uint32_t r, std::uint32_t c) { return fn(tail_array_at(t, r, c), r, c); });
+  }
+  const ArrayValue* src = in.value.as_array();
+  return Shaped{array_by_cell(src->rows, src->cols, arena,
+                              [&](std::uint32_t r, std::uint32_t c) {
+                                return fn(src->cells[static_cast<std::size_t>(r) * src->cols + c], r, c);
+                              }),
+                nullptr};
+}
+
 namespace {
 
 // Element of `arg` at output position (r, c) under Excel's 1xN / Nx1
