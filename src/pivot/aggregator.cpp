@@ -276,13 +276,14 @@ Value aggregate_records_or_blank(Aggregation aggregation, const PivotCache& cach
 
 namespace {
 
+// A function whose totals do not fold from cells keeps a count, as CountNumbers does, and all but Average
+// also a sum of squares.
 bool keeps_count(Aggregation a) {
-  return a == Aggregation::Average || a == Aggregation::CountNumbers || a == Aggregation::StdDev ||
-         a == Aggregation::StdDevP || a == Aggregation::Var || a == Aggregation::VarP;
+  return a == Aggregation::CountNumbers || !aggregation_combines_cells(a);
 }
 
 bool keeps_sum_of_squares(Aggregation a) {
-  return a == Aggregation::StdDev || a == Aggregation::StdDevP || a == Aggregation::Var || a == Aggregation::VarP;
+  return a != Aggregation::Average && !aggregation_combines_cells(a);
 }
 
 }  // namespace
