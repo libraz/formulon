@@ -23,35 +23,6 @@
 #include "value.h"
 
 namespace formulon::pivot::detail {
-namespace {
-
-void collect_axis_leaves_impl(const AxisHierarchyNode& node, std::vector<std::string>& path,
-                              std::vector<AxisLeaf>& leaves) {
-  path.push_back(node.label);
-  if (node.children.empty()) {
-    leaves.push_back({path});
-  } else {
-    for (const AxisHierarchyNode& child : node.children) {
-      collect_axis_leaves_impl(child, path, leaves);
-    }
-  }
-  path.pop_back();
-}
-
-}  // namespace
-
-std::vector<AxisLeaf> collect_axis_leaves(const std::vector<AxisHierarchyNode>& roots, std::size_t depth) {
-  std::vector<AxisLeaf> leaves;
-  if (depth == 0) {
-    leaves.push_back(AxisLeaf{});
-    return leaves;
-  }
-  std::vector<std::string> path;
-  for (const AxisHierarchyNode& root : roots) {
-    collect_axis_leaves_impl(root, path, leaves);
-  }
-  return leaves;
-}
 
 std::size_t count_axis_leaves(const std::vector<AxisHierarchyNode>& roots, std::size_t depth) {
   if (depth == 0) {

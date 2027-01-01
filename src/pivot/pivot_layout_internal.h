@@ -21,10 +21,6 @@
 
 namespace formulon::pivot::detail {
 
-struct AxisLeaf {
-  std::vector<std::string> labels;
-};
-
 /// Columns a page-field header row occupies: the field name and the item it
 /// is showing. Excel leaves the rest of the row empty however wide the
 /// report below it is.
@@ -171,8 +167,7 @@ inline std::size_t shared_levels(const AxisEntry* prev, const AxisEntry& entry, 
 }
 
 // Axis planning (pivot_layout_axis.cpp).
-std::vector<AxisLeaf> collect_axis_leaves(const std::vector<AxisHierarchyNode>& roots, std::size_t depth);
-/// The number of leaves `collect_axis_leaves` would return.
+/// The leaves of an axis of `depth` fields; an axis without fields has one.
 std::size_t count_axis_leaves(const std::vector<AxisHierarchyNode>& roots, std::size_t depth);
 /// Fills the per-depth subtotals, custom functions and fields of `shape` from the fields the axis places.
 void read_axis_fields(const PivotTable& table, const std::vector<std::uint32_t>& field_order, AxisShape& shape);

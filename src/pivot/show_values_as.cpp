@@ -13,7 +13,6 @@
 
 #include "pivot/field_lookup.h"
 #include "pivot/pivot_index.h"
-#include "pivot/pivot_layout_internal.h"
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
@@ -164,6 +163,19 @@ SiblingIndex build_sibling_index(const Axis& axis, std::size_t depth) {
   return idx;
 }
 
+// The label path of every leaf below `nodes`, in display order.
+void leaf_label_paths(const std::vector<AxisHierarchyNode>& nodes, Path& path, std::vector<Path>& leaves) {
+  for (const AxisHierarchyNode& node : nodes) {
+    path.push_back(node.label);
+    if (node.children.empty()) {
+      leaves.push_back(path);
+    } else {
+      leaf_label_paths(node.children, path, leaves);
+    }
+    path.pop_back();
+  }
+}
+
 template <typename Labels, typename Custom>
 bool build_axis(const std::vector<AxisHierarchyNode>& tree, std::size_t leaf_count, std::size_t sub_count,
                 const Labels& sub_labels, const Custom& sub_custom, Axis& axis) {
@@ -171,10 +183,8 @@ bool build_axis(const std::vector<AxisHierarchyNode>& tree, std::size_t leaf_cou
   if (tree.empty()) {
     leaves.assign(leaf_count, Path{});
   } else {
-    // A non-empty tree has at least one level.
-    for (detail::AxisLeaf& leaf : detail::collect_axis_leaves(tree, 1U)) {
-      leaves.push_back(std::move(leaf.labels));
-    }
+    Path path;
+    leaf_label_paths(tree, path, leaves);
   }
   if (leaves.size() != leaf_count) {
     return false;
