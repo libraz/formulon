@@ -88,24 +88,25 @@ using ets::whole_count;
 // Front-end: shared input preprocessing
 // ---------------------------------------------------------------------------
 
-// Reads an optional scalar number argument. Blank yields `default_value`;
+// Reads the optional scalar number argument `index`. Blank yields `default_value`;
 // errors propagate.
-bool read_double_arg(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+bool read_double_arg(const parser::AstNode& call, std::uint32_t index, Arena& arena, const FunctionRegistry& registry,
                      const EvalContext& ctx, double default_value, double* out, Value* out_err) {
   // An empty slot takes the default; a blank cell is the number 0.
-  if (is_omitted_arg(node)) {
+  if (!call_arg_supplied(call, index)) {
     *out = default_value;
     return true;
   }
-  return number_from_value(eval_node(node, arena, registry, ctx), *out, *out_err);
+  return number_from_value(eval_node(call.as_call_arg(index), arena, registry, ctx), *out, *out_err);
 }
 
-// Reads an optional option argument that must be an integer in [lo, hi];
+// Reads the optional option argument `index`, an integer in [lo, hi];
 // anything else is `#NUM!`. A missing argument or an empty slot yields `default_value`.
-bool read_option(const parser::AstNode* node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                 std::int64_t default_value, std::int64_t lo, std::int64_t hi, std::int64_t* out, Value* out_err) {
+bool read_option(const parser::AstNode& call, std::uint32_t index, Arena& arena, const FunctionRegistry& registry,
+                 const EvalContext& ctx, std::int64_t default_value, std::int64_t lo, std::int64_t hi,
+                 std::int64_t* out, Value* out_err) {
   double d = static_cast<double>(default_value);
-  if (node != nullptr && !read_double_arg(*node, arena, registry, ctx, d, &d, out_err)) {
+  if (!read_double_arg(call, index, arena, registry, ctx, d, &d, out_err)) {
     return false;
   }
   const std::optional<std::int64_t> v = whole_count(d);
@@ -118,35 +119,17 @@ bool read_option(const parser::AstNode* node, Arena& arena, const FunctionRegist
 }
 
 // Coerces one scalar argument value to a number; a non-finite result is
-// `non_finite_error`.
-bool finite_number(const Value& v, double* out, Value* out_err, ErrorCode non_finite_error) {
+// `#NUM!`.
+bool finite_number(const Value& v, double* out, Value* out_err) {
   double n = 0.0;
   if (!number_from_value(v, n, *out_err)) {
     return false;
   }
   if (!std::isfinite(n)) {
-    *out_err = Value::error(non_finite_error);
+    *out_err = Value::error(ErrorCode::Num);
     return false;
   }
   *out = n;
-  return true;
-}
-
-// Reads a required scalar truncated to an integer; a value outside the
-// `whole_count` range is `non_finite_error` like a non-finite one.
-bool read_required_truncated_int(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                                 const EvalContext& ctx, std::int64_t* out, Value* out_err,
-                                 ErrorCode non_finite_error) {
-  double n = 0.0;
-  if (!finite_number(eval_node(node, arena, registry, ctx), &n, out_err, non_finite_error)) {
-    return false;
-  }
-  const std::optional<std::int64_t> v = whole_count(n);
-  if (!v) {
-    *out_err = Value::error(non_finite_error);
-    return false;
-  }
-  *out = *v;
   return true;
 }
 
@@ -219,23 +202,17 @@ bool prepare(const parser::AstNode& values_node, const parser::AstNode& timeline
   return true;
 }
 
-// The argument at `index`, or nullptr when the call omits it.
-const parser::AstNode* optional_arg(const parser::AstNode& call, std::uint32_t arity, std::uint32_t index) {
-  return arity > index ? &call.as_call_arg(index) : nullptr;
-}
-
 // Reads the optional [data_completion] (0..1) and [aggregation] arguments at
 // `first` and `first + 1` into `*opts`; both default to 1.
-bool read_completion_and_aggregation(const parser::AstNode& call, std::uint32_t arity, std::uint32_t first,
-                                     Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                                     ForecastOptions* opts, Value* out_err) {
+bool read_completion_and_aggregation(const parser::AstNode& call, std::uint32_t first, Arena& arena,
+                                     const FunctionRegistry& registry, const EvalContext& ctx, ForecastOptions* opts,
+                                     Value* out_err) {
   std::int64_t completion = 1;
-  if (!read_option(optional_arg(call, arity, first), arena, registry, ctx, 1, 0, 1, &completion, out_err)) {
+  if (!read_option(call, first, arena, registry, ctx, 1, 0, 1, &completion, out_err)) {
     return false;
   }
   std::int64_t aggregation = 1;
-  if (!read_option(optional_arg(call, arity, first + 1U), arena, registry, ctx, 1,
-                   static_cast<std::int64_t>(AggregationMode::kAverage),
+  if (!read_option(call, first + 1U, arena, registry, ctx, 1, static_cast<std::int64_t>(AggregationMode::kAverage),
                    static_cast<std::int64_t>(AggregationMode::kSum), &aggregation, out_err)) {
     return false;
   }
@@ -246,32 +223,12 @@ bool read_completion_and_aggregation(const parser::AstNode& call, std::uint32_t 
 
 // Reads [seasonality] (0 none, 1 detect, default, or 2..kMaxSeasonalityArg),
 // [data_completion] and [aggregation] from `first_optional` on.
-bool read_forecast_options(const parser::AstNode& call, std::uint32_t arity, std::uint32_t first_optional, Arena& arena,
+bool read_forecast_options(const parser::AstNode& call, std::uint32_t first_optional, Arena& arena,
                            const FunctionRegistry& registry, const EvalContext& ctx, ForecastOptions* out,
                            Value* out_err) {
-  ForecastOptions opts;
-  if (!read_option(optional_arg(call, arity, first_optional), arena, registry, ctx, 1, 0, kMaxSeasonalityArg,
-                   &opts.seasonality, out_err)) {
-    return false;
-  }
-  if (!read_completion_and_aggregation(call, arity, first_optional + 1U, arena, registry, ctx, &opts, out_err)) {
-    return false;
-  }
-  *out = opts;
-  return true;
-}
-
-// Reads [data_completion] and [aggregation] from `first_optional` on, with
-// seasonality detected.
-bool read_seasonality_options(const parser::AstNode& call, std::uint32_t arity, std::uint32_t first_optional,
-                              Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                              ForecastOptions* out, Value* out_err) {
-  ForecastOptions opts;
-  if (!read_completion_and_aggregation(call, arity, first_optional, arena, registry, ctx, &opts, out_err)) {
-    return false;
-  }
-  *out = opts;
-  return true;
+  return read_option(call, first_optional, arena, registry, ctx, 1, 0, kMaxSeasonalityArg, &out->seasonality,
+                     out_err) &&
+         read_completion_and_aggregation(call, first_optional + 1U, arena, registry, ctx, out, out_err);
 }
 
 // Linear interpolation of the value at `pos` between steps `s` and `s + 1`.
@@ -385,7 +342,7 @@ Value at_each_target(const Value& target, bool head_ok, const Value& head_err, c
   const auto one = [&](const Value& v) -> Value {
     double t = 0.0;
     Value err = Value::blank();
-    if (!finite_number(v, &t, &err, ErrorCode::Num)) {
+    if (!finite_number(v, &t, &err)) {
       return err;
     }
     if (!head_ok) {
@@ -429,13 +386,13 @@ Value eval_forecast_ets_lazy(const parser::AstNode& call, Arena& arena, const Fu
   Value err = Value::blank();
   const Value target = read_target(call.as_call_arg(0), arena, registry, ctx);
   double target_date = 0.0;
-  if (!target.is_array() && !finite_number(target, &target_date, &err, ErrorCode::Num)) {
+  if (!target.is_array() && !finite_number(target, &target_date, &err)) {
     return err;
   }
 
   ForecastOptions opts;
   FittedSeries fs;
-  const bool fitted = read_forecast_options(call, arity, 3U, arena, registry, ctx, &opts, &err) &&
+  const bool fitted = read_forecast_options(call, 3U, arena, registry, ctx, &opts, &err) &&
                       fit_series(call, opts, arena, registry, ctx, &fs, &err);
   return at_each_target(target, fitted, err, fs, /*confidence=*/nullptr, arena);
 }
@@ -450,17 +407,16 @@ Value eval_forecast_ets_confint_lazy(const parser::AstNode& call, Arena& arena, 
   Value err = Value::blank();
   const Value target = read_target(call.as_call_arg(0), arena, registry, ctx);
   double target_date = 0.0;
-  if (!target.is_array() && !finite_number(target, &target_date, &err, ErrorCode::Num)) {
+  if (!target.is_array() && !finite_number(target, &target_date, &err)) {
     return err;
   }
 
   double confidence = kDefaultConfidence;
-  bool head_ok =
-      arity <= 3U || read_double_arg(call.as_call_arg(3), arena, registry, ctx, kDefaultConfidence, &confidence, &err);
+  bool head_ok = read_double_arg(call, 3U, arena, registry, ctx, kDefaultConfidence, &confidence, &err);
   // The options are read before the confidence range is judged: their
   // errors outrank a confidence outside it.
   ForecastOptions opts;
-  head_ok = head_ok && read_forecast_options(call, arity, 4U, arena, registry, ctx, &opts, &err);
+  head_ok = head_ok && read_forecast_options(call, 4U, arena, registry, ctx, &opts, &err);
   // Mac Excel 365 accepts confidence == 0 (degenerate CI, returns 0 since
   // z = InverseStandardNormal(0.5) = 0). The lower-bound rejection is
   // strict (< 0); upper bound stays inclusive on 1 because z diverges to
@@ -484,7 +440,7 @@ Value eval_forecast_ets_seasonality_lazy(const parser::AstNode& call, Arena& are
 
   Value err = Value::blank();
   ForecastOptions opts;
-  if (!read_seasonality_options(call, arity, 2U, arena, registry, ctx, &opts, &err)) {
+  if (!read_completion_and_aggregation(call, 2U, arena, registry, ctx, &opts, &err)) {
     return err;
   }
 
@@ -507,16 +463,17 @@ Value eval_forecast_ets_stat_lazy(const parser::AstNode& call, Arena& arena, con
 
   // arg 2: statistic_type scalar.
   Value err = Value::blank();
-  std::int64_t stat_type = 0;
-  if (!read_required_truncated_int(call.as_call_arg(2), arena, registry, ctx, &stat_type, &err, ErrorCode::Num)) {
+  double stat_number = 0.0;
+  if (!finite_number(eval_node(call.as_call_arg(2), arena, registry, ctx), &stat_number, &err)) {
     return err;
   }
-  if (stat_type < 1 || stat_type > 8) {
+  const std::optional<std::int64_t> stat_type = whole_count(stat_number);
+  if (!stat_type || *stat_type < 1 || *stat_type > 8) {
     return Value::error(ErrorCode::Num);
   }
 
   ForecastOptions opts;
-  if (!read_forecast_options(call, arity, 3U, arena, registry, ctx, &opts, &err)) {
+  if (!read_forecast_options(call, 3U, arena, registry, ctx, &opts, &err)) {
     return err;
   }
 
@@ -526,7 +483,7 @@ Value eval_forecast_ets_stat_lazy(const parser::AstNode& call, Arena& arena, con
   }
 
   // statistic_type = 8 is the timeline step and needs no fit.
-  if (stat_type == 8) {
+  if (*stat_type == 8) {
     return Value::number(pre.series.timeline.step);
   }
 
@@ -536,7 +493,7 @@ Value eval_forecast_ets_stat_lazy(const parser::AstNode& call, Arena& arena, con
   }
 
   double result = 0.0;
-  switch (stat_type) {
+  switch (*stat_type) {
     case 1:
       result = fit.alpha;
       break;
