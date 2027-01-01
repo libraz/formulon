@@ -63,8 +63,8 @@ struct StructuralEdit {
 };
 
 /// How a row/column edit meets a structure that moves whole or goes whole (a
-/// data table's block, a legacy array block, a PivotTable), given its extent
-/// `[first, last]` along the edit's axis.
+/// data table's block, a legacy array block, a PivotTable), by its extent along
+/// the edit's axis.
 enum class StructureEditCut : std::uint8_t {
   kMisses,     ///< The edit lies outside the extent; the structure shifts whole or stays.
   kRemoves,    ///< A delete spans the whole extent; the structure goes.
@@ -72,12 +72,8 @@ enum class StructureEditCut : std::uint8_t {
   kPushesOff,  ///< An insert would push the far edge of the extent off the grid.
 };
 
-/// Classifies `edit` against the extent `[first, last]`; see `StructureEditCut`.
-StructureEditCut structure_edit_cut(std::uint32_t first, std::uint32_t last, const StructuralEdit& edit) noexcept;
-
-/// `structure_edit_cut` for a data table's block: its result range plus the
-/// header row above it and the header column left of it.
-StructureEditCut data_table_structure_cut(const DataTable& table, const StructuralEdit& edit) noexcept;
+/// Classifies `edit` against the cells `block`; see `StructureEditCut`.
+StructureEditCut structure_edit_cut(const MergeRange& block, const StructuralEdit& edit) noexcept;
 
 /// A data table's block as cells: its result range plus the header row above
 /// it and the header column left of it.
@@ -86,10 +82,6 @@ MergeRange data_table_block(const DataTable& table) noexcept;
 /// A PivotTable's location range as cells; a zero span counts as the anchor
 /// line alone.
 MergeRange pivot_location(const pivot::PivotTable& pivot) noexcept;
-
-/// `structure_edit_cut` for a PivotTable's location range; a zero span counts
-/// as the anchor line alone.
-StructureEditCut pivot_structure_cut(const pivot::PivotTable& pivot, const StructuralEdit& edit) noexcept;
 
 /// Moves the ranges of one sqref (a conditional format's, or a retained x14
 /// copy of one) for a row/column edit: `count` rows or columns inserted or

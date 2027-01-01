@@ -17,6 +17,7 @@
 #include "pivot/pivot_table.h"
 #include "sheet.h"
 #include "sheet_metadata.h"
+#include "sheet_structural_edit_internal.h"
 #include "styles.h"
 #include "table.h"
 #include "utils/a1_ref.h"
@@ -152,29 +153,9 @@ std::optional<MergeRange> rect_after_edit(const MergeRange& rect, const Structur
     }
   }
   MergeRange moved = rect;
-  std::uint32_t& first = edit.row_axis ? moved.first_row : moved.first_col;
-  std::uint32_t& last = edit.row_axis ? moved.last_row : moved.last_col;
-  const std::uint64_t bound = a1::axis_extent(edit.row_axis);
-  const std::uint64_t end = edit.end();
-  if (!edit.is_delete) {
-    const std::uint64_t new_first = first >= edit.index ? first + static_cast<std::uint64_t>(edit.count) : first;
-    const std::uint64_t new_last = last >= edit.index ? last + static_cast<std::uint64_t>(edit.count) : last;
-    if (new_first >= bound) {
-      return std::nullopt;
-    }
-    first = static_cast<std::uint32_t>(new_first);
-    last = static_cast<std::uint32_t>(std::min(new_last, bound - 1U));
-    return moved;
-  }
-  const std::int64_t new_first = first < edit.index ? first : (first >= end ? first - edit.count : edit.index);
-  const std::int64_t new_last =
-      last < edit.index ? last : (last >= end ? last - edit.count : static_cast<std::int64_t>(edit.index) - 1);
-  if (new_last < new_first) {
-    return std::nullopt;
-  }
-  first = static_cast<std::uint32_t>(new_first);
-  last = static_cast<std::uint32_t>(new_last);
-  return moved;
+  bool drop = false;
+  detail::ShiftAxisRange(moved, edit.index, edit.count, edit.is_delete, edit.row_axis, &drop);
+  return drop ? std::nullopt : std::optional<MergeRange>(moved);
 }
 
 }  // namespace
@@ -212,49 +193,42 @@ Expected<void, Error> check_structure_edit(const Workbook& wb, std::size_t sheet
     return make_error(FormulonErrorCode::kPreconditionFailed, std::move(message),
                       "origin=" + std::to_string(edit.index) + " count=" + std::to_string(edit.count));
   };
-  const auto refused = [](StructureEditCut cut) {
-    return cut == StructureEditCut::kSplits || cut == StructureEditCut::kPushesOff;
-  };
   // A whole row/column edit meets every structure along its axis alone.
   const auto fit_of = [&edit](const MergeRange& rect) {
     return edit.band.has_value() ? band_fit(rect, edit) : BandFit::kInside;
   };
+  // Refuses an edit that takes, moves or pushes off only part of the structure on `rect`; `cut` is how it meets it.
+  const auto check_whole = [&](const MergeRange& rect, StructureEditCut cut,
+                               const char* what) -> Expected<void, Error> {
+    const BandFit fit = fit_of(rect);
+    if (fit == BandFit::kStraddles) {
+      return refuse(StructureEditCut::kSplits, what);
+    }
+    if (fit == BandFit::kInside && (cut == StructureEditCut::kSplits || cut == StructureEditCut::kPushesOff)) {
+      return refuse(cut, what);
+    }
+    return Expected<void, Error>::Ok();
+  };
   const Sheet& sheet = wb.sheet(sheet_index);
   for (const DataTable& table : sheet.data_tables()) {
-    const BandFit fit = fit_of(data_table_block(table));
-    if (fit == BandFit::kStraddles) {
-      return refuse(StructureEditCut::kSplits, "a data table");
-    }
-    if (const StructureEditCut cut = data_table_structure_cut(table, edit); fit == BandFit::kInside && refused(cut)) {
-      return refuse(cut, "a data table");
-    }
+    const MergeRange block = data_table_block(table);
+    RETURN_IF_ERROR(check_whole(block, structure_edit_cut(block, edit), "a data table"));
   }
   for (const MergeRange& block : sheet.array_blocks()) {
-    const BandFit fit = fit_of(block);
-    if (fit == BandFit::kStraddles) {
-      return refuse(StructureEditCut::kSplits, "an array");
-    }
-    const StructureEditCut cut = edit.row_axis ? structure_edit_cut(block.first_row, block.last_row, edit)
-                                               : structure_edit_cut(block.first_col, block.last_col, edit);
-    if (fit == BandFit::kInside && refused(cut)) {
-      return refuse(cut, "an array");
-    }
+    RETURN_IF_ERROR(check_whole(block, structure_edit_cut(block, edit), "an array"));
   }
   for (const std::unique_ptr<pivot::PivotTable>& pivot : sheet.pivot_tables()) {
     if (pivot == nullptr) {
       continue;
     }
     const MergeRange location = pivot_location(*pivot);
-    const BandFit fit = fit_of(location);
-    if (fit == BandFit::kStraddles) {
-      return refuse(StructureEditCut::kSplits, "a PivotTable");
-    }
-    // Insert Cells never shifts a PivotTable along.
-    if (edit.band.has_value() && !edit.is_delete && fit == BandFit::kInside) {
-      return refuse(StructureEditCut::kSplits, "a PivotTable");
-    }
-    // Cells selected inside a report are the report's own to change.
+    StructureEditCut cut = structure_edit_cut(location, edit);
     if (edit.band.has_value()) {
+      // Insert Cells never shifts a PivotTable along.
+      if (!edit.is_delete && fit_of(location) == BandFit::kInside) {
+        cut = StructureEditCut::kSplits;
+      }
+      // Cells selected inside a report are the report's own to change.
       const std::uint32_t last = edit.index + edit.count - 1U;
       const MergeRange selected = edit.row_axis ? MergeRange{edit.index, edit.band->first, last, edit.band->last}
                                                 : MergeRange{edit.band->first, edit.index, edit.band->last, last};
@@ -262,9 +236,7 @@ Expected<void, Error> check_structure_edit(const Workbook& wb, std::size_t sheet
         return refuse(StructureEditCut::kSplits, "a PivotTable");
       }
     }
-    if (const StructureEditCut cut = pivot_structure_cut(*pivot, edit); fit == BandFit::kInside && refused(cut)) {
-      return refuse(cut, "a PivotTable");
-    }
+    RETURN_IF_ERROR(check_whole(location, cut, "a PivotTable"));
   }
   for (const TableMetadata& table : wb.tables()) {
     const std::optional<MergeRange> ref = detail::table_rect_on_sheet(table, sheet_index);
@@ -272,20 +244,15 @@ Expected<void, Error> check_structure_edit(const Workbook& wb, std::size_t sheet
       continue;
     }
     const BandFit fit = fit_of(*ref);
-    if (fit == BandFit::kStraddles) {
-      return refuse(StructureEditCut::kSplits, "a table");
-    }
-    const StructureEditCut cut = edit.row_axis ? structure_edit_cut(ref->first_row, ref->last_row, edit)
-                                               : structure_edit_cut(ref->first_col, ref->last_col, edit);
-    if (fit == BandFit::kInside && cut == StructureEditCut::kPushesOff) {
-      return refuse(cut, "a table");
-    }
+    StructureEditCut cut = structure_edit_cut(*ref, edit);
     // Insert Cells growing a table spans exactly its columns (rows), totals row included.
-    if (edit.band.has_value() && !edit.is_delete && fit == BandFit::kInside && cut == StructureEditCut::kSplits &&
-        (edit.band->first != (edit.row_axis ? ref->first_col : ref->first_row) ||
-         edit.band->last != (edit.row_axis ? ref->last_col : ref->last_row))) {
-      return refuse(cut, "a table");
+    const bool other_span = edit.band.has_value() && !edit.is_delete &&
+                            (edit.band->first != (edit.row_axis ? ref->first_col : ref->first_row) ||
+                             edit.band->last != (edit.row_axis ? ref->last_col : ref->last_row));
+    if (cut == StructureEditCut::kSplits && !other_span) {
+      cut = StructureEditCut::kMisses;
     }
+    RETURN_IF_ERROR(check_whole(*ref, cut, "a table"));
     const std::uint64_t end = edit.end();
     if (edit.is_delete && edit.row_axis && table.header_row && fit == BandFit::kInside &&
         edit.index <= ref->first_row && ref->first_row < end && end <= ref->last_row) {

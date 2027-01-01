@@ -1,7 +1,6 @@
 //
-// Row and column edit helpers shared by sheet_row_col_edit.cpp and
-// sheet_sqref_edit.cpp. Internal to the sheet implementation; not part of the
-// public API.
+// Row and column edit helpers shared by the sheet's edits and the workbook's
+// plan of them. Internal; not part of the public API.
 
 #ifndef FORMULON_SHEET_STRUCTURAL_EDIT_INTERNAL_H_
 #define FORMULON_SHEET_STRUCTURAL_EDIT_INTERNAL_H_

@@ -80,61 +80,26 @@ void ShiftCellAnchored(std::vector<Anchor>& items, const StructuralEdit& edit) {
 void ShiftSpan(std::uint32_t& first, std::uint32_t& last, std::uint32_t index, std::uint32_t count, bool is_delete,
                std::uint32_t bound, bool* out_drop) {
   *out_drop = false;
-  if (is_delete) {
-    const std::uint32_t del_end = index + count;  // exclusive
-    // Both endpoints below the deletion: unchanged.
-    if (last < index) {
-      return;
-    }
-    // Both endpoints inside the deletion: drop the range entirely.
-    if (first >= index && last < del_end) {
-      *out_drop = true;
-      return;
-    }
-    // Split shifts depending on which endpoints fall inside.
-    if (first < index && last >= index && last < del_end) {
-      // Trailing endpoint inside the deletion; clamp to index-1.
-      last = index - 1U;
-      return;
-    }
-    if (first >= index && first < del_end && last >= del_end) {
-      // Leading endpoint inside the deletion; clamp to the line after the
-      // deletion (which after the shift becomes `index`).
-      first = index;
-      last -= count;
-      return;
-    }
-    if (first < index && last >= del_end) {
-      // Range straddles the entire deletion: shrink by `count`. The
-      // leading endpoint stays put; the trailing one shifts back.
-      last -= count;
-      return;
-    }
-    // Both endpoints past the deletion: shift back.
-    first -= count;
-    last -= count;
+  if (last < index) {
     return;
   }
-  // Insert. Endpoints at or past `index` shift forward; clamp to bound.
-  if (last < index) {
-    return;  // Both endpoints below the insert; unchanged.
-  }
-  // A range pushed wholly beyond the sheet has no surviving cells; drop it rather than clamp to a singleton.
-  if (first >= index && static_cast<std::uint64_t>(first) + count >= bound) {
+  const std::uint64_t edit_end = static_cast<std::uint64_t>(index) + count;
+  // Where line `at` goes; a deleted one goes to the line that closes the gap.
+  const auto moved = [&](std::uint64_t at) -> std::uint64_t {
+    if (at < index) {
+      return at;
+    }
+    return is_delete ? std::max(at, edit_end) - count : at + count;
+  };
+  const std::uint64_t new_first = moved(first);
+  // Exclusive. An insert right after the span does not reach it, so its last line moves, not the one after it.
+  const std::uint64_t new_end = std::min<std::uint64_t>(is_delete ? moved(last + 1ULL) : moved(last) + 1U, bound);
+  if (new_first >= new_end) {
     *out_drop = true;
     return;
   }
-  auto shift_one = [count, bound](std::uint32_t value) -> std::uint32_t {
-    const std::uint64_t shifted = static_cast<std::uint64_t>(value) + count;
-    if (shifted >= bound) {
-      return bound - 1U;
-    }
-    return static_cast<std::uint32_t>(shifted);
-  };
-  if (first >= index) {
-    first = shift_one(first);
-  }
-  last = shift_one(last);
+  first = static_cast<std::uint32_t>(new_first);
+  last = static_cast<std::uint32_t>(new_end - 1U);
 }
 
 }  // namespace
@@ -242,7 +207,7 @@ void ShiftDataTables(std::vector<DataTable>& tables, const StructuralEdit& edit)
   std::size_t kept = 0;
   for (DataTable& table : tables) {
     const bool stays = edit.band.has_value() && band_fit(data_table_block(table), edit) != BandFit::kInside;
-    if (!stays && data_table_structure_cut(table, edit) != StructureEditCut::kMisses) {
+    if (!stays && structure_edit_cut(data_table_block(table), edit) != StructureEditCut::kMisses) {
       continue;
     }
     bool drop = false;
@@ -344,7 +309,7 @@ void ShiftPivotAnchors(std::vector<std::unique_ptr<pivot::PivotTable>>& pivots, 
     if (pivot == nullptr || (edit.band.has_value() && band_fit(pivot_location(*pivot), edit) != BandFit::kInside)) {
       continue;
     }
-    if (pivot_structure_cut(*pivot, edit) != StructureEditCut::kMisses) {
+    if (structure_edit_cut(pivot_location(*pivot), edit) != StructureEditCut::kMisses) {
       pivot.reset();
       continue;
     }
@@ -442,7 +407,9 @@ void shift_validation_ranges(std::vector<MergeRange>& ranges, const StructuralEd
   ShiftKeepingWholeAxis(ranges, edit, [&edit](std::vector<MergeRange>& moved) { CloseUpRanges(moved, edit); });
 }
 
-StructureEditCut structure_edit_cut(std::uint32_t first, std::uint32_t last, const StructuralEdit& edit) noexcept {
+StructureEditCut structure_edit_cut(const MergeRange& block, const StructuralEdit& edit) noexcept {
+  const std::uint32_t first = edit.row_axis ? block.first_row : block.first_col;
+  const std::uint32_t last = edit.row_axis ? block.last_row : block.last_col;
   if (!edit.is_delete) {
     if (edit.index > last) {
       return StructureEditCut::kMisses;
@@ -458,12 +425,6 @@ StructureEditCut structure_edit_cut(std::uint32_t first, std::uint32_t last, con
     return StructureEditCut::kMisses;
   }
   return edit.index <= first && end > last ? StructureEditCut::kRemoves : StructureEditCut::kSplits;
-}
-
-StructureEditCut data_table_structure_cut(const DataTable& table, const StructuralEdit& edit) noexcept {
-  const std::uint32_t first = edit.row_axis ? table.ref.first_row : table.ref.first_col;
-  const std::uint32_t last = edit.row_axis ? table.ref.last_row : table.ref.last_col;
-  return structure_edit_cut(first == 0U ? 0U : first - 1U, last, edit);
 }
 
 MergeRange data_table_block(const DataTable& table) noexcept {
@@ -527,12 +488,6 @@ BandFit band_fit(const MergeRange& rect, const StructuralEdit& edit) noexcept {
     return BandFit::kOutside;
   }
   return band.first <= perp_first && perp_last <= band.last ? BandFit::kInside : BandFit::kStraddles;
-}
-
-StructureEditCut pivot_structure_cut(const pivot::PivotTable& pivot, const StructuralEdit& edit) noexcept {
-  const std::uint32_t first = edit.row_axis ? pivot.anchor_row() : pivot.anchor_col();
-  const std::uint32_t span = edit.row_axis ? pivot.span_rows() : pivot.span_cols();
-  return structure_edit_cut(first, span == 0U ? first : first + span - 1U, edit);
 }
 
 bool shift_auto_filter(AutoFilter& filter, const StructuralEdit& edit, bool header_delete_removes) {
