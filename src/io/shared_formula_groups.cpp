@@ -19,8 +19,12 @@
 #include "row_cells.h"
 #include "utils/a1_ref.h"
 #include "utils/arena.h"
+#include "utils/error.h"
+#include "utils/expected.h"
 #include "utils/formula_text.h"
+#include "utils/heap_budget.h"
 #include "utils/index_sort.h"
+#include "utils/status_macros.h"
 #include "utils/strings.h"
 
 namespace formulon {
@@ -529,10 +533,14 @@ bool excel_groups_formula(const parser::AstNode& root, std::string_view formula_
          parser::is_volatile_function_name(root.as_call_name());
 }
 
-void regroup_loaded_shared_formulas(Sheet& sheet) {
+Expected<void, Error> regroup_loaded_shared_formulas(Sheet& sheet) {
   if (!sheet.has_formula_cells() && sheet.shared_formula_groups().empty()) {
-    return;
+    return Expected<void, Error>::Ok();
   }
+  // The cell list doubles as it fills; four lists of one word per cell stand beside it.
+  const std::uint64_t formulas = sheet.formula_cell_count();
+  RETURN_IF_ERROR(check_heap({formulas * 2U * sizeof(FormulaCell), formulas * 2U * sizeof(std::uint32_t),
+                              formulas * (sizeof(std::uint32_t) + sizeof(std::size_t))}));
   const FormulaGrid grid(sheet);
   const std::vector<FormulaCell>& cells = grid.cells();
   if (!sheet.shared_formula_groups().empty()) {
@@ -550,7 +558,7 @@ void regroup_loaded_shared_formulas(Sheet& sheet) {
     }
   }
   if (free_cells < kOpenGroupCells) {
-    return;
+    return Expected<void, Error>::Ok();
   }
 
   // One shift key per free cell, in one pool; a cell whose key is not modelled is taken. A text equal to the one
@@ -581,6 +589,9 @@ void regroup_loaded_shared_formulas(Sheet& sheet) {
     }
     RenderKey(tmpl, at.row, at.col, key);
     key_hash[i] = std::hash<std::string_view>{}(key);
+    if (pool.size() + key.size() > pool.capacity()) {
+      RETURN_IF_ERROR(check_heap({std::uint64_t{2U} * pool.capacity() + key.size()}));
+    }
     pool.append(key);
   }
   key_begin[cells.size()] = static_cast<std::uint32_t>(pool.size());
@@ -649,6 +660,7 @@ void regroup_loaded_shared_formulas(Sheet& sheet) {
       }
     }
   }
+  return Expected<void, Error>::Ok();
 }
 
 }  // namespace io

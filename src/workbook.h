@@ -1124,8 +1124,9 @@ class Workbook {
   /// Excel trusts: `keeps_cached_values_on_open`) only the
   /// formulas the file marked for recalculation (`marked`, per sheet index:
   /// `ca="1"`, fAlwaysCalc) and those loaded without a cached value stay
-  /// dirty; the rest keep their cached values as computed.
-  void apply_loaded_recalc_marks(const std::vector<std::vector<CellAddress>>& marked);
+  /// dirty; the rest keep their cached values as computed. Refuses with `kOutOfMemory`, the marks half applied, when
+  /// the heap cannot hold the search for cycles; the reader then drops the workbook.
+  Expected<void, Error> apply_loaded_recalc_marks(const std::vector<std::vector<CellAddress>>& marked);
 
   /// Sets the dynamic-array mark of every formula cell on `sheet_index` from the file: set for the cells whose
   /// key (`io::dynamic_array_cell_key`) is in `marked`, cleared elsewhere. A reader calls it once per sheet it

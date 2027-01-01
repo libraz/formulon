@@ -56,6 +56,7 @@
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/heap_budget.h"
 #include "utils/status_macros.h"
 #include "value.h"
 #include "workbook_formula_index.h"
@@ -552,7 +553,7 @@ bool Workbook::keeps_cached_values_on_open() const noexcept {
           calc_features_trust_cached_values(calc_features_));
 }
 
-void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddress>>& marked) {
+Expected<void, Error> Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddress>>& marked) {
   // Every sheet written through `set_loaded_cell_formula` has had the file's dynamic-array marks applied.
   assert(std::none_of(sheets_awaiting_dynamic_array_marks_.begin(), sheets_awaiting_dynamic_array_marks_.end(),
                       [](bool awaiting) { return awaiting; }));
@@ -582,16 +583,24 @@ void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddre
   loaded_volatile_calls_.clear();
   opens_with_recalc_ = !keeps_cached_values_on_open() || (calc_mode_ != CalcMode::kManual && unmarked_volatile_call);
   load_calculation_ = opens_with_recalc_ ? LoadCalculation::kPending : LoadCalculation::kNone;
+  const eval::DepGraph& graph = mutator.dep_graph();
+  if (!marked_formulas.empty()) {
+    // The search adds every range node the marked formulas read.
+    RETURN_IF_ERROR(
+        eval::DepGraph::check_room_for_components(marked_formulas.size() + graph.record_count() - graph.node_count()));
+  }
   mutator.install_loaded_cycle_state(marked_formulas);
   mutator.discard_closure_candidates();
   if (opens_with_recalc_) {
+    RETURN_IF_ERROR(graph.check_room_for_cycle_walk());
     cycle_close_pending_ = mutator.has_graph_cycle();
-    return;
+    return Expected<void, Error>::Ok();
   }
   mutator.clear_dirty();
   mutator.seed_volatile_marks(marked_formulas);
   // An automatic book trusted at open leaves its cycles alone until something calculates them.
   if (calc_mode_ != CalcMode::kManual) {
+    RETURN_IF_ERROR(eval::DepGraph::check_room_for_components(graph.record_count()));
     mutator.hold_kept_cycles();
   }
   mutator.link_loaded_spills(*this);
@@ -608,6 +617,7 @@ void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddre
   for (const eval::CellNodeId cell : marked_formulas) {
     mutator.mark_seed_dirty(cell);
   }
+  return Expected<void, Error>::Ok();
 }
 
 std::vector<Workbook::SavedRecalcMarks> Workbook::saved_recalc_marks() const {

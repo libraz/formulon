@@ -61,6 +61,9 @@ struct SharedStringTable {
   /// (`read_item_runs`), empty for a text in one font. Parallel to
   /// `entries`.
   std::vector<std::vector<TextRun>> format_for_entries;
+
+  /// Refuses with `kOutOfMemory` when the heap cannot hold the lists grown by one entry. Every reader asks per entry.
+  Expected<void, Error> check_room_for_entry() const;
 };
 
 /// Parses an OOXML shared-strings part.

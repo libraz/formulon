@@ -465,8 +465,9 @@ Expected<void, Error> DecodeSheets(
     skipped_feature_count += state_or.skipped_features;
     recalc_marked[i] = std::move(state_or.recalc_marked);
     arrays_without_aca[i] = std::move(state_or.arrays_without_aca);
+    RETURN_IF_ERROR(check_room_for_formula_lists(wb, i));
     mark_sheet_dynamic_arrays(wb, i, dynamic_array_ifmd, state_or.cell_metadata);
-    regroup_loaded_shared_formulas(wb.sheet(i));
+    RETURN_IF_ERROR(regroup_loaded_shared_formulas(wb.sheet(i)));
     consumed_parts.insert(sheet_path);
 
     RETURN_IF_ERROR(LoadSheetRels(zip, sheet_path, wb.sheet(i), consumed_parts));
@@ -745,7 +746,8 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
   }
 
   // Last, once nothing else dirties formulas: the stale set Excel opens with follows fAlwaysCalc.
-  finish_loaded_workbook(wb, options, recalc_marked, arrays_without_aca);
+  RETURN_IF_ERROR(zip.memory_status());
+  RETURN_IF_ERROR(finish_loaded_workbook(wb, options, recalc_marked, arrays_without_aca));
   if (!sheet_ranges.empty()) {
     wb.set_xti_order(ToExternSheetEntries(sheet_ranges, sheet_names, external_books, /*retain_addins=*/false));
   }

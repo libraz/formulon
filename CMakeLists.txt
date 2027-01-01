@@ -118,6 +118,7 @@ set(FORMULON_CORE_SOURCES
   src/utils/elementary_math_exp_log.cpp
   src/utils/error.cpp
   src/utils/formula_text.cpp
+  src/utils/heap_budget.cpp
   src/utils/index_sort.cpp
   src/utils/iso_date.cpp
   src/utils/japanese_era.cpp

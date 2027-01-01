@@ -122,12 +122,17 @@ class ZipReader {
   /// Reads the entire decompressed contents of `name` into a freshly
   /// allocated buffer. Returns `kIoFileNotFound` when the entry is absent,
   /// `kIoZipEncrypted` for an encrypted entry, `kIoZipBomb` for the ratio
-  /// policy, `kSecurityResourceLimit` for an oversized entry or when this open
+  /// policy, `kOutOfMemory` when the heap cannot hold the entry,
+  /// `kSecurityResourceLimit` for an oversized entry or when this open
   /// session's cumulative budget would be exceeded. Returns `kIoZipCorrupt` on other
   /// miniz extraction failures (e.g. stored size disagrees with central
   /// directory). The returned buffer is independent of the underlying ZIP
   /// bytes.
   Expected<std::vector<std::uint8_t>, Error> read_entry(std::string_view name) const;
+
+  /// The first refusal of `read_entry` for lack of memory, or success. A reader that goes on without an optional part
+  /// it could not read asks here before it hands its workbook over, so a full heap never drops a part silently.
+  Expected<void, Error> memory_status() const;
 
   /// Returns every entry name in archive order. Convenience wrapper
   /// around `entry_count()` + `entry_name(i)` that materialises the

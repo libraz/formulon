@@ -95,9 +95,9 @@ std::vector<MergeRange> GroupsOf(const Cells& cells, const std::string& pattern)
   Workbook wb = Workbook::create_empty();
   Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
   Enter(sheet, cells, pattern);
-  regroup_loaded_shared_formulas(sheet);
+  EXPECT_TRUE(static_cast<bool>(regroup_loaded_shared_formulas(sheet)));
   const std::vector<MergeRange> once = Refs(sheet);
-  regroup_loaded_shared_formulas(sheet);
+  EXPECT_TRUE(static_cast<bool>(regroup_loaded_shared_formulas(sheet)));
   EXPECT_EQ(Refs(sheet), once) << pattern;
   return once;
 }
@@ -134,7 +134,7 @@ TEST(SharedFormulaGroups, AValueSplitsARun) {
   Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
   Enter(sheet, Rect(0, 3, 12, 3), "=A{r}*10");
   sheet.set_cell_value(6, 3, Value::number(5));
-  regroup_loaded_shared_formulas(sheet);
+  EXPECT_TRUE(static_cast<bool>(regroup_loaded_shared_formulas(sheet)));
   EXPECT_EQ(Refs(sheet), (std::vector<MergeRange>{{0, 3, 5, 3}, {7, 3, 12, 3}}));
   EXPECT_FALSE(Member(sheet, 6, 3));
 }
@@ -144,7 +144,7 @@ TEST(SharedFormulaGroups, WhitespaceMakesAnotherFormula) {
   Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
   Enter(sheet, Rect(0, 3, 5, 3), "=A{r}*10");
   sheet.set_cell_formula(3, 3, "=A4 *10");
-  regroup_loaded_shared_formulas(sheet);
+  EXPECT_TRUE(static_cast<bool>(regroup_loaded_shared_formulas(sheet)));
   EXPECT_TRUE(Refs(sheet).empty());
 }
 
@@ -155,7 +155,7 @@ TEST(SharedFormulaGroups, DeclaredGroupsShrinkToTheirMembersAndNeverTakeFreeCell
   // D2:D4 declared over D1:F5, D5:D10 free beside it; a declared group with no member left goes.
   Declare(sheet, MergeRange{0, 3, 4, 5}, Rect(1, 3, 3, 3));
   Declare(sheet, MergeRange{20, 3, 22, 3}, {});
-  regroup_loaded_shared_formulas(sheet);
+  EXPECT_TRUE(static_cast<bool>(regroup_loaded_shared_formulas(sheet)));
   EXPECT_EQ(Refs(sheet), (std::vector<MergeRange>{{1, 3, 3, 3}, {4, 3, 9, 3}}));
   for (std::uint32_t row = 1; row <= 9U; ++row) {
     EXPECT_TRUE(Member(sheet, row, 3)) << row;
@@ -166,7 +166,7 @@ TEST(SharedFormulaGroups, DeclaredGroupsShrinkToTheirMembersAndNeverTakeFreeCell
   Sheet& beside = other.sheet(other.add_sheet("Sheet1"));
   Enter(beside, Rect(1, 3, 6, 3), "=A{r}*10");
   Declare(beside, MergeRange{1, 3, 3, 3}, Rect(1, 3, 3, 3));
-  regroup_loaded_shared_formulas(beside);
+  EXPECT_TRUE(static_cast<bool>(regroup_loaded_shared_formulas(beside)));
   EXPECT_EQ(Refs(beside), (std::vector<MergeRange>{{1, 3, 3, 3}}));
   EXPECT_FALSE(Member(beside, 4, 3));
 }
@@ -177,7 +177,7 @@ TEST(SharedFormulaGroups, DeclaredGroupsNeverMerge) {
   Enter(sheet, Rect(1, 3, 6, 3), "=A{r}*10");
   Declare(sheet, MergeRange{1, 3, 3, 3}, Rect(1, 3, 3, 3));
   Declare(sheet, MergeRange{4, 3, 6, 3}, Rect(4, 3, 6, 3));
-  regroup_loaded_shared_formulas(sheet);
+  EXPECT_TRUE(static_cast<bool>(regroup_loaded_shared_formulas(sheet)));
   EXPECT_EQ(Refs(sheet), (std::vector<MergeRange>{{1, 3, 3, 3}, {4, 3, 6, 3}}));
 }
 
@@ -218,7 +218,7 @@ TEST(SharedFormulaGroups, FunctionNamesGroupWhateverTheirCase) {
     Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
     Enter(sheet, Rect(1, 3, 3, 3), upper);
     Enter(sheet, Rect(4, 3, 6, 3), lower);
-    regroup_loaded_shared_formulas(sheet);
+    EXPECT_TRUE(static_cast<bool>(regroup_loaded_shared_formulas(sheet)));
     EXPECT_EQ(Refs(sheet), (std::vector<MergeRange>{{1, 3, 6, 3}})) << upper;
   }
 }
@@ -231,7 +231,7 @@ TEST(SharedFormulaGroups, OnlyAsciiLettersOfACallNameFold) {
     Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
     Enter(sheet, Rect(1, 3, 3, 3), first);
     Enter(sheet, Rect(4, 3, 6, 3), second);
-    regroup_loaded_shared_formulas(sheet);
+    EXPECT_TRUE(static_cast<bool>(regroup_loaded_shared_formulas(sheet)));
     EXPECT_TRUE(Refs(sheet).empty()) << first;
   }
 }
@@ -370,8 +370,8 @@ TEST(SharedFormulaGroups, AFormulaFreeSheetIsLeftAsItIsBesideOneThatGroups) {
   for (std::uint32_t row = 1; row <= 6U; ++row) {
     values.set_cell_value(row, 3U, Value::number(static_cast<double>(row)));
   }
-  regroup_loaded_shared_formulas(formulas);
-  regroup_loaded_shared_formulas(values);
+  EXPECT_TRUE(static_cast<bool>(regroup_loaded_shared_formulas(formulas)));
+  EXPECT_TRUE(static_cast<bool>(regroup_loaded_shared_formulas(values)));
   EXPECT_EQ(Refs(formulas), (std::vector<MergeRange>{{1, 3, 6, 3}}));
   EXPECT_TRUE(values.shared_formula_groups().empty());
   for (std::uint32_t row = 1; row <= 6U; ++row) {

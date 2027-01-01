@@ -18,6 +18,7 @@
 #include "miniz.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/heap_budget.h"
 #include "utils/resource_budget.h"
 
 namespace formulon {
@@ -52,6 +53,16 @@ struct ZipReader::Impl {
   // session. `ResourceBudget` deliberately charges before allocation, so a
   // failed extraction remains charged and cannot be retried indefinitely.
   mutable ResourceBudget total_extracted_bytes;
+  // The first refusal for lack of memory of the current session.
+  mutable Expected<void, Error> memory_status = Expected<void, Error>::Ok();
+
+  // Passes `error` on, keeping the first one for lack of memory.
+  Error note_memory(Error error) const {
+    if (error.code == FormulonErrorCode::kOutOfMemory && memory_status) {
+      memory_status = error;
+    }
+    return error;
+  }
 
   Impl() : total_extracted_bytes(kMaxTotalExtractedBytes, "zip_total_bytes") { name_buf.resize(kInitialNameCapacity); }
 
@@ -122,6 +133,7 @@ Expected<void, Error> ZipReader::open(ByteSpan bytes, std::size_t max_total_extr
         limit_context("zip_total_bytes", max_total_extracted_bytes, kMaxTotalExtractedBytes) + " context=zip_reader");
   }
   impl_->total_extracted_bytes = ResourceBudget(max_total_extracted_bytes, "zip_total_bytes");
+  impl_->memory_status = Expected<void, Error>::Ok();
 
   if (bytes.data == nullptr || bytes.size == 0) {
     return make_error(FormulonErrorCode::kIoZipCorrupt, "the archive buffer is empty",
@@ -265,8 +277,8 @@ Expected<std::vector<std::uint8_t>, Error> ZipReader::read_entry(std::string_vie
   mz_zip_archive_file_stat stat{};
   if (mz_zip_reader_file_stat(&impl_->archive, static_cast<mz_uint>(located), &stat) == MZ_FALSE) {
     const mz_zip_error err = mz_zip_get_last_error(&impl_->archive);
-    return MinizError(err,
-                      "context=zip_reader entry=" + c_name + " miniz_error=", "the entry metadata could not be read");
+    return impl_->note_memory(MinizError(
+        err, "context=zip_reader entry=" + c_name + " miniz_error=", "the entry metadata could not be read"));
   }
   if (stat.m_is_encrypted) {
     std::string ctx("context=zip_reader entry=");
@@ -326,17 +338,24 @@ Expected<std::vector<std::uint8_t>, Error> ZipReader::read_entry(std::string_vie
   // decompressing into it avoids the second full-size buffer that
   // `extract_to_heap` + `memcpy` + `mz_free` would hold simultaneously,
   // halving the extraction's peak footprint.
+  if (auto room = check_heap({advertised}); !room) {
+    return impl_->note_memory(std::move(room.error()));
+  }
   std::vector<std::uint8_t> bytes;
   bytes.resize(advertised);
   if (advertised > 0) {
     if (mz_zip_reader_extract_to_mem(&impl_->archive, static_cast<mz_uint>(located), bytes.data(), bytes.size(),
                                      /*flags=*/0) == MZ_FALSE) {
       const mz_zip_error err = mz_zip_get_last_error(&impl_->archive);
-      return MinizError(err,
-                        "context=zip_reader entry=" + c_name + " miniz_error=", "the entry could not be extracted");
+      return impl_->note_memory(
+          MinizError(err, "context=zip_reader entry=" + c_name + " miniz_error=", "the entry could not be extracted"));
     }
   }
   return bytes;
+}
+
+Expected<void, Error> ZipReader::memory_status() const {
+  return impl_->memory_status;
 }
 
 std::vector<std::string> ZipReader::list_entries() const {

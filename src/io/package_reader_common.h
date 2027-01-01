@@ -58,13 +58,17 @@ std::uint32_t loaded_cell_xf(const Workbook& wb, std::uint32_t xf_index);
 /// the custom table styles named like a built-in one, which Excel discards.
 void complete_loaded_styles(StylesTable& styles, const Workbook& wb, const ReadOptions& options);
 
+/// Refuses with `kOutOfMemory` when the heap cannot hold the list of formula cells of any sheet from `first_sheet` on.
+Expected<void, Error> check_room_for_formula_lists(const Workbook& wb, std::size_t first_sheet = 0U);
+
 /// Final steps of a package read, once every part is in the workbook: legacy implicit intersections,
 /// phonetic fonts, pivot refresh, the requested profile, the scheme font names (the theme is in place by now), the
 /// column widths that are only the sheet default, then the recalc marks. A marked formula opens uncalculated since
-/// entry unless it anchors an array formula saved without `aca` (`arrays_without_aca`), as Excel reads it.
-void finish_loaded_workbook(Workbook& wb, const ReadOptions& options,
-                            const std::vector<std::vector<CellAddress>>& recalc_marked,
-                            const std::vector<std::vector<CellAddress>>& arrays_without_aca);
+/// entry unless it anchors an array formula saved without `aca` (`arrays_without_aca`), as Excel reads it. Refuses with
+/// `kOutOfMemory` when the heap cannot hold the walks over the formulas.
+Expected<void, Error> finish_loaded_workbook(Workbook& wb, const ReadOptions& options,
+                                             const std::vector<std::vector<CellAddress>>& recalc_marked,
+                                             const std::vector<std::vector<CellAddress>>& arrays_without_aca);
 
 }  // namespace io
 }  // namespace formulon

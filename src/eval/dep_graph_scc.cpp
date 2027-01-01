@@ -114,16 +114,42 @@ std::vector<CellNodeId> cells_of_component(ComponentCells component) {
   return cells;
 }
 
+std::size_t DepGraph::reachable_nodes() const noexcept {
+  std::size_t reachable = nodes_.size();
+  for (const FormulaMembers& sheet : formula_members_) {
+    reachable += sheet.cells.size();
+  }
+  return reachable;
+}
+
+Expected<void, Error> DepGraph::check_room_for_cycle_walk() const {
+  HeapBlocks blocks = DenseKeyIndex::blocks_for(reachable_nodes());
+  blocks.add(reachable_nodes());  // the colours
+  return check_heap(blocks);
+}
+
+Expected<void, Error> DepGraph::check_room_for_components(std::size_t nodes) {
+  // Per node, what `tarjan_scc_subset` and `canonical_component_order` hold at once beside the index: the visits; the
+  // node list and both component lists; the frames and two lists of fronts; nine lists of ids and offsets. One stored
+  // edge per node is counted.
+  HeapBlocks blocks = DenseKeyIndex::blocks_for(nodes);
+  const std::uint64_t n = nodes;
+  blocks.add(n * 4U * sizeof(std::uint32_t));
+  for (int list = 0; list < 3; ++list) {
+    blocks.add(n * sizeof(CellNodeId));
+    blocks.add(n * sizeof(std::uint64_t));
+    blocks.add(n * 3U * sizeof(std::size_t));
+  }
+  blocks.add(n * (sizeof(CellNodeId) + 5U * sizeof(void*)));  // the set: a chained entry and its bucket
+  return check_heap(blocks);
+}
+
 bool DepGraph::has_cycle(std::uint64_t* visited) const {
   // Iterative three-colour DFS over the dependency edges; an edge into a node
   // still on the path closes a cycle. Every node that reads something has a
   // record, so rooting a walk at each record visits every node on a cycle.
   enum : std::uint8_t { kOnPath = 1U, kDone = 2U };
-  // A formula member read only through a covering rectangle has no record but is reached through its range node.
-  std::size_t reachable = nodes_.size();
-  for (const FormulaMembers& sheet : formula_members_) {
-    reachable += sheet.cells.size();
-  }
+  const std::size_t reachable = reachable_nodes();
   DenseNodeIndex index(reachable);
   std::vector<std::uint8_t> colour;
   colour.reserve(reachable);

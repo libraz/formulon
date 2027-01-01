@@ -29,6 +29,7 @@ Expected<SharedStringTable, Error> DecodeSharedStringsBin(const std::vector<std:
     if (rec.type != static_cast<std::uint16_t>(XlsbRecordType::BrtSSTItem)) {
       continue;
     }
+    RETURN_IF_ERROR(table.check_room_for_entry());
     // BrtSSTItem ([MS-XLSB] §2.4.293) is a `RichStr`.
     ByteSpan p = rec.payload;
     ASSIGN_OR_RETURN(RichStr item, read_rich_str(p));

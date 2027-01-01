@@ -57,6 +57,7 @@
 #include "utils/date_time.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/heap_budget.h"
 #include "utils/resource_budget.h"
 #include "utils/status_macros.h"
 #include "utils/structured_log.h"
@@ -440,6 +441,9 @@ Expected<void, Error> ApplyParsedCell(const ParsedCell& parsed, std::string_view
   }
 
   if (parsed.is_sst_index) {
+    if (const std::uint64_t grown = next_list_bytes(ctx.pending_sst_cells); grown != 0U) {
+      RETURN_IF_ERROR(check_heap({grown}));
+    }
     ctx.pending_sst_cells.emplace_back(parsed.row, parsed.col, parsed.sst_index);
   }
 
@@ -498,7 +502,8 @@ std::uint64_t text_run_load_bytes(const std::vector<PhoneticRun>* phonetic, cons
 Expected<void, Error> charge_sheet_load(ResourceBudget& budget, std::uint64_t bytes, std::string_view context_prefix,
                                         std::uint32_t row, std::uint32_t col) {
   if (!budget.would_exceed(bytes)) {
-    return budget.consume(bytes);
+    RETURN_IF_ERROR(budget.consume(bytes));
+    return check_heap();
   }
   std::string ctxs(context_prefix);
   ctxs.append(" row=");

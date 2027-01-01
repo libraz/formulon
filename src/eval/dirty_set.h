@@ -20,6 +20,9 @@
 
 #include "eval/dep_graph.h"
 #include "utils/dense_key_index.h"
+#include "utils/error.h"
+#include "utils/expected.h"
+#include "utils/heap_budget.h"
 
 namespace formulon::eval {
 
@@ -35,6 +38,13 @@ class DirtySet {
   DirtySet(DirtySet&&) noexcept = default;
   DirtySet& operator=(DirtySet&&) noexcept = default;
   ~DirtySet() = default;
+
+  /// Refuses with `kOutOfMemory` when the heap cannot hold what marking one more cell requests.
+  Expected<void, Error> check_room_for_mark() const {
+    HeapBlocks blocks = index_.next_key_blocks();
+    blocks.add(next_list_bytes(state_));
+    return blocks.empty() ? Expected<void, Error>::Ok() : check_heap(blocks);
+  }
 
   /// Marks `cell` as changed. Returns whether it was newly added or was a seed-only mark until now.
   bool mark(CellNodeId cell) {

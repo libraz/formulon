@@ -731,11 +731,12 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
   // 6c. A formula is a dynamic-array formula exactly when its `cm=` names
   // the XLDAPR entry of `xl/metadata.xml`; any other (a legacy CSE block, an
   // implicit-intersection formula) keeps its legacy meaning.
+  RETURN_IF_ERROR(check_room_for_formula_lists(wb));
   MarkLoadedDynamicArrays(zip, wb, sheet_contexts);
 
   // 6d. Group the formulas as Excel does on open, now that spills and dynamic-array marks are known.
   for (std::size_t i = 0; i < sheet_contexts.size(); ++i) {
-    regroup_loaded_shared_formulas(wb.sheet(i));
+    RETURN_IF_ERROR(regroup_loaded_shared_formulas(wb.sheet(i)));
   }
 
   // 8. Tables — already accumulated in the per-sheet loop above. Move
@@ -768,6 +769,7 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
   wb.adopt_saved_blocked_pivots();
   // Cells and tables are both loaded, so the totals cells settle the columns' totals metadata.
   wb.normalize_table_totals_cells();
+  RETURN_IF_ERROR(check_room_for_formula_lists(wb));
   wb.respell_loaded_formulas(load_profile(wb, options), name_folds);
 
   // Compute unknown_parts: every part the reader did not consume,
@@ -803,7 +805,8 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
     recalc_marked[i] = std::move(sheet_contexts[i].recalc_marked);
     arrays_without_aca[i] = std::move(sheet_contexts[i].arrays_without_aca);
   }
-  finish_loaded_workbook(wb, options, recalc_marked, arrays_without_aca);
+  RETURN_IF_ERROR(zip.memory_status());
+  RETURN_IF_ERROR(finish_loaded_workbook(wb, options, recalc_marked, arrays_without_aca));
   // An .xlsx stores no XTI table; the loaded order would be load traversal, not Excel's.
   wb.set_xti_order({});
   io::renumber_external_links_by_first_use(wb);

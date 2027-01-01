@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <unordered_set>
@@ -21,6 +22,9 @@
 #include "row_cells.h"
 #include "sheet_layout_edit.h"
 #include "styles.h"
+#include "utils/error.h"
+#include "utils/expected.h"
+#include "utils/heap_budget.h"
 #include "utils/status_macros.h"
 
 namespace formulon {
@@ -192,9 +196,17 @@ void clear_default_column_widths(Workbook& wb) {
 
 }  // namespace
 
-void finish_loaded_workbook(Workbook& wb, const ReadOptions& options,
-                            const std::vector<std::vector<CellAddress>>& recalc_marked,
-                            const std::vector<std::vector<CellAddress>>& arrays_without_aca) {
+Expected<void, Error> check_room_for_formula_lists(const Workbook& wb, std::size_t first_sheet) {
+  std::uint64_t most = 0U;
+  for (std::size_t i = first_sheet; i < wb.sheet_count(); ++i) {
+    most = std::max<std::uint64_t>(most, wb.sheet(i).formula_cell_count());
+  }
+  return check_heap({most * 2U * sizeof(CellAddress)});  // the list doubles as it fills
+}
+
+Expected<void, Error> finish_loaded_workbook(Workbook& wb, const ReadOptions& options,
+                                             const std::vector<std::vector<CellAddress>>& recalc_marked,
+                                             const std::vector<std::vector<CellAddress>>& arrays_without_aca) {
   wb.apply_legacy_implicit_intersections();
   clamp_sheet_phonetic_fonts(wb);
   wb.request_pivot_refresh_on_load();
@@ -205,7 +217,7 @@ void finish_loaded_workbook(Workbook& wb, const ReadOptions& options,
   snap_column_widths(wb);
   lay_out_default_row_heights(wb);
   clear_default_column_widths(wb);
-  wb.apply_loaded_recalc_marks(recalc_marked);
+  RETURN_IF_ERROR(wb.apply_loaded_recalc_marks(recalc_marked));
   for (std::size_t sheet_idx = 0; sheet_idx < recalc_marked.size(); ++sheet_idx) {
     const std::unordered_set<CellAddress, CellAddressHash> calculated(arrays_without_aca[sheet_idx].begin(),
                                                                       arrays_without_aca[sheet_idx].end());
@@ -215,6 +227,7 @@ void finish_loaded_workbook(Workbook& wb, const ReadOptions& options,
       }
     }
   }
+  return Expected<void, Error>::Ok();
 }
 
 }  // namespace io

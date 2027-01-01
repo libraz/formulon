@@ -360,6 +360,7 @@ Expected<void, Error> Workbook::set_loaded_cell_formula(std::size_t sheet_index,
                                                         PrefixFilter strips_prefix) {
   RETURN_IF_ERROR(check_cell_writable(sheets_, sheet_index, row, col));
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  RETURN_IF_ERROR(engine_->dirty().check_room_for_mark());
   put_cell_formula_locked(sheet_index, row, col,
                           prepare_formula(std::move(formula), source, nullptr,
                                           strips_prefix != nullptr ? strips_prefix : &io::has_storage_prefix),

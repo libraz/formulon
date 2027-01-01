@@ -42,6 +42,9 @@
 #include <vector>
 
 #include "utils/a1_ref.h"
+#include "utils/error.h"
+#include "utils/expected.h"
+#include "utils/heap_budget.h"
 
 namespace formulon::eval {
 
@@ -539,6 +542,16 @@ class DepGraph {
   /// node, adding their count to `*visited`; materialises no components.
   bool has_cycle(std::uint64_t* visited) const;
 
+  /// Refuses with `kOutOfMemory` when the heap cannot hold `has_cycle`'s walk of the whole graph.
+  Expected<void, Error> check_room_for_cycle_walk() const;
+
+  /// Refuses with `kOutOfMemory` when the heap cannot hold `tarjan_scc_subset` over `nodes` nodes, and
+  /// the set they were collected in beside it.
+  static Expected<void, Error> check_room_for_components(std::size_t nodes);
+
+  /// Nodes with at least one edge, range nodes included.
+  std::size_t record_count() const noexcept { return nodes_.size(); }
+
   /// Adds every node with an incoming or outgoing edge, including range nodes.
   void collect_nodes(std::unordered_set<CellNodeId, CellNodeIdHash>* out) const;
 
@@ -694,6 +707,10 @@ class DepGraph {
   // O(1) for both source kinds; unlike spill ownership it does not need a
   // replacement iteration index.
   std::size_t authored_edge_count_ = 0U;
+  // The most nodes `has_cycle` can reach. A formula member read only through a covering rectangle has no record but is
+  // reached through its range node.
+  std::size_t reachable_nodes() const noexcept;
+
   // Edges whose two ends are the same node.
   std::size_t self_edge_count_ = 0U;
   // Records in `nodes_` that are not range nodes, kept in sync by

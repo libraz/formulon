@@ -26,10 +26,16 @@
 #include "pugixml.hpp"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/heap_budget.h"
 #include "utils/status_macros.h"
 
 namespace formulon {
 namespace io {
+
+Expected<void, Error> SharedStringTable::check_room_for_entry() const {
+  return check_heap({next_list_bytes(entries), next_list_bytes(phonetic_for_entries),
+                     next_list_bytes(phonetic_props_for_entries), next_list_bytes(format_for_entries)});
+}
 
 Expected<SharedStringTable, Error> read_shared_strings(std::vector<std::uint8_t> sst_bytes,
                                                        std::deque<std::string>& text_storage) {
@@ -47,6 +53,7 @@ Expected<SharedStringTable, Error> read_shared_strings(std::vector<std::uint8_t>
 
   std::size_t index = 0;
   for (pugi::xml_node si = root.child("si"); si; si = si.next_sibling("si"), ++index) {
+    RETURN_IF_ERROR(table.check_room_for_entry());
     text_storage.emplace_back();
     std::string& payload = text_storage.back();
     const std::size_t t_count = append_rich_text(si, payload);

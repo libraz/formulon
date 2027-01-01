@@ -96,6 +96,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/utils/dense_key_index_test.cpp
   unit/utils/double_format_test.cpp
   unit/utils/double_parse_test.cpp
+  unit/utils/heap_budget_test.cpp
   unit/utils/index_sort_test.cpp
   unit/utils/iso_date_test.cpp
   unit/utils/number_text_test.cpp
@@ -120,6 +121,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/data_validation_roundtrip_test.cpp
   unit/io/defined_names_test.cpp
   unit/io/loaded_builtin_name_fold_test.cpp
+  unit/io/load_out_of_memory_test.cpp
   unit/io/loaded_name_reader_key_test.cpp
   unit/io/dxf_compaction_roundtrip_test.cpp
   unit/io/dxf_order_golden_test.cpp

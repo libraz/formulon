@@ -13,6 +13,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "utils/heap_budget.h"
+
 namespace formulon {
 
 class DenseKeyIndex {
@@ -50,6 +52,10 @@ class DenseKeyIndex {
 
   std::uint64_t key(std::uint32_t id) const { return keys_[id]; }
   std::size_t size() const noexcept { return keys_.size(); }
+  /// What the next new key makes the table and the key list request: nothing while both have room.
+  HeapBlocks next_key_blocks() const;
+  /// What an index sized for `expected` keys requests.
+  static HeapBlocks blocks_for(std::size_t expected);
   /// Slots of the table; at least twice `size()`.
   std::size_t slot_count() const noexcept { return slots_.size(); }
 

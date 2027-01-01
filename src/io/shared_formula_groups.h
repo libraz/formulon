@@ -14,6 +14,8 @@
 #include "cell.h"
 #include "parser/ast.h"
 #include "sheet.h"
+#include "utils/error.h"
+#include "utils/expected.h"
 
 namespace formulon {
 namespace io {
@@ -63,7 +65,8 @@ bool excel_groups_formula(const parser::AstNode& root, std::string_view formula_
 ///   formula without a cell, column or row reference joins none.
 /// A cell never joins a declared group and declared groups never merge, so a
 /// second pass changes nothing.
-void regroup_loaded_shared_formulas(Sheet& sheet);
+/// Refuses with `kOutOfMemory` when the heap cannot hold its lists.
+Expected<void, Error> regroup_loaded_shared_formulas(Sheet& sheet);
 
 }  // namespace io
 }  // namespace formulon
