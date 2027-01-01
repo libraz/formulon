@@ -135,28 +135,19 @@ struct ParsedCriterion {
   ParsedCriterion& operator=(ParsedCriterion&& other) noexcept;
   ~ParsedCriterion() = default;
 
-  /// Lazily-computed, profile-folded projection of `rhs_text`, for
-  /// `matches_text`'s text-comparison branches (`fold_criteria_text_for_
-  /// profile`, preceded by `unescape_literal` for a non-wildcard Eq/NotEq
-  /// literal). `rhs_text`, `op`, and `has_wildcard` are fixed once a
-  /// criterion is parsed, so a per-cell aggregator loop that matches the
-  /// same criterion against a whole range recomputes an unchanging string
-  /// on every cell; this cache makes that computation happen at most once
-  /// per (criterion, profile, unescape_first) triple. `unescape_first`
-  /// distinguishes the two RHS-side computations `matches_text` needs (at
-  /// most one of which is ever reached for a given criterion, since it is
-  /// selected by `op`/`has_wildcard`, themselves fixed).
-  const std::string& cached_folded_rhs(ExcelProfile profile, bool unescape_first) const;
+  /// Profile-folded `rhs_text` for the wildcard path, cached per profile so an
+  /// aggregator matching one criterion over a range folds it once.
+  const std::string& cached_folded_rhs(ExcelProfile profile) const;
 
-  /// Pre-folded `rhs_text` and its `kCompare` collation query, cached per
-  /// (profile, unescape_first) like `cached_folded_rhs`.
+  /// Pre-folded `rhs_text`, its wildcard escapes removed for a non-ordering `op`,
+  /// and its `kCompare` collation query, cached per profile.
   struct CollationRhs {
     std::string prefolded;
     std::optional<CollateQuery> query;
   };
-  const CollationRhs& cached_collation_rhs(ExcelProfile profile, bool unescape_first) const;
+  const CollationRhs& cached_collation_rhs(ExcelProfile profile) const;
 
-  /// Wildcard pattern over `cached_folded_rhs(profile, false)` whose literals
+  /// Wildcard pattern over `cached_folded_rhs(profile)` whose literals
   /// compare by `=` collation class, cached per profile.
   const CollatedWildcard& cached_collated_wildcard(ExcelProfile profile) const;
 
@@ -176,11 +167,9 @@ struct ParsedCriterion {
   void reset_caches() noexcept;
 
   mutable bool rhs_fold_cached_ = false;
-  mutable bool rhs_fold_cache_unescape_first_ = false;
   mutable ExcelProfile rhs_fold_cache_profile_{};
   mutable std::string rhs_fold_cache_;
   mutable bool rhs_key_cached_ = false;
-  mutable bool rhs_key_cache_unescape_first_ = false;
   mutable ExcelProfile rhs_key_cache_profile_{};
   mutable CollationRhs rhs_key_cache_;
   mutable ExcelProfile rhs_wildcard_cache_profile_{};

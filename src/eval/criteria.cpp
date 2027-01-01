@@ -30,12 +30,6 @@ constexpr bool is_ordering(CriteriaOp op) noexcept {
   return op == CriteriaOp::Lt || op == CriteriaOp::LtEq || op == CriteriaOp::Gt || op == CriteriaOp::GtEq;
 }
 
-// Whether a cache filled for (`cached_unescape`, `cached_profile`) answers a request for (`unescape`, `profile`).
-bool cache_holds(bool filled, bool cached_unescape, ExcelProfile cached_profile, bool unescape,
-                 ExcelProfile profile) noexcept {
-  return filled && cached_unescape == unescape && same_profile(cached_profile, profile);
-}
-
 // Attempts to strip a leading comparator prefix from `text` and writes the
 // detected operator into `*out_op`. On success returns the remainder of
 // the string; on no-match returns `text` unchanged and leaves `*out_op`
@@ -243,13 +237,11 @@ ParsedCriterion& ParsedCriterion::operator=(ParsedCriterion&& other) noexcept {
   return *this;
 }
 
-const std::string& ParsedCriterion::cached_folded_rhs(ExcelProfile profile, bool unescape_first) const {
-  if (cache_holds(rhs_fold_cached_, rhs_fold_cache_unescape_first_, rhs_fold_cache_profile_, unescape_first, profile)) {
+const std::string& ParsedCriterion::cached_folded_rhs(ExcelProfile profile) const {
+  if (rhs_fold_cached_ && same_profile(rhs_fold_cache_profile_, profile)) {
     return rhs_fold_cache_;
   }
-  const std::string folded_input = unescape_first ? unescape_wildcard_literal(rhs_text) : std::string(rhs_text);
-  rhs_fold_cache_ = fold_criteria_text_for_profile(folded_input, profile);
-  rhs_fold_cache_unescape_first_ = unescape_first;
+  rhs_fold_cache_ = fold_criteria_text_for_profile(rhs_text, profile);
   rhs_fold_cache_profile_ = profile;
   rhs_fold_cached_ = true;
   return rhs_fold_cache_;
@@ -259,20 +251,18 @@ const CollatedWildcard& ParsedCriterion::cached_collated_wildcard(ExcelProfile p
   if (rhs_wildcard_cache_.has_value() && same_profile(rhs_wildcard_cache_profile_, profile)) {
     return *rhs_wildcard_cache_;
   }
-  rhs_wildcard_cache_.emplace(cached_folded_rhs(profile, /*unescape_first=*/false), profile);
+  rhs_wildcard_cache_.emplace(cached_folded_rhs(profile), profile);
   rhs_wildcard_cache_profile_ = profile;
   return *rhs_wildcard_cache_;
 }
 
-const ParsedCriterion::CollationRhs& ParsedCriterion::cached_collation_rhs(ExcelProfile profile,
-                                                                           bool unescape_first) const {
-  if (cache_holds(rhs_key_cached_, rhs_key_cache_unescape_first_, rhs_key_cache_profile_, unescape_first, profile)) {
+const ParsedCriterion::CollationRhs& ParsedCriterion::cached_collation_rhs(ExcelProfile profile) const {
+  if (rhs_key_cached_ && same_profile(rhs_key_cache_profile_, profile)) {
     return rhs_key_cache_;
   }
-  const std::string input = unescape_first ? unescape_wildcard_literal(rhs_text) : std::string(rhs_text);
+  const std::string input = is_ordering(op) ? std::string(rhs_text) : unescape_wildcard_literal(rhs_text);
   rhs_key_cache_.prefolded = collation_prefold(input, profile);
   rhs_key_cache_.query.emplace(rhs_key_cache_.prefolded, profile, CollationStrength::kCompare);
-  rhs_key_cache_unescape_first_ = unescape_first;
   rhs_key_cache_profile_ = profile;
   rhs_key_cached_ = true;
   return rhs_key_cache_;
@@ -338,15 +328,6 @@ ParsedCriterion parse_criterion(const Value& criterion) {
       // though the RHS is textual at this layer.
       double num = 0.0;
       if (probe_number(rhs_view, &num)) {
-        // Blank probe ("") coerces to 0.0 under `coerce_to_number`; treat
-        // that as "no RHS" when the user wrote bare "<>" or "=" with
-        // nothing after, matching Excel's behaviour where "<>" is the
-        // non-blank probe rather than "<> 0".
-        if (rhs_view.empty()) {
-          parsed.rhs_is_number = false;
-          parsed.rhs_text = std::string_view{};
-          return parsed;
-        }
         parsed.rhs_is_number = true;
         parsed.rhs_number = num;
         return parsed;
@@ -468,18 +449,18 @@ ParsedCriterion parse_criterion_dfunc(const Value& criterion) {
 
 namespace {
 
-// Applies the ordering comparator `op` given an integer sign (`-1`, `0`,
-// `1`) from a compare function. Only the four ordering ops are valid here.
-bool apply_ordering(CriteriaOp op, int cmp) {
+// Applies the ordering comparator `op` to `x` and `y`; a compare function's sign is passed against 0. Only the four
+// ordering ops are valid here.
+bool apply_ordering(CriteriaOp op, double x, double y) {
   switch (op) {
     case CriteriaOp::Lt:
-      return cmp < 0;
+      return x < y;
     case CriteriaOp::LtEq:
-      return cmp <= 0;
+      return x <= y;
     case CriteriaOp::Gt:
-      return cmp > 0;
+      return x > y;
     case CriteriaOp::GtEq:
-      return cmp >= 0;
+      return x >= y;
     default:
       return false;
   }
@@ -488,16 +469,13 @@ bool apply_ordering(CriteriaOp op, int cmp) {
 bool matches_text(const Value& cell, const ParsedCriterion& c, ExcelProfile profile) {
   // Project the cell to its text rendering. Text is viewed in place;
   // `coerce_to_text` yields the Excel-visible spelling for numbers / bools; a
-  // failure (unsupported kind) falls back to non-match. Blank becomes "".
+  // failure (unsupported kind) falls back to non-match.
   // Wildcard equality and ordering only ever match Text cells; decide that before formatting.
-  const bool text_only = c.op == CriteriaOp::Lt || c.op == CriteriaOp::LtEq || c.op == CriteriaOp::Gt ||
-                         c.op == CriteriaOp::GtEq ||
-                         (c.has_wildcard && (c.op == CriteriaOp::Eq || c.op == CriteriaOp::NotEq));
+  const bool text_only = is_ordering(c.op) || c.has_wildcard;
   if (text_only && cell.kind() != ValueKind::Text) {
     switch (cell.kind()) {
       case ValueKind::Number:
       case ValueKind::Bool:
-      case ValueKind::Blank:
         return c.op == CriteriaOp::NotEq;
       default:
         return false;
@@ -528,7 +506,7 @@ bool matches_text(const Value& cell, const ParsedCriterion& c, ExcelProfile prof
       wildcard_storage = fold_criteria_text_for_profile(cell_text, profile);
       cell_folded = wildcard_storage;
     }
-    const std::string& rhs_folded = c.cached_folded_rhs(profile, /*unescape_first=*/false);
+    const std::string& rhs_folded = c.cached_folded_rhs(profile);
     if (is_all_ascii(rhs_folded) && is_all_ascii(cell_folded)) {
       return wildcard_match(rhs_folded, cell_folded);
     }
@@ -543,59 +521,46 @@ bool matches_text(const Value& cell, const ParsedCriterion& c, ExcelProfile prof
     prefolded_storage = collation_prefold(cell_text, profile);
     return prefolded_storage;
   };
-  const auto collated_cmp = [&](bool unescape_first) {
-    const ParsedCriterion::CollationRhs& rhs = c.cached_collation_rhs(profile, unescape_first);
+  const auto collated_cmp = [&]() {
+    const ParsedCriterion::CollationRhs& rhs = c.cached_collation_rhs(profile);
     return rhs.query->compare(prefolded_cell());
   };
   const auto collated_prefix = [&]() {
-    return collate_prefix_equal(prefolded_cell(), c.cached_collation_rhs(profile, true).prefolded, profile);
+    return collate_prefix_equal(prefolded_cell(), c.cached_collation_rhs(profile).prefolded, profile);
   };
 
-  switch (c.op) {
-    case CriteriaOp::Eq: {
-      if (c.has_wildcard) {
-        // Mac Excel 365: wildcard equality criteria match only Text cells.
-        // A Number or Bool cell never satisfies `"12*"` or `"*foo*"` even
-        // when its display form would literally match. Verified via
-        // tests/oracle/cases/countif_edges.yaml case
-        // `countif_wildcard_matches_text_cells_only` (Mac=1 over one text
-        // "12 Oak Street" + one number 1213).
-        // A zero-length string is a Text cell like any other and `"*"`
-        // matches it; only a genuinely blank cell is excluded, which the
-        // kind check above already does. Verified via
-        // tests/oracle/cases/countif.yaml case
-        // `countif_wildcard_star_alone_text_only` (Mac=3 over `[apple, "",
-        // 10, banana]`).
-        return wildcard_matches();
-      }
-      // D-function "begins-with" semantics: per Excel docs, the plain-text
-      // criterion "Sm" matches "Smith" and "Smithfield".
-      return c.prefix_match ? collated_prefix() : collated_cmp(true) == 0;
-    }
-    case CriteriaOp::NotEq: {
-      if (c.has_wildcard) {
-        // Mirror of the Eq branch: a non-text cell is never "equal" to a
-        // wildcard text pattern, so `<>12*` against a Number cell is
-        // trivially true.
-        return !wildcard_matches();
-      }
-      return c.prefix_match ? !collated_prefix() : collated_cmp(true) != 0;
-    }
-    case CriteriaOp::Lt:
-    case CriteriaOp::LtEq:
-    case CriteriaOp::Gt:
-    case CriteriaOp::GtEq: {
-      // An ordering operator against a text criterion only compares text
-      // cells; a Number or Bool cell is a different Excel type and never
-      // matches. This is type separation, NOT a cross-type ordering: both
-      // `COUNTIF(range, ">5x")` and `COUNTIF(range, "<5x")` skip a Number 6
-      // entirely (Mac Excel 365 returns 1 and 0 respectively over
-      // {6, "5y", TRUE}). Text cells compare by collation; wildcards are
-      // literal for ordering ops.
-      return apply_ordering(c.op, collated_cmp(false));
-    }
+  // An ordering operator against a text criterion only compares text
+  // cells; a Number or Bool cell is a different Excel type and never
+  // matches. This is type separation, NOT a cross-type ordering: both
+  // `COUNTIF(range, ">5x")` and `COUNTIF(range, "<5x")` skip a Number 6
+  // entirely (Mac Excel 365 returns 1 and 0 respectively over
+  // {6, "5y", TRUE}). Text cells compare by collation; wildcards are
+  // literal for ordering ops.
+  if (is_ordering(c.op)) {
+    return apply_ordering(c.op, collated_cmp(), 0);
   }
-  return false;
+  // Eq, and NotEq as its negation.
+  bool equal = false;
+  if (c.has_wildcard) {
+    // Mac Excel 365: wildcard equality criteria match only Text cells.
+    // A Number or Bool cell never satisfies `"12*"` or `"*foo*"` even
+    // when its display form would literally match. Verified via
+    // tests/oracle/cases/countif_edges.yaml case
+    // `countif_wildcard_matches_text_cells_only` (Mac=1 over one text
+    // "12 Oak Street" + one number 1213).
+    // A zero-length string is a Text cell like any other and `"*"`
+    // matches it; only a genuinely blank cell is excluded, which the
+    // kind check above already does. Verified via
+    // tests/oracle/cases/countif.yaml case
+    // `countif_wildcard_star_alone_text_only` (Mac=3 over `[apple, "",
+    // 10, banana]`).
+    equal = wildcard_matches();
+  } else {
+    // D-function "begins-with" semantics: per Excel docs, the plain-text
+    // criterion "Sm" matches "Smith" and "Smithfield".
+    equal = c.prefix_match ? collated_prefix() : collated_cmp() == 0;
+  }
+  return equal == (c.op == CriteriaOp::Eq);
 }
 
 bool matches_numeric(const Value& cell, const ParsedCriterion& c) {
@@ -634,21 +599,10 @@ bool matches_numeric(const Value& cell, const ParsedCriterion& c) {
   }
   const double x = (required_kind == ValueKind::Bool) ? (cell.as_boolean() ? 1.0 : 0.0) : cell.as_number();
   const double y = c.rhs_number;
-  switch (c.op) {
-    case CriteriaOp::Eq:
-      return x == y;
-    case CriteriaOp::NotEq:
-      return x != y;
-    case CriteriaOp::Lt:
-      return x < y;
-    case CriteriaOp::LtEq:
-      return x <= y;
-    case CriteriaOp::Gt:
-      return x > y;
-    case CriteriaOp::GtEq:
-      return x >= y;
+  if (is_ordering(c.op)) {
+    return apply_ordering(c.op, x, y);
   }
-  return false;
+  return (x == y) == (c.op == CriteriaOp::Eq);
 }
 
 }  // namespace
