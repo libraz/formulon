@@ -2,13 +2,11 @@
 #ifndef FORMULON_EVAL_BUILTINS_REGISTRATION_HELPERS_H_
 #define FORMULON_EVAL_BUILTINS_REGISTRATION_HELPERS_H_
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
 
 #include "eval/function_registry.h"
-#include "utils/strings.h"
 
 namespace formulon {
 namespace eval {
@@ -173,36 +171,6 @@ constexpr BuiltinRegistration checks_args_last_first(BuiltinRegistration def) no
   return def;
 }
 
-inline bool registration_name_is(std::string_view name, std::string_view expected) noexcept {
-  return strings::case_insensitive_eq(name, expected);
-}
-
-template <std::size_t N>
-inline bool registration_name_in(std::string_view name, const std::array<std::string_view, N>& names) noexcept {
-  for (const std::string_view expected : names) {
-    if (registration_name_is(name, expected)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-inline FunctionDef::ResultShape infer_builtin_result_shape(std::string_view name, bool accepts_ranges) noexcept {
-  static constexpr std::array<std::string_view, 17> kBroadcast = {
-      "ABS",  "EXP",   "INT",   "LN",  "LOG",      "ROUND",   "ROUNDDOWN",    "ROUNDUP", "SIGN",
-      "SQRT", "VALUE", "POWER", "MOD", "QUOTIENT", "CEILING", "ECMA.CEILING", "FLOOR"};
-  static constexpr std::array<std::string_view, 15> kReduce = {"SUM",     "SUMSQ", "PRODUCT", "AVERAGE", "MIN",
-                                                               "MAX",     "COUNT", "COUNTA",  "CONCAT",  "ROWS",
-                                                               "COLUMNS", "AREAS", "SHEETS",  "GCD",     "LCM"};
-  if (registration_name_in(name, kBroadcast)) {
-    return FunctionDef::ResultShape::kBroadcast;
-  }
-  if (registration_name_in(name, kReduce)) {
-    return FunctionDef::ResultShape::kReduce;
-  }
-  return accepts_ranges ? FunctionDef::ResultShape::kReduce : FunctionDef::ResultShape::kBroadcast;
-}
-
 inline void register_builtin_functions(FunctionRegistry& registry, const BuiltinRegistration* defs, std::size_t count) {
   for (std::size_t i = 0; i < count; ++i) {
     const BuiltinRegistration& def = defs[i];
@@ -213,9 +181,10 @@ inline void register_builtin_functions(FunctionRegistry& registry, const Builtin
     fn.range_filter_a_coerce = def.range_filter_a_coerce;
     fn.blank_scalar_policy = def.blank_scalar_policy;
     fn.blank_scalar_error = def.blank_scalar_error;
-    fn.result_shape = def.result_shape == FunctionDef::ResultShape::kAuto
-                          ? infer_builtin_result_shape(def.name, def.accepts_ranges)
-                          : def.result_shape;
+    fn.result_shape =
+        def.result_shape == FunctionDef::ResultShape::kAuto
+            ? (def.accepts_ranges ? FunctionDef::ResultShape::kReduce : FunctionDef::ResultShape::kBroadcast)
+            : def.result_shape;
     fn.atp_params = def.atp_params;
     fn.atp_omitted_optional_is_na = def.atp_omitted_optional_is_na;
     fn.last_arg_scalar = def.last_arg_scalar;
