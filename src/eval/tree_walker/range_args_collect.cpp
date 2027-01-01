@@ -51,32 +51,6 @@ bool absorb_arg_error(const FunctionDef& def, const Value& err, std::vector<Valu
 
 namespace {
 
-// Expands the rectangle [`lhs`, `rhs`] into `values` through `def`'s range
-// filters. An expansion error is pushed, or returned via `immediate_return`
-// (with `false`) when `def` propagates errors.
-bool append_expanded_range(const FunctionDef& def, const parser::Reference& lhs, const parser::Reference& rhs,
-                           Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                           std::vector<Value>* values, Value* immediate_return, std::size_t* read_cells) {
-  auto expanded = ctx.expand_range(lhs, rhs, arena, registry);
-  if (!expanded) {
-    const Value err = Value::error(expanded.error());
-    if (!absorb_arg_error(def, err, values)) {
-      *immediate_return = err;
-      return false;
-    }
-    return true;
-  }
-  Value range_err = Value::blank();
-  const std::vector<Value>& cells = expanded.value();
-  *read_cells += cells.size();
-  values->reserve(values->size() + cells.size());
-  if (!append_range_sourced_values(def, cells.data(), cells.size(), values, &range_err)) {
-    *immediate_return = range_err;
-    return false;
-  }
-  return true;
-}
-
 // Resolves a bounded `RangeOp`'s two endpoints and hands back the union
 // rectangle as the corner Refs `expand_range` takes. Endpoints may be
 // plain Refs (the simple `A1:B2` form), reference-producing calls
@@ -128,12 +102,13 @@ RangeArgOutcome append_sourced_outcome(const FunctionDef& def, const Value* cell
 RangeArgOutcome expanded_outcome(const FunctionDef& def, const parser::Reference& lhs, const parser::Reference& rhs,
                                  Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                                  std::vector<Value>& values, Value& result, std::size_t& read_cells) {
-  Value range_return = Value::blank();
-  if (!append_expanded_range(def, lhs, rhs, arena, registry, ctx, &values, &range_return, &read_cells)) {
-    result = range_return;
-    return RangeArgOutcome::kReturn;
+  const auto expanded = ctx.expand_range(lhs, rhs, arena, registry);
+  if (!expanded) {
+    return absorb_error_outcome(def, Value::error(expanded.error()), values, result);
   }
-  return RangeArgOutcome::kCollected;
+  const std::vector<Value>& cells = expanded.value();
+  values.reserve(values.size() + cells.size());
+  return append_sourced_outcome(def, cells.data(), cells.size(), values, result, read_cells);
 }
 
 }  // namespace
@@ -324,6 +299,9 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
       return RangeArgOutcome::kCollected;
     }
   }
+  if (!def.accepts_ranges) {
+    return RangeArgOutcome::kNotRange;
+  }
   // Union operator (`(A1:A2,B1:B2)`) as a range-aware function argument:
   // Excel's comma operator concatenates the areas, and an aggregator must
   // see every cell of every area. Resolve each area through
@@ -331,19 +309,10 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
   // and flatten them in order. Overlapping areas are intentionally counted
   // more than once — Excel's union does NOT de-duplicate, so
   // `SUM((A1:A2,A1:A2))` doubles the A1:A2 total.
-  if (def.accepts_ranges && arg_node.kind() == parser::NodeKind::UnionOp) {
+  if (arg_node.kind() == parser::NodeKind::UnionOp) {
     had_range_shaped_arg = true;
-    // The union as a whole is an error value: the argument takes it as one.
-    const auto whole_union_error = [&](ErrorCode code) {
-      const Value err = Value::error(code);
-      if (!absorb_arg_error(def, err, &values)) {
-        result = err;
-        return RangeArgOutcome::kReturn;
-      }
-      return RangeArgOutcome::kCollected;
-    };
     if (const std::optional<ErrorCode> invalid = union_reference_error(arg_node, ctx)) {
-      return whole_union_error(*invalid);
+      return absorb_error_outcome(def, Value::error(*invalid), values, result);
     }
     // A function reading its values in order refuses a multi-area reference,
     // a union of one area with itself included.
@@ -353,30 +322,17 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
     }
     UnionAreas areas(arg_node, arena, registry, ctx);
     if (const std::optional<ErrorCode> lone = areas.whole_error()) {
-      return whole_union_error(*lone);
+      return absorb_error_outcome(def, Value::error(*lone), values, result);
     }
-    Value range_err = Value::blank();
-    bool short_circuit = false;
     for (std::uint32_t area = 0; area < areas.size(); ++area) {
       const Expected<RangeResult, ErrorCode> resolved = areas.take(area);
-      if (!resolved) {
-        const Value err = Value::error(resolved.error());
-        if (!absorb_arg_error(def, err, &values)) {
-          result = err;
-          return RangeArgOutcome::kReturn;
-        }
-        continue;
+      const RangeArgOutcome outcome =
+          resolved ? append_sourced_outcome(def, resolved.value().cells.data(), resolved.value().cells.size(), values,
+                                            result, read_cells)
+                   : absorb_error_outcome(def, Value::error(resolved.error()), values, result);
+      if (outcome == RangeArgOutcome::kReturn) {
+        return outcome;
       }
-      const RangeResult& rr = resolved.value();
-      read_cells += rr.cells.size();
-      if (!append_range_sourced_values(def, rr.cells.data(), rr.cells.size(), &values, &range_err)) {
-        short_circuit = true;
-        break;
-      }
-    }
-    if (short_circuit) {
-      result = range_err;
-      return RangeArgOutcome::kReturn;
     }
     return RangeArgOutcome::kCollected;
   }
@@ -385,7 +341,7 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
   // written one: an array's elements take the array filters, and a plain value
   // (`IF(TRUE, "", 1)`) is no range cell, so the provenance filter must not
   // drop it.
-  if (def.accepts_ranges && is_returned_reference(arg_node, ctx)) {
+  if (is_returned_reference(arg_node, ctx)) {
     RangeResult read;
     Value picked = Value::blank();
     if (read_reference_call(arg_node, arena, registry, ctx, &read, &picked, &def)) {
@@ -414,7 +370,7 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
     values.push_back(picked);
     return RangeArgOutcome::kCollected;
   }
-  if (def.accepts_ranges && arg_node.kind() == parser::NodeKind::StructuredRef) {
+  if (arg_node.kind() == parser::NodeKind::StructuredRef) {
     // Structured (table) reference argument: evaluate it and unpack the
     // resulting Array row-major into the values vector. Mirrors the
     // SpillRef / RangeOp branches so SUM / AVERAGE / COUNTIF / ... see
@@ -447,8 +403,7 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
   // populated cells instead of the `#VALUE!` a scalar `resolve_ref`
   // returns for an unbounded reference. Multi-span (`A:C` / `1:3`) is
   // handled by the RangeOp branch above.
-  if (def.accepts_ranges && arg_node.kind() == parser::NodeKind::Ref &&
-      (arg_node.as_ref().is_full_col || arg_node.as_ref().is_full_row)) {
+  if (arg_node.kind() == parser::NodeKind::Ref && (arg_node.as_ref().is_full_col || arg_node.as_ref().is_full_row)) {
     had_range_shaped_arg = true;
     const parser::Reference& ref = arg_node.as_ref();
     return expanded_outcome(def, ref, ref, arena, registry, ctx, values, result, read_cells);
