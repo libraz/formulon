@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "eval/array_alloc.h"
+#include "eval/array_context.h"
 #include "eval/lazy_impls.h"
 #include "eval/matrix_ops_lazy.h"
 #include "eval/omitted_arg.h"
@@ -606,7 +607,7 @@ Value eval_fit(const parser::AstNode& call, Arena& arena, const FunctionRegistry
     }
     ArrayValue* arr = want_stats ? build_stats_output(fit, dm, arena, log_form)
                                  : build_simple_output(fit.coeffs, dm.k, with_const, arena, log_form);
-    return arr == nullptr ? Value::error(ErrorCode::Num) : Value::array(arr);
+    return detail::array_value_or_num_error(arr);
   });
 }
 
@@ -701,7 +702,7 @@ Value eval_prediction(const parser::AstNode& call, Arena& arena, const FunctionR
     }
     ArrayValue* arr = build_prediction_output(fit.coeffs, pred_design, n_obs, dm.k, with_const, y_is_col,
                                               /*exp_result=*/log_form, arena);
-    return arr == nullptr ? Value::error(ErrorCode::Num) : Value::array(arr);
+    return detail::array_value_or_num_error(arr);
   });
 }
 

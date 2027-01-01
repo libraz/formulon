@@ -38,13 +38,6 @@ using lookup_selector::SelectorView;
 Value eval_choose_array_index_lazy(const parser::AstNode& call, const Value& index_value, Arena& arena,
                                    const FunctionRegistry& registry, const EvalContext& ctx) {
   const std::uint32_t arity = call.as_call_arity();
-  if (arity < 2) {
-    return Value::error(ErrorCode::Value);
-  }
-  if (!index_value.is_array()) {
-    return Value::error(ErrorCode::Value);
-  }
-
   const SelectorView index_selector = make_selector_view(index_value);
 
   // Array-index CHOOSE evaluates every branch once, left-to-right, then

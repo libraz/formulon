@@ -101,15 +101,10 @@ Value materialise_vector(std::vector<Value>&& cells, bool as_column, Arena& aren
   const auto n = static_cast<std::uint32_t>(cells.size());
   const std::uint32_t rows = as_column ? n : 1U;
   const std::uint32_t cols = as_column ? 1U : n;
-  Value* buffer = nullptr;
-  ArrayValue* out = allocate_derived_array_value(rows, cols, arena, buffer);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  for (std::size_t i = 0; i < cells.size(); ++i) {
-    buffer[i] = cells[i].promote_reference_blank_to_value_array();
-  }
-  return Value::array(out);
+  // One coordinate is always 0, so the sum is the cell's position.
+  return array_by_cell(rows, cols, arena, [&](std::uint32_t r, std::uint32_t c) {
+    return cells[static_cast<std::size_t>(r) + c].promote_reference_blank_to_value_array();
+  });
 }
 
 bool unique_lane_key(const ArrayValue& arr, std::uint32_t lane, bool by_col, std::string* out) {

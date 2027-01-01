@@ -34,10 +34,6 @@
 namespace formulon {
 namespace eval {
 
-Value promote_array_result_cell(const Value& value) {
-  return value.promote_reference_blank_to_value_array();
-}
-
 Value eval_lookup_value(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                         const EvalContext& ctx) {
   const Value lookup = eval_node(call.as_call_arg(0), arena, registry, ctx);

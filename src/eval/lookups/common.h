@@ -39,12 +39,6 @@ namespace eval {
 class EvalContext;
 class FunctionRegistry;
 
-// The array compositor is a materialisation boundary. Raw-reference blanks
-// copied from a source range must therefore become value-array blanks here so
-// that downstream COUNTA sees the occupied cells, while scalar INDEX / CHOOSE
-// paths continue to return the original reference blank unchanged.
-Value promote_array_result_cell(const Value& value);
-
 /// The lookup_value argument of a lookup call: its value, noting the lift a
 /// lambda helper's callback parameter makes there.
 Value eval_lookup_value(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
@@ -115,7 +109,8 @@ Value map_query_lanes(const Value& lookup, Arena& arena, const PerLane& per_lane
   return build_derived_array_value(query_rows, query_cols, arena, [&](Value* output_cells) {
     const std::size_t query_count = static_cast<std::size_t>(query_rows) * query_cols;
     for (std::size_t i = 0; i < query_count; ++i) {
-      output_cells[i] = promote_array_result_cell(per_lane(query_cells[i]));
+      // A blank copied from a source range is an occupied cell of the new array.
+      output_cells[i] = per_lane(query_cells[i]).promote_reference_blank_to_value_array();
     }
   });
 }

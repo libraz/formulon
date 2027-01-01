@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "eval/array_alloc.h"
+#include "eval/array_context.h"
 #include "eval/declared_rect.h"
 #include "eval/error_origin.h"
 #include "eval/eval_context.h"
@@ -390,8 +391,8 @@ class Reader {
       return Shaped{Value::error(err), nullptr};
     }
     if (a.whole_col == 0U && a.whole_row == 0U) {
-      ArrayValue* arr = array_from_values(rows, cols, cells.data(), cells.size(), arena_);
-      return Shaped{arr == nullptr ? Value::error(ErrorCode::Num) : Value::array(arr), nullptr};
+      const ArrayValue* arr = array_from_values(rows, cols, cells.data(), cells.size(), arena_);
+      return Shaped{detail::array_value_or_num_error(arr), nullptr};
     }
     Value* head = arena_.create_array<Value>(cells.size());
     if (head == nullptr) {

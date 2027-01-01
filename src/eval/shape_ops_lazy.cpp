@@ -778,11 +778,7 @@ Value eval_transpose_lazy(const parser::AstNode& call, Arena& arena, const Funct
     // Defensive: the contract of `eval_node_as_array` is "Array or Error".
     // Treat any other shape as a 1x1 fall-through so TRANSPOSE remains
     // total over its input domain.
-    ArrayValue* arr = array_from_values(1U, 1U, &v, 1U, arena);
-    if (arr == nullptr) {
-      return Value::error(ErrorCode::Num);
-    }
-    return Value::array(arr);
+    return array_value_or_num_error(array_from_values(1U, 1U, &v, 1U, arena));
   }
   const ArrayValue* src = v.as_array();
   return array_by_cell(src->cols, src->rows, arena, [&](std::uint32_t r, std::uint32_t c) {

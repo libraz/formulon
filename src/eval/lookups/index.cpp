@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "eval/array_alloc.h"
+#include "eval/array_context.h"
 #include "eval/coerce.h"
 #include "eval/declared_rect.h"
 #include "eval/dynamic_array/common.h"
@@ -76,11 +77,7 @@ Value index_whole_column(const std::vector<Value>& cells, std::uint32_t rows, st
 // no single axis (`INDEX(array, 0, 0)` and its two-argument spelling
 // `INDEX(array, 0)`). Returns `#NUM!` on arena exhaustion.
 Value index_whole_array(const Value* cells, std::size_t count, std::uint32_t rows, std::uint32_t cols, Arena& arena) {
-  ArrayValue* out = array_from_values(rows, cols, cells, count, arena);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  return Value::array(out);
+  return detail::array_value_or_num_error(array_from_values(rows, cols, cells, count, arena));
 }
 
 // The rectangle INDEX selects from, in its declared shape. A static
@@ -365,7 +362,7 @@ Value eval_index_array_selector(const IndexSource& source, bool source_ok, Error
         cell = source.at(one_row ? picked.row : r, c);
       }
     }
-    return promote_array_result_cell(picked_group_lane(cell));
+    return picked_group_lane(cell).promote_reference_blank_to_value_array();
   });
 }
 
