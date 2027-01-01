@@ -21,6 +21,7 @@
 #include "pivot/field_grouping.h"
 #include "pivot/field_lookup.h"
 #include "pivot/field_patch.h"
+#include "pivot/field_remap.h"
 #include "pivot/item_value_order.h"
 #include "pivot/kept_sort_scope.h"
 #include "pivot/pivot_cache.h"
@@ -178,31 +179,24 @@ bool placed_on_axis(const PivotTable& table, const PivotCache& cache, std::size_
 
 // Moves the data pseudo-field references of every entry's area to `new_index[old]`, and removes an entry naming a
 // data field mapped to `gone`. A reference past the old data fields is left as it is.
-template <typename Entry>
-void remap_data_field_areas(std::vector<Entry>& entries, const std::vector<std::size_t>& new_index, std::size_t gone) {
-  entries.erase(std::remove_if(entries.begin(), entries.end(),
-                               [&](Entry& entry) {
-                                 for (PivotTableAreaReference& reference : entry.area.references) {
-                                   if (reference.field != kValuesField) {
-                                     continue;
-                                   }
-                                   for (std::uint32_t& item : reference.items) {
-                                     if (item < new_index.size()) {
-                                       if (new_index[item] == gone) {
-                                         return true;
-                                       }
-                                       item = static_cast<std::uint32_t>(new_index[item]);
-                                     }
-                                   }
-                                 }
-                                 return false;
-                               }),
-                entries.end());
-}
-
 void remap_data_field_formats(PivotTable& table, const std::vector<std::size_t>& new_index, std::size_t gone) {
-  remap_data_field_areas(table.mutable_formats(), new_index, gone);
-  remap_data_field_areas(table.mutable_chart_formats(), new_index, gone);
+  const auto names_gone = [&](PivotTableArea& area) {
+    for (PivotTableAreaReference& reference : area.references) {
+      if (reference.field != kValuesField) {
+        continue;
+      }
+      for (std::uint32_t& item : reference.items) {
+        if (item < new_index.size()) {
+          if (new_index[item] == gone) {
+            return true;
+          }
+          item = static_cast<std::uint32_t>(new_index[item]);
+        }
+      }
+    }
+    return false;
+  };
+  erase_areas_if(table, names_gone);
 }
 
 // Moves a value filter to `new_index` of the data field it scores by; true when that data field is mapped to `gone`.

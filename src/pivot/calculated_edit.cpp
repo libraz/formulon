@@ -190,23 +190,21 @@ bool shift_position(std::uint32_t& position, std::size_t removed) {
 }
 
 // Drops the areas selecting the erased item position of `field` and shifts the later ones.
-template <typename Entry>
-void shift_area_positions(std::vector<Entry>& entries, std::size_t field, std::size_t removed) {
-  entries.erase(std::remove_if(entries.begin(), entries.end(),
-                               [&](Entry& entry) {
-                                 for (PivotTableAreaReference& reference : entry.area.references) {
-                                   if (reference.field != field) {
-                                     continue;
-                                   }
-                                   for (std::uint32_t& x : reference.items) {
-                                     if (!shift_position(x, removed)) {
-                                       return true;
-                                     }
-                                   }
-                                 }
-                                 return false;
-                               }),
-                entries.end());
+void shift_area_positions(PivotTable& table, std::size_t field, std::size_t removed) {
+  const auto selects_erased = [field, removed](PivotTableArea& area) {
+    for (PivotTableAreaReference& reference : area.references) {
+      if (reference.field != field) {
+        continue;
+      }
+      for (std::uint32_t& x : reference.items) {
+        if (!shift_position(x, removed)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  erase_areas_if(table, selects_erased);
 }
 
 }  // namespace
@@ -622,8 +620,7 @@ Expected<void, Error> remove_calculated_item(PivotCache& cache, const std::vecto
         --marker.after_items;
       }
     }
-    shift_area_positions(table->mutable_formats(), field, *position);
-    shift_area_positions(table->mutable_chart_formats(), field, *position);
+    shift_area_positions(*table, field, *position);
   }
   return Expected<void, Error>::Ok();
 }

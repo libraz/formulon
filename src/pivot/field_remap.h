@@ -20,6 +20,7 @@
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
+#include "utils/function_ref.h"
 
 namespace formulon::pivot {
 
@@ -63,6 +64,9 @@ struct FieldRemap {
 ///
 /// Sorting collates under the caller's `eval::ScopedEvalProfile`.
 void remap_table(PivotTable& table, const PivotCache& cache, const FieldRemap& remap);
+
+/// Removes the formats, then the chart formats, whose area `drop` returns true for; `drop` may rewrite the area.
+void erase_areas_if(PivotTable& table, FunctionRef<bool(PivotTableArea&)> drop);
 
 /// Removes the format and chart-format areas of `table` naming a pivot field
 /// `gone` marks; the field list itself is left as it is.

@@ -205,30 +205,18 @@ bool remap_area(PivotTableArea& area, const IndexMap& fields, const FieldRemap& 
   return true;
 }
 
-// Remaps every entry's area, dropping the entries whose area names something gone.
-template <typename Entry>
-void remap_areas(std::vector<Entry>& entries, const IndexMap& fields, const FieldRemap& remap,
-                 const std::vector<PositionMap>& positions) {
-  entries.erase(std::remove_if(entries.begin(), entries.end(),
-                               [&](Entry& entry) { return !remap_area(entry.area, fields, remap, positions); }),
-                entries.end());
-}
-
-// Removes the entries whose area names an item of field `field`.
-template <typename Entry>
-void drop_item_areas(std::vector<Entry>& entries, std::size_t field) {
-  entries.erase(std::remove_if(entries.begin(), entries.end(),
-                               [field](const Entry& entry) {
-                                 const std::vector<PivotTableAreaReference>& refs = entry.area.references;
-                                 return std::any_of(refs.begin(), refs.end(),
-                                                    [field](const PivotTableAreaReference& ref) {
-                                                      return ref.field == field && !ref.items.empty();
-                                                    });
-                               }),
-                entries.end());
-}
-
 }  // namespace
+
+void erase_areas_if(PivotTable& table, FunctionRef<bool(PivotTableArea&)> drop) {
+  std::vector<PivotFormat>& formats = table.mutable_formats();
+  formats.erase(
+      std::remove_if(formats.begin(), formats.end(), [&drop](PivotFormat& entry) { return drop(entry.area); }),
+      formats.end());
+  std::vector<PivotChartFormat>& charts = table.mutable_chart_formats();
+  charts.erase(
+      std::remove_if(charts.begin(), charts.end(), [&drop](PivotChartFormat& entry) { return drop(entry.area); }),
+      charts.end());
+}
 
 void remap_table(PivotTable& table, const PivotCache& cache, const FieldRemap& remap) {
   const std::size_t old_count = table.fields().size();
@@ -362,8 +350,8 @@ void remap_table(PivotTable& table, const PivotCache& cache, const FieldRemap& r
   }
   table.mutable_page_fields() = std::move(pages);
 
-  remap_areas(table.mutable_formats(), fields, remap, positions);
-  remap_areas(table.mutable_chart_formats(), fields, remap, positions);
+  const auto names_gone = [&](PivotTableArea& area) { return !remap_area(area, fields, remap, positions); };
+  erase_areas_if(table, names_gone);
 }
 
 void drop_formats_on_fields(PivotTable& table, const std::vector<bool>& gone) {
@@ -375,8 +363,8 @@ void drop_formats_on_fields(PivotTable& table, const std::vector<bool>& gone) {
   }
   const FieldRemap keep_items;
   const std::vector<PositionMap> positions;
-  remap_areas(table.mutable_formats(), fields, keep_items, positions);
-  remap_areas(table.mutable_chart_formats(), fields, keep_items, positions);
+  const auto names_gone = [&](PivotTableArea& area) { return !remap_area(area, fields, keep_items, positions); };
+  erase_areas_if(table, names_gone);
 }
 
 void clear_field_items(PivotTable& table, std::size_t field_index) {
@@ -396,8 +384,13 @@ void clear_field_items(PivotTable& table, std::size_t field_index) {
       data_field.show_as_base_item.reset();
     }
   }
-  drop_item_areas(table.mutable_formats(), field_index);
-  drop_item_areas(table.mutable_chart_formats(), field_index);
+  // The areas naming an item of the field.
+  const auto names_item = [field_index](const PivotTableArea& area) {
+    return std::any_of(
+        area.references.begin(), area.references.end(),
+        [field_index](const PivotTableAreaReference& ref) { return ref.field == field_index && !ref.items.empty(); });
+  };
+  erase_areas_if(table, names_item);
 }
 
 void discard_date_filters_on_non_date_fields(PivotTable& table, const PivotCache& cache) {
