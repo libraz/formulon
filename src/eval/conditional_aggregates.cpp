@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -245,7 +246,8 @@ double unpopulated_tail(const CriteriaShape& shape, std::size_t walked) {
 
 /// Resolves `pair_count` consecutive (range, criterion) pairs starting at
 /// argument index `first_pair_index` in `call`. Each criteria range is
-/// resolved through `resolve_range_arg` and must agree with `expected`
+/// resolved through `resolve_range_arg` and must agree with `expected`, which
+/// the first one sets when it is empty,
 /// under `CriteriaShape::agrees_with`; otherwise the helper fails with
 /// `#VALUE!`. Each criterion sub-expression is evaluated once, and its value
 /// is parsed later by `lift_criteria`. A criteria range holding an array no
@@ -261,7 +263,7 @@ double unpopulated_tail(const CriteriaShape& shape, std::size_t walked) {
 /// partially-accumulated state on failure; callers must not read them in
 /// that case.
 bool resolve_criteria_pairs(const parser::AstNode& call, std::uint32_t first_pair_index, std::uint32_t pair_count,
-                            const CriteriaShape& expected, std::uint32_t first_criterion, Arena& arena,
+                            std::optional<CriteriaShape>* expected, std::uint32_t first_criterion, Arena& arena,
                             const FunctionRegistry& registry, const EvalContext& ctx,
                             std::vector<RangeResult>* out_ranges, std::vector<Value>* out_criteria,
                             Value* out_err_value) {
@@ -279,7 +281,10 @@ bool resolve_criteria_pairs(const parser::AstNode& call, std::uint32_t first_pai
                             out_err_value)) {
       return false;
     }
-    if (!CriteriaShape::of(resolved.value()).agrees_with(expected)) {
+    const CriteriaShape shape = CriteriaShape::of(resolved.value());
+    if (!expected->has_value()) {
+      *expected = shape;
+    } else if (!shape.agrees_with(**expected)) {
       *out_err_value = Value::error(ErrorCode::Value);
       return false;
     }
@@ -506,11 +511,11 @@ bool resolve_ifs_inputs(const parser::AstNode& call, Arena& arena, const Functio
   if (refuses_value_array(value_resolved.value(), call, 2U, {}, arena, registry, ctx, out_err_value)) {
     return false;
   }
-  const CriteriaShape expected = CriteriaShape::of(value_resolved.value());
+  std::optional<CriteriaShape> expected = CriteriaShape::of(value_resolved.value());
   out->ranges.push_back(std::move(value_resolved.value().range));
 
   const std::uint32_t pair_count = (call.as_call_arity() - 1U) / 2U;
-  if (!resolve_criteria_pairs(call, /*first_pair_index=*/1, pair_count, expected, /*first_criterion=*/2U, arena,
+  if (!resolve_criteria_pairs(call, /*first_pair_index=*/1, pair_count, &expected, /*first_criterion=*/2U, arena,
                               registry, ctx, &out->ranges, &out->criteria, out_err_value)) {
     return false;
   }
@@ -765,30 +770,16 @@ Value eval_countifs_lazy(const parser::AstNode& call, Arena& arena, const Functi
   if (any_external_range_arg(call, 0, 2, ctx)) {
     return Value::error(ErrorCode::Value);
   }
-  // Resolve the first criteria range to fix the expected shape.
+  // The first criteria range fixes the expected shape.
   std::vector<RangeResult> criteria_ranges;
   std::vector<Value> criteria;
-  ASSIGN_OR_RETURN_WITH(auto first_resolved, resolve_conditional_range(call.as_call_arg(0), arena, registry, ctx),
-                        Value::error);
-  Value refused = Value::blank();
-  if (refuses_value_array(first_resolved, call, 1U, {}, arena, registry, ctx, &refused)) {
-    return refused;
+  std::optional<CriteriaShape> expected;
+  Value err = Value::blank();
+  if (!resolve_criteria_pairs(call, /*first_pair_index=*/0, arity / 2U, &expected, /*first_criterion=*/1U, arena,
+                              registry, ctx, &criteria_ranges, &criteria, &err)) {
+    return err;
   }
-  const CriteriaShape expected = CriteriaShape::of(first_resolved);
-  // Error criterion is NOT propagated; it filters error cells (see
-  // `parse_criterion` ValueKind::Error).
-  criteria_ranges.push_back(std::move(first_resolved.range));
-  criteria.push_back(eval_node(call.as_call_arg(1), arena, registry, ctx));
-
-  const std::uint32_t remaining_pairs = (arity - 2) / 2;
-  if (remaining_pairs > 0) {
-    Value err = Value::number(0.0);
-    if (!resolve_criteria_pairs(call, /*first_pair_index=*/2, remaining_pairs, expected, /*first_criterion=*/1U, arena,
-                                registry, ctx, &criteria_ranges, &criteria, &err)) {
-      return err;
-    }
-    level_ranges(&criteria_ranges);
-  }
+  level_ranges(&criteria_ranges);
 
   const std::size_t walked = criteria_ranges.front().cells.size();
   struct State {
@@ -796,7 +787,7 @@ Value eval_countifs_lazy(const parser::AstNode& call, Arena& arena, const Functi
     std::size_t size;
     double tail;
     ExcelProfile profile;
-  } state{criteria_ranges, walked, unpopulated_tail(expected, walked), ctx.excel_profile()};
+  } state{criteria_ranges, walked, unpopulated_tail(*expected, walked), ctx.excel_profile()};
   return lift_criteria(
       criteria, arena,
       [](const ParsedCriteria& parsed, void* context) {
