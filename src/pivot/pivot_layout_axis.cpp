@@ -327,28 +327,19 @@ class AxisWalk {
   std::vector<AxisEntry> entries_;
 };
 
-}  // namespace
-
-/// Projects one axis hierarchy into its entries. `axis` names the axis in
-/// diagnostics.
-template <typename Subtotal>
-Expected<std::vector<AxisEntry>, Error> collect_axis_entries(const PivotTable& table,
-                                                             const std::vector<AxisHierarchyNode>& roots,
-                                                             const std::vector<Subtotal>& subtotals,
-                                                             const AxisShape& shape, const std::string& axis) {
-  if (shape.depth == 0 && !subtotals.empty()) {
+// The checks and the walk of `collect_axis_entries`, on the subtotals' views.
+Expected<std::vector<AxisEntry>, Error> walk_axis_entries(const PivotTable& table,
+                                                          const std::vector<AxisHierarchyNode>& roots,
+                                                          const std::vector<SubtotalView>& views,
+                                                          const AxisShape& shape, const std::string& axis) {
+  if (shape.depth == 0 && !views.empty()) {
     return make_error(FormulonErrorCode::kEvalPivotInvalid,
                       "pivot layout: " + axis + " subtotals require a non-empty " + axis + " hierarchy",
-                      "subtotals=" + std::to_string(subtotals.size()));
-  }
-  std::vector<SubtotalView> views;
-  views.reserve(subtotals.size());
-  for (const Subtotal& subtotal : subtotals) {
-    views.push_back(SubtotalView{subtotal.depth, &subtotal.labels});
+                      "subtotals=" + std::to_string(views.size()));
   }
   // Without subtotals the evaluator emitted none, whatever the fields ask for.
   const std::vector<std::size_t> counts =
-      subtotals.empty() ? std::vector<std::size_t>(shape.depth, 0) : shape.subtotal_counts;
+      views.empty() ? std::vector<std::size_t>(shape.depth, 0) : shape.subtotal_counts;
   std::vector<std::string> path;
   std::size_t subtotal_cursor = 0;
   if (shape.depth > 0) {
@@ -365,6 +356,23 @@ Expected<std::vector<AxisEntry>, Error> collect_axis_entries(const PivotTable& t
   effective.subtotal_counts = counts;
   static const std::vector<AxisHierarchyNode> kNoNodes;
   return AxisWalk(table, effective).run(shape.depth > 0 ? roots : kNoNodes);
+}
+
+}  // namespace
+
+/// Projects one axis hierarchy into its entries. `axis` names the axis in
+/// diagnostics.
+template <typename Subtotal>
+Expected<std::vector<AxisEntry>, Error> collect_axis_entries(const PivotTable& table,
+                                                             const std::vector<AxisHierarchyNode>& roots,
+                                                             const std::vector<Subtotal>& subtotals,
+                                                             const AxisShape& shape, const std::string& axis) {
+  std::vector<SubtotalView> views;
+  views.reserve(subtotals.size());
+  for (const Subtotal& subtotal : subtotals) {
+    views.push_back(SubtotalView{subtotal.depth, &subtotal.labels});
+  }
+  return walk_axis_entries(table, roots, views, shape, axis);
 }
 
 template Expected<std::vector<AxisEntry>, Error> collect_axis_entries<RowSubtotal>(
