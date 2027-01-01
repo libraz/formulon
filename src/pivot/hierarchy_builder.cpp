@@ -27,24 +27,25 @@
 namespace formulon::pivot {
 namespace {
 
-/// Removes the leaves of `node`'s subtree whose position in `keep` is
-/// false and any interior node left empty. `leaf_cursor` advances once per
-/// visited leaf. Returns true iff `node` or any descendant survives.
-bool prune_node(AxisHierarchyNode& node, const std::vector<bool>& keep, std::size_t& leaf_cursor) {
-  if (node.children.empty()) {
-    const bool survives = (leaf_cursor < keep.size()) ? keep[leaf_cursor] : true;
-    ++leaf_cursor;
-    return survives;
-  }
+/// Removes the leaves under `nodes` whose position in `keep` is false and any
+/// interior node left empty. `leaf_cursor` advances once per visited leaf.
+void prune_children(std::vector<AxisHierarchyNode>& nodes, const std::vector<bool>& keep, std::size_t& leaf_cursor) {
   std::vector<AxisHierarchyNode> kept;
-  kept.reserve(node.children.size());
-  for (auto& child : node.children) {
-    if (prune_node(child, keep, leaf_cursor)) {
-      kept.push_back(std::move(child));
+  kept.reserve(nodes.size());
+  for (auto& node : nodes) {
+    bool survives = false;
+    if (node.children.empty()) {
+      survives = (leaf_cursor < keep.size()) ? keep[leaf_cursor] : true;
+      ++leaf_cursor;
+    } else {
+      prune_children(node.children, keep, leaf_cursor);
+      survives = !node.children.empty();
+    }
+    if (survives) {
+      kept.push_back(std::move(node));
     }
   }
-  node.children = std::move(kept);
-  return !node.children.empty();
+  nodes = std::move(kept);
 }
 
 void collect_axis_leaf_groups(const AxisHierarchyNode& node, std::size_t depth, std::size_t target_depth,
@@ -146,17 +147,24 @@ bool fill_lists_levels(const ShowAllFill& fill, std::size_t depth, std::size_t l
   return true;
 }
 
+/// The child of `node` keyed as `item`, and whether this call added it.
+std::pair<HierNode*, bool> emplace_item(HierNode& node, const HierLevel& level, const RecordlessItem& item,
+                                        std::string_view blank_item_label, bool date1904, ExcelProfile profile) {
+  auto [it, inserted] = node.children.try_emplace(item.key);
+  if (inserted) {
+    it->second.label_override = label_override_for(level, item.key, blank_item_label, date1904, profile);
+    it->second.calculated = item.calculated;
+  }
+  return {&it->second, inserted};
+}
+
 /// Adds every `fill` item of level `depth` under `node`, and below each of them every item of the deeper levels.
 void add_fill_at(HierNode& node, const std::vector<HierLevel>& levels, const ShowAllFill& fill, std::size_t depth,
                  std::string_view blank_item_label, bool date1904, ExcelProfile profile) {
   for (const RecordlessItem& item : *fill[depth]) {
-    auto [it, inserted] = node.children.try_emplace(item.key);
-    if (inserted) {
-      it->second.label_override = label_override_for(levels[depth], item.key, blank_item_label, date1904, profile);
-      it->second.calculated = item.calculated;
-    }
+    HierNode& child = *emplace_item(node, levels[depth], item, blank_item_label, date1904, profile).first;
     if (depth + 1U < levels.size()) {
-      add_fill_at(it->second, levels, fill, depth + 1U, blank_item_label, date1904, profile);
+      add_fill_at(child, levels, fill, depth + 1U, blank_item_label, date1904, profile);
     }
   }
 }
@@ -175,22 +183,20 @@ void add_recordless_at(HierNode& node, const std::vector<HierLevel>& levels,
       }
     }
     for (const RecordlessItem& item : items[depth]) {
-      auto [it, inserted] = node.children.try_emplace(item.key);
+      const auto [child, inserted] = emplace_item(node, levels[depth], item, blank_item_label, date1904, profile);
       if (!inserted) {
         continue;
       }
-      it->second.label_override = label_override_for(levels[depth], item.key, blank_item_label, date1904, profile);
-      it->second.calculated = item.calculated;
       if (depth + 1U >= levels.size()) {
         continue;
       }
       // A `showAll` item without records lists every inner item; a calculated one takes its siblings' inner items.
       if (!item.calculated && fill_lists_levels(fill, depth + 1U, levels.size())) {
-        add_fill_at(it->second, levels, fill, depth + 1U, blank_item_label, date1904, profile);
+        add_fill_at(*child, levels, fill, depth + 1U, blank_item_label, date1904, profile);
         continue;
       }
       for (const HierNode* sibling : real_children) {
-        merge_shape(it->second, *sibling);
+        merge_shape(*child, *sibling);
       }
     }
   }
@@ -366,14 +372,7 @@ void finalize_hierarchy(HierNode& tree, const std::vector<HierLevel>& levels, st
 
 void prune_top_level(std::vector<AxisHierarchyNode>& roots, const std::vector<bool>& keep) {
   std::size_t cursor = 0;
-  std::vector<AxisHierarchyNode> kept;
-  kept.reserve(roots.size());
-  for (auto& root : roots) {
-    if (prune_node(root, keep, cursor)) {
-      kept.push_back(std::move(root));
-    }
-  }
-  roots = std::move(kept);
+  prune_children(roots, keep, cursor);
 }
 
 std::vector<AxisLeafGroup> axis_leaf_groups_at_depth(const std::vector<AxisHierarchyNode>& roots,
