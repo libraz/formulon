@@ -33,9 +33,6 @@ namespace formulon::pivot {
 /// display locale, not the running Excel binary. The profile itself is
 /// carried through so item identity and ordering collate per profile, and
 /// `unit` so calculated fields and items count text as the workbook does.
-/// Every locale renders Excel's compact / tabular / outline layout; the
-/// field-name header projection of a default-constructed
-/// `PivotLayoutOptions{}` is not reachable from a profile.
 pivot::PivotLayoutOptions pivot_layout_options_for(ExcelProfile profile, TextIndexUnit unit);
 
 /// Returns the localized aggregation label used in pivot data-field

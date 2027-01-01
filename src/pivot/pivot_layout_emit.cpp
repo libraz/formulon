@@ -123,7 +123,7 @@ void append_empty_value_cells(PivotCells& cells, std::uint32_t row, std::uint32_
 }
 
 std::string plan_subtotal_label(const LayoutPlan& plan, const std::string& group) {
-  return plan.options.subtotal_prefix + group + plan.subtotal_suffix;
+  return plan.options.subtotal_prefix + group + plan.options.subtotal_suffix;
 }
 
 // A custom subtotal row puts its function word where the locale puts the
@@ -293,14 +293,13 @@ std::size_t cell_data_field(const AxisEntry& row_entry, const AxisEntry& col_ent
 // row fields, moves its name to the report's top-left corner; its value
 // column reads the locale's standalone total word instead.
 bool lone_data_field_in_drop_zone(const LayoutPlan& plan) {
-  return plan.table.grid_drop_zones() && !plan.legacy && plan.data_field_count == 1 &&
-         (plan.col_depth == 0 || plan.row_depth == 0);
+  return plan.table.grid_drop_zones() && plan.data_field_count == 1 && (plan.col_depth == 0 || plan.row_depth == 0);
 }
 
 // The locale's bare "total" word: the subtotal affix without its separator.
 std::string total_word(const LayoutPlan& plan) {
   const bool prefixed = plan.options.subtotal_suffix.empty() && !plan.options.subtotal_prefix.empty();
-  const std::string& affix = prefixed ? plan.options.subtotal_prefix : plan.subtotal_suffix;
+  const std::string& affix = prefixed ? plan.options.subtotal_prefix : plan.options.subtotal_suffix;
   return std::string(strings::trim_spaces(affix));
 }
 
@@ -358,8 +357,7 @@ namespace {
 // the previous plain column; the leaf-most level always shows its own value. A subtotal column carries its
 // label on its own group's level and blanks below it. The grand-totals-
 // rows strip is left blank except on `total_header_row`.
-void emit_col_hierarchy_row(const LayoutPlan& plan, PivotCells& cells, std::uint32_t row, std::size_t depth,
-                            bool blank_repeats) {
+void emit_col_hierarchy_row(const LayoutPlan& plan, PivotCells& cells, std::uint32_t row, std::size_t depth) {
   const PivotTable& table = plan.table;
   const std::vector<AxisEntry>& col_entries = plan.col_entries;
   const bool leaf_depth = depth + 1 >= plan.col_levels;
@@ -380,7 +378,7 @@ void emit_col_hierarchy_row(const LayoutPlan& plan, PivotCells& cells, std::uint
     const PivotField* field = axis_level_field(plan.col_shape, depth);
     if (subtotal_here) {
       label = entry_subtotal_label(plan, entry, label);
-    } else if (blank_repeats && !leaf_depth && (field == nullptr || !field->fill_down_labels) && !entry.nodes.empty() &&
+    } else if (!leaf_depth && (field == nullptr || !field->fill_down_labels) && !entry.nodes.empty() &&
                depth < shared_levels(prev, entry, entry.nodes.size() - 1)) {
       label.clear();
     }
@@ -487,7 +485,7 @@ void emit_header_multi_col(const LayoutPlan& plan, PivotCells& cells) {
                            depth + 1 == col_levels ? field_caption(plan, row_level_name(plan, d)) : std::string(),
                            PivotCellKind::Header, PivotCellRole::FieldHeader, static_cast<std::uint32_t>(d));
       }
-      emit_col_hierarchy_row(plan, cells, row, depth, true);
+      emit_col_hierarchy_row(plan, cells, row, depth);
     }
   }
 }
@@ -536,31 +534,12 @@ void emit_header_compact(const LayoutPlan& plan, PivotCells& cells) {
       if (row_header_cols > 0 && (plan.row_levels == 0 || depth + 1 < col_levels)) {
         append_blank(cells, row, left);
       }
-      emit_col_hierarchy_row(plan, cells, row, depth, true);
+      emit_col_hierarchy_row(plan, cells, row, depth);
     }
     if (row_header_cols > 0 && plan.row_levels > 0) {
       emit_text_or_blank(cells, plan.row_header_row, left, field_caption(plan, options.row_labels_label),
                          PivotCellKind::Header, PivotCellRole::FieldHeader, 0);
     }
-  }
-}
-
-void emit_header_legacy(const LayoutPlan& plan, PivotCells& cells) {
-  // English projection: column levels stack from the top, each label
-  // repeated per column, over a row of row level names.
-  for (std::size_t depth = 0; depth < plan.row_header_cols; ++depth) {
-    emit_text_or_blank(cells, plan.row_header_row, plan.left + static_cast<std::uint32_t>(depth),
-                       field_caption(plan, row_level_name(plan, depth)), PivotCellKind::Header,
-                       PivotCellRole::FieldHeader, static_cast<std::uint32_t>(depth));
-  }
-  if (plan.col_levels == 0) {
-    for (std::size_t c_entry = 0; c_entry < plan.data_cols; ++c_entry) {
-      emit_text_or_blank(cells, plan.top, plan.data_left + static_cast<std::uint32_t>(c_entry),
-                         flat_col_header(plan, c_entry), PivotCellKind::ColLabel, PivotCellRole::DataHeader, 0);
-    }
-  }
-  for (std::size_t depth = 0; depth < plan.col_levels; ++depth) {
-    emit_col_hierarchy_row(plan, cells, plan.top + static_cast<std::uint32_t>(depth), depth, false);
   }
 }
 
@@ -571,10 +550,8 @@ void emit_header_block(const LayoutPlan& plan, PivotCells& cells) {
   emit_drop_zone_row(plan, cells);
   if (plan.multi_col_layout) {
     emit_header_multi_col(plan, cells);
-  } else if (plan.compact) {
-    emit_header_compact(plan, cells);
   } else {
-    emit_header_legacy(plan, cells);
+    emit_header_compact(plan, cells);
   }
 }
 
@@ -624,7 +601,7 @@ BodyLabel body_row_label(const LayoutPlan& plan, std::size_t r_entry, std::size_
         out.bare_level = depth;
       }
     }
-  } else if (plan.compact) {
+  } else {
     // Compact form shows each row's own level in the single label
     // column; a subtotal heading its group is the bare group label.
     if (subtotal && !entry.subtotal_label.empty()) {
@@ -643,13 +620,6 @@ BodyLabel body_row_label(const LayoutPlan& plan, std::size_t r_entry, std::size_
       // data row.
       out.text = data_field_name(plan.table, 0);
       out.role = PivotCellRole::FieldHeader;
-    }
-  } else if (depth < labels.size()) {
-    out.text = labels[depth];
-    if (subtotal && depth == last_depth && !entry.heads_group) {
-      out.text = entry_subtotal_label(plan, entry, out.text);
-    } else {
-      out.bare_level = depth;
     }
   }
   if (out.bare_level.has_value()) {

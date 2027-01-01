@@ -94,16 +94,16 @@ TEST(PivotLayout, ProjectsOneRowOneColumnPivotToAbsoluteGrid) {
 
   EXPECT_EQ(cells.top, 2U);
   EXPECT_EQ(cells.left, 3U);
-  EXPECT_EQ(cells.rows, 5U);  // col labels + row field header + 2 data rows + col grand total.
+  EXPECT_EQ(cells.rows, 5U);  // caption row + column labels + 2 data rows + col grand total.
   EXPECT_EQ(cells.cols, 4U);  // row label + 2 product columns + row grand total.
 
   const PivotCell* region_header = find_cell(cells, 3, 3);
   ASSERT_NE(region_header, nullptr);
   EXPECT_EQ(region_header->kind, PivotCellKind::Header);
   ASSERT_TRUE(region_header->value.is_text());
-  EXPECT_EQ(region_header->value.as_text(), "Region");
+  EXPECT_EQ(region_header->value.as_text(), "Row Labels");
 
-  const PivotCell* gadget_header = find_cell(cells, 2, 4);
+  const PivotCell* gadget_header = find_cell(cells, 3, 4);
   ASSERT_NE(gadget_header, nullptr);
   EXPECT_EQ(gadget_header->kind, PivotCellKind::ColLabel);
   ASSERT_TRUE(gadget_header->value.is_text());
@@ -150,8 +150,8 @@ TEST(PivotLayout, AddsDataFieldHeaderRowForMultipleValueFields) {
   ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   const PivotCells& cells = cells_or.value();
 
-  EXPECT_EQ(cells.rows, 5U);  // data-field headers + row header + 2 rows + col grand total.
-  EXPECT_EQ(cells.cols, 5U);  // row label + 2 data fields + 2 grand-total fields.
+  EXPECT_EQ(cells.rows, 4U);  // header row + 2 rows + col grand total.
+  EXPECT_EQ(cells.cols, 3U);  // row label + 2 data fields.
 
   const PivotCell* sum_header = find_cell(cells, 2, 4);
   ASSERT_NE(sum_header, nullptr);
@@ -165,19 +165,19 @@ TEST(PivotLayout, AddsDataFieldHeaderRowForMultipleValueFields) {
   ASSERT_TRUE(count_header->value.is_text());
   EXPECT_EQ(count_header->value.as_text(), "Count of Amount");
 
-  const PivotCell* north_count = find_cell(cells, 4, 5);
+  const PivotCell* north_count = find_cell(cells, 3, 5);
   ASSERT_NE(north_count, nullptr);
   EXPECT_EQ(north_count->kind, PivotCellKind::Data);
   ASSERT_TRUE(north_count->value.is_number());
   EXPECT_EQ(north_count->value.as_number(), 3.0);
 
-  const PivotCell* sum_grand_total = find_cell(cells, 6, 6);
+  const PivotCell* sum_grand_total = find_cell(cells, 5, 4);
   ASSERT_NE(sum_grand_total, nullptr);
   EXPECT_EQ(sum_grand_total->kind, PivotCellKind::GrandTotal);
   ASSERT_TRUE(sum_grand_total->value.is_number());
   EXPECT_EQ(sum_grand_total->value.as_number(), 675.0);
 
-  const PivotCell* count_grand_total = find_cell(cells, 6, 7);
+  const PivotCell* count_grand_total = find_cell(cells, 5, 5);
   ASSERT_NE(count_grand_total, nullptr);
   EXPECT_EQ(count_grand_total->kind, PivotCellKind::GrandTotal);
   ASSERT_TRUE(count_grand_total->value.is_number());

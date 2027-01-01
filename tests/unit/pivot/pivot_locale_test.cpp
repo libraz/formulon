@@ -140,6 +140,22 @@ TEST(PivotLocale, LayoutLabelsMatchExcelPerLocale) {
   }
 }
 
+TEST(PivotLocale, DefaultOptionsHoldTheEnUsWords) {
+  const PivotLayoutOptions defaults;
+  const PivotLayoutOptions en_us = pivot_layout_options_for(mac_365_en_us_profile(), TextIndexUnit::kCodePoints);
+  EXPECT_EQ(defaults.grand_total_label, en_us.grand_total_label);
+  EXPECT_EQ(defaults.values_label, en_us.values_label);
+  EXPECT_EQ(defaults.blank_item_label, en_us.blank_item_label);
+  EXPECT_EQ(defaults.all_pages_label, en_us.all_pages_label);
+  EXPECT_EQ(defaults.multiple_items_label, en_us.multiple_items_label);
+  EXPECT_EQ(defaults.row_labels_label, en_us.row_labels_label);
+  EXPECT_EQ(defaults.column_labels_label, en_us.column_labels_label);
+  EXPECT_EQ(defaults.subtotal_prefix, en_us.subtotal_prefix);
+  EXPECT_EQ(defaults.subtotal_suffix, en_us.subtotal_suffix);
+  EXPECT_EQ(defaults.data_total_prefix, en_us.data_total_prefix);
+  EXPECT_EQ(defaults.data_total_suffix, en_us.data_total_suffix);
+}
+
 TEST(PivotLocale, TabularSubtotalRowIsLabelledPerLocale) {
   const PivotCache cache = layout_test::build_basic_cache();
   PivotTable table = layout_test::build_table(/*row=*/{0, 1}, /*col=*/{});

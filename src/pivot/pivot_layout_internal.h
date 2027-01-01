@@ -96,8 +96,6 @@ struct LayoutPlan {
   bool outline = false;
   bool multi_col_layout = false;
   bool compact = false;
-  bool legacy = false;
-  std::string subtotal_suffix;
   std::string grand_total_label;  ///< The table's caption, else the locale's word.
 
   bool values_on_rows = false;

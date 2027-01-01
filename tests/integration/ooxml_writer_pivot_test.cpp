@@ -345,8 +345,8 @@ TEST(OoxmlWriterPivot, LayoutProjectionRoundTripsForGridRendering) {
 
   EXPECT_EQ(cells.top, 0U);
   EXPECT_EQ(cells.left, 3U);
-  EXPECT_EQ(cells.rows, 5U);
-  EXPECT_EQ(cells.cols, 3U);
+  EXPECT_EQ(cells.rows, 4U);
+  EXPECT_EQ(cells.cols, 2U);
 
   const auto find_cell = [&](std::uint32_t row, std::uint32_t col) -> const pivot::PivotCell* {
     for (const pivot::PivotCell& cell : cells.cells) {
@@ -357,20 +357,20 @@ TEST(OoxmlWriterPivot, LayoutProjectionRoundTripsForGridRendering) {
     return nullptr;
   };
 
-  const pivot::PivotCell* region = find_cell(1U, 3U);
+  const pivot::PivotCell* region = find_cell(0U, 3U);
   ASSERT_NE(region, nullptr);
   EXPECT_EQ(region->kind, pivot::PivotCellKind::Header);
   ASSERT_TRUE(region->value.is_text());
-  EXPECT_EQ(region->value.as_text(), "Region");
+  EXPECT_EQ(region->value.as_text(), "Row Labels");
 
-  const pivot::PivotCell* north_sum = find_cell(2U, 4U);
+  const pivot::PivotCell* north_sum = find_cell(1U, 4U);
   ASSERT_NE(north_sum, nullptr);
   EXPECT_EQ(north_sum->kind, pivot::PivotCellKind::Data);
   ASSERT_TRUE(north_sum->value.is_number());
   EXPECT_EQ(north_sum->value.as_number(), 400.0);
   EXPECT_EQ(north_sum->field_name, "Sum of Amount");
 
-  const pivot::PivotCell* grand_total = find_cell(4U, 5U);
+  const pivot::PivotCell* grand_total = find_cell(3U, 4U);
   ASSERT_NE(grand_total, nullptr);
   EXPECT_EQ(grand_total->kind, pivot::PivotCellKind::GrandTotal);
   ASSERT_TRUE(grand_total->value.is_number());

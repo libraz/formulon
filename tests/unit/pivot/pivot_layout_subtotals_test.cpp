@@ -238,7 +238,7 @@ TEST(PivotLayout, InsertsRowSubtotalRowsWhenEvaluatorProvidesMetadata) {
   PivotCache cache = build_basic_cache();
   PivotTable table = build_table(/*row=*/{0, 1}, /*col=*/{});
   table.set_grand_totals(/*rows=*/false, /*cols=*/true);
-  table.mutable_fields()[0].subtotal_top = true;
+  table.set_layout(PivotLayout::Tabular);
 
   auto result_or = evaluate(table, cache);
   ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
@@ -248,22 +248,22 @@ TEST(PivotLayout, InsertsRowSubtotalRowsWhenEvaluatorProvidesMetadata) {
   ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   const PivotCells& cells = cells_or.value();
 
-  EXPECT_EQ(cells.rows, 9U);  // value label + row headers + 4 leaves + 2 subtotals + grand total.
+  EXPECT_EQ(cells.rows, 8U);  // header row + 4 leaves + 2 subtotals + grand total.
   EXPECT_EQ(cells.cols, 3U);  // two row fields + one value field.
 
-  const PivotCell* north_subtotal_label = find_cell(cells, 6, 3);
+  const PivotCell* north_subtotal_label = find_cell(cells, 5, 3);
   ASSERT_NE(north_subtotal_label, nullptr);
   EXPECT_EQ(north_subtotal_label->kind, PivotCellKind::RowSubtotal);
   ASSERT_TRUE(north_subtotal_label->value.is_text());
-  EXPECT_EQ(north_subtotal_label->value.as_text(), "North Grand Total");
+  EXPECT_EQ(north_subtotal_label->value.as_text(), "North Total");
 
-  const PivotCell* north_subtotal_value = find_cell(cells, 6, 5);
+  const PivotCell* north_subtotal_value = find_cell(cells, 5, 5);
   ASSERT_NE(north_subtotal_value, nullptr);
   EXPECT_EQ(north_subtotal_value->kind, PivotCellKind::RowSubtotal);
   ASSERT_TRUE(north_subtotal_value->value.is_number());
   EXPECT_EQ(north_subtotal_value->value.as_number(), 175.0);
 
-  const PivotCell* south_subtotal_value = find_cell(cells, 9, 5);
+  const PivotCell* south_subtotal_value = find_cell(cells, 8, 5);
   ASSERT_NE(south_subtotal_value, nullptr);
   EXPECT_EQ(south_subtotal_value->kind, PivotCellKind::RowSubtotal);
   ASSERT_TRUE(south_subtotal_value->value.is_number());
@@ -345,8 +345,6 @@ TEST(PivotLayout, TotalColumnCoversSubtotalRowsAndKeepsLeafTotals) {
 TEST(PivotLayout, TotalStripCoversEveryRowForEveryDataField) {
   PivotCache cache = build_region_year_quarter_cache();
   PivotTable table = build_region_quarter_by_year_table();
-  table.mutable_row_field_order() = {0, 2};
-  table.mutable_col_field_order() = {};
   table.set_grand_totals(/*rows=*/true, /*cols=*/true);
   PivotDataField count_amount;
   count_amount.name = "Count of Amount";
@@ -422,7 +420,7 @@ std::vector<std::string> grid_rows(const PivotCells& cells) {
   return rows;
 }
 
-/// Region > Product over the basic cache, in an Excel-style locale.
+/// Region > Product over the basic cache.
 PivotCells layout_region_product(PivotLayout mode, bool subtotal_top, bool default_subtotal) {
   PivotCache cache = build_basic_cache();
   PivotTable table = build_table(/*row=*/{0, 1}, /*col=*/{});
@@ -436,10 +434,7 @@ PivotCells layout_region_product(PivotLayout mode, bool subtotal_top, bool defau
     ADD_FAILURE() << result_or.error().message();
     return {};
   }
-  PivotLayoutOptions options;
-  options.row_labels_label = "Row Labels";
-  options.subtotal_suffix = " Total";
-  auto cells_or = layout(table, result_or.value(), options);
+  auto cells_or = layout(table, result_or.value());
   if (!cells_or) {
     ADD_FAILURE() << cells_or.error().message();
     return {};
@@ -526,14 +521,14 @@ TEST(PivotLayout, InsertsColSubtotalColumnsWhenEvaluatorProvidesMetadata) {
   ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   const PivotCells& cells = cells_or.value();
 
-  EXPECT_EQ(cells.rows, 4U);  // two col-header rows + row header + one implicit row leaf.
+  EXPECT_EQ(cells.rows, 4U);  // caption row + two col-header rows + one implicit row leaf.
   EXPECT_EQ(cells.cols, 7U);  // implicit row header + 4 leaves + 2 subtotal columns.
 
-  const PivotCell* north_subtotal_header = find_cell(cells, 2, 6);
+  const PivotCell* north_subtotal_header = find_cell(cells, 3, 6);
   ASSERT_NE(north_subtotal_header, nullptr);
   EXPECT_EQ(north_subtotal_header->kind, PivotCellKind::ColSubtotal);
   ASSERT_TRUE(north_subtotal_header->value.is_text());
-  EXPECT_EQ(north_subtotal_header->value.as_text(), "North Grand Total");
+  EXPECT_EQ(north_subtotal_header->value.as_text(), "North Total");
 
   const PivotCell* north_subtotal_value = find_cell(cells, 5, 6);
   ASSERT_NE(north_subtotal_value, nullptr);
@@ -565,7 +560,7 @@ TEST(PivotLayout, ProjectsEveryCustomColumnSubtotal) {
 
   std::size_t subtotal_headers = 0;
   for (const PivotCell& cell : cells.cells) {
-    if (cell.kind == PivotCellKind::ColSubtotal && cell.row == cells.top) {
+    if (cell.kind == PivotCellKind::ColSubtotal && cell.row == cells.top + 1U) {
       ++subtotal_headers;
     }
   }
@@ -584,7 +579,7 @@ TEST(PivotLayout, InsertsColSubtotalColumnsWithRowAxis) {
   ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   const PivotCells& cells = cells_or.value();
 
-  EXPECT_EQ(cells.rows, 5U);  // two col-header rows + row header + two row leaves.
+  EXPECT_EQ(cells.rows, 5U);  // caption row + two col-header rows + two row leaves.
   EXPECT_EQ(cells.cols, 6U);  // row label + 3 leaves + 2 subtotal columns.
 
   const PivotCell* north_label = find_cell(cells, 5, 3);
@@ -593,11 +588,11 @@ TEST(PivotLayout, InsertsColSubtotalColumnsWithRowAxis) {
   ASSERT_TRUE(north_label->value.is_text());
   EXPECT_EQ(north_label->value.as_text(), "North");
 
-  const PivotCell* y2025_header = find_cell(cells, 2, 6);
+  const PivotCell* y2025_header = find_cell(cells, 3, 6);
   ASSERT_NE(y2025_header, nullptr);
   EXPECT_EQ(y2025_header->kind, PivotCellKind::ColSubtotal);
   ASSERT_TRUE(y2025_header->value.is_text());
-  EXPECT_EQ(y2025_header->value.as_text(), "2025 Grand Total");
+  EXPECT_EQ(y2025_header->value.as_text(), "2025 Total");
 
   const PivotCell* north_2025_subtotal = find_cell(cells, 5, 6);
   ASSERT_NE(north_2025_subtotal, nullptr);
@@ -621,6 +616,7 @@ TEST(PivotLayout, InsertsColSubtotalColumnsWithRowAxis) {
 TEST(PivotLayout, InsertsRowSubtotalRowsWithColumnAxis) {
   PivotCache cache = build_region_year_quarter_cache();
   PivotTable table = build_region_quarter_by_year_table();
+  table.set_layout(PivotLayout::Tabular);
 
   auto result_or = evaluate(table, cache);
   ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
@@ -630,14 +626,14 @@ TEST(PivotLayout, InsertsRowSubtotalRowsWithColumnAxis) {
   ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
   const PivotCells& cells = cells_or.value();
 
-  EXPECT_EQ(cells.rows, 8U);  // one col-header row + row header + 4 leaves + 2 subtotals.
+  EXPECT_EQ(cells.rows, 8U);  // caption row + col-header row + 4 leaves + 2 subtotals.
   EXPECT_EQ(cells.cols, 4U);  // two row fields + two year columns.
 
   const PivotCell* north_subtotal_label = find_cell(cells, 6, 3);
   ASSERT_NE(north_subtotal_label, nullptr);
   EXPECT_EQ(north_subtotal_label->kind, PivotCellKind::RowSubtotal);
   ASSERT_TRUE(north_subtotal_label->value.is_text());
-  EXPECT_EQ(north_subtotal_label->value.as_text(), "North Grand Total");
+  EXPECT_EQ(north_subtotal_label->value.as_text(), "North Total");
 
   const PivotCell* north_2025_subtotal = find_cell(cells, 6, 5);
   ASSERT_NE(north_2025_subtotal, nullptr);
@@ -661,6 +657,7 @@ TEST(PivotLayout, InsertsRowSubtotalRowsWithColumnAxis) {
 TEST(PivotLayout, InsertsSubtotalIntersectionValues) {
   PivotCache cache = build_region_year_quarter_channel_cache();
   PivotTable table = build_region_channel_by_year_quarter_table();
+  table.set_layout(PivotLayout::Tabular);
 
   auto result_or = evaluate(table, cache);
   ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message();
@@ -697,8 +694,7 @@ TEST(PivotLayout, InsertsSubtotalIntersectionValues) {
 TEST(PivotLayout, ProjectsDeepPostOrderSubtotalsAccordingToSubtotalTop) {
   PivotTable table = build_deep_layout_table();
   PivotResult result = build_deep_layout_result(/*multiple_subtotals=*/false);
-  PivotLayoutOptions options;
-  options.row_labels_label = "Row Labels";
+  const PivotLayoutOptions options;
 
   const std::vector<double> post_order = {1.0,   2.0,   101.0, 3.0, 102.0, 103.0, 4.0,
                                           104.0, 105.0, 106.0, 5.0, 107.0, 108.0, 109.0};
@@ -768,8 +764,7 @@ TEST(PivotLayout, ProjectsDeepPostOrderSubtotalsAccordingToSubtotalTop) {
 TEST(PivotLayout, ProjectsMultipleCustomSubtotalsAsOneContiguousNodeBlock) {
   PivotTable table = build_deep_layout_table();
   PivotResult result = build_deep_layout_result(/*multiple_subtotals=*/true);
-  PivotLayoutOptions options;
-  options.row_labels_label = "Row Labels";
+  const PivotLayoutOptions options;
   table.mutable_fields()[0].subtotal_top = true;
   table.mutable_fields()[1].subtotal_top = true;
   table.mutable_fields()[2].subtotal_top = true;
@@ -796,8 +791,7 @@ TEST(PivotLayout, ProjectsMultipleCustomSubtotalsAsOneContiguousNodeBlock) {
 
 TEST(PivotLayout, RejectsRowSubtotalMetadataInconsistentWithHierarchy) {
   PivotTable table = build_deep_layout_table();
-  PivotLayoutOptions options;
-  options.row_labels_label = "Row Labels";
+  const PivotLayoutOptions options;
 
   PivotResult wrong_depth = build_deep_layout_result(/*multiple_subtotals=*/false);
   wrong_depth.row_subtotals[0].depth = 1;
@@ -813,8 +807,7 @@ TEST(PivotLayout, RejectsRowSubtotalMetadataInconsistentWithHierarchy) {
 }
 
 TEST(PivotLayout, RejectsStrayAndMalformedSubtotalMetadata) {
-  PivotLayoutOptions options;
-  options.row_labels_label = "Row Labels";
+  const PivotLayoutOptions options;
 
   auto expect_invalid = [&](const PivotTable& table, const PivotResult& result) {
     auto cells_or = layout(table, result, options);
@@ -909,8 +902,7 @@ TEST(PivotLayout, SortIndependentSubtotalProjectionKeepsBothAxesAndGrandTotals) 
     ASSERT_EQ(result.row_subtotals.size(), 2U);
     ASSERT_EQ(result.col_subtotals.size(), 2U);
 
-    PivotLayoutOptions options;
-    options.row_labels_label = "Row Labels";
+    const PivotLayoutOptions options;
     auto cells_or = layout(table, result, options);
     ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message() << " " << cells_or.error().context();
     const PivotCells& cells = cells_or.value();

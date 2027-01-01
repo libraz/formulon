@@ -95,9 +95,6 @@ std::size_t real_node_count(const AxisEntry& entry) {
 
 /// The refusal for an axis whose shape no measured encoding covers.
 std::optional<Error> axis_refusal(const LayoutPlan& plan, const AxisView& axis, bool rows) {
-  if (plan.legacy) {
-    return refuse(axis, "the legacy projection has no Excel layout");
-  }
   if (plan.data_field_count == 0 && plan.row_depth == 0 && plan.col_depth == 0) {
     return refuse(axis, "a report with no data fields and no row or column fields");
   }

@@ -44,10 +44,9 @@ TEST(PivotLayout, PageFieldHeaderPrecedesTheReport) {
   const PivotCells& cells = cells_or.value();
 
   // Anchor is D3: the report body starts there and the two-row page block
-  // sits above it. The default (English) vocabulary uses the legacy two-row
-  // header.
+  // sits above it.
   EXPECT_EQ(cells.top, 0U);
-  EXPECT_EQ(cells.rows, 7U);  // page field + separator + 2 header rows + 2 data rows + grand total.
+  EXPECT_EQ(cells.rows, 6U);  // page field + separator + header row + 2 data rows + grand total.
 
   const PivotCell* field_name = find_cell(cells, 0, 3);
   ASSERT_NE(field_name, nullptr);
@@ -69,11 +68,11 @@ TEST(PivotLayout, PageFieldHeaderPrecedesTheReport) {
   EXPECT_EQ(separator->kind, PivotCellKind::Blank);
   EXPECT_TRUE(separator->value.is_blank());
 
-  const PivotCell* row_header = find_cell(cells, 3, 3);
+  const PivotCell* row_header = find_cell(cells, 2, 3);
   ASSERT_NE(row_header, nullptr);
   EXPECT_EQ(row_header->kind, PivotCellKind::Header);
   ASSERT_TRUE(row_header->value.is_text());
-  EXPECT_EQ(row_header->value.as_text(), "Product");
+  EXPECT_EQ(row_header->value.as_text(), "Row Labels");
 }
 
 TEST(PivotLayout, PageFieldsStackInReportOrder) {
@@ -150,12 +149,11 @@ TEST(PivotLayout, PageFieldWithoutAPageAxisAddsNoRows) {
 
   auto cells_or = layout(table, result_or.value());
   ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message();
-  // The row-field header keeps the last header row of the legacy layout,
-  // undisplaced because nothing sits above it.
-  const PivotCell* header = find_cell(cells_or.value(), 3, 3);
+  // The header row keeps the anchor row because nothing sits above it.
+  const PivotCell* header = find_cell(cells_or.value(), 2, 3);
   ASSERT_NE(header, nullptr);
   ASSERT_TRUE(header->value.is_text());
-  EXPECT_EQ(header->value.as_text(), "Region");
+  EXPECT_EQ(header->value.as_text(), "Row Labels");
 }
 
 }  // namespace

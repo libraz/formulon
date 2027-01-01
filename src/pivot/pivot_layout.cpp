@@ -66,22 +66,12 @@ Expected<LayoutPlan, Error> build_layout_plan(const PivotTable& table, const Piv
   const std::size_t col_depth = table.col_field_order().size();
   const std::size_t data_field_count = table.data_fields().size();
 
-  // Compact-form rendering uses Excel's "Row Labels" / "Column Labels"
-  // placeholders in the corner of the header block and drops the row-
-  // field-name row that classical English defaults emit. We treat any
-  // non-empty `row_labels_label` as the locale opting in to this mode.
-  const bool locale_opted_in = !options.row_labels_label.empty();
-  // Tabular and Outline layouts are honoured only when the locale opts
-  // into Excel-style rendering and the pivot has row fields (there is
-  // no per-row-field column to give its own header without one).
-  const bool tabular = locale_opted_in && table.layout() == PivotLayout::Tabular && row_depth > 0;
-  const bool outline = locale_opted_in && table.layout() == PivotLayout::Outline && row_depth > 0;
+  // Without row fields there is no per-row-field column to give its own
+  // header, so Tabular and Outline need one.
+  const bool tabular = table.layout() == PivotLayout::Tabular && row_depth > 0;
+  const bool outline = table.layout() == PivotLayout::Outline && row_depth > 0;
   const bool multi_col_layout = tabular || outline;
-  const bool compact = locale_opted_in && !multi_col_layout;
-  const bool legacy = !compact && !multi_col_layout;
-  plan.subtotal_suffix = options.subtotal_suffix.empty() && options.subtotal_prefix.empty()
-                             ? std::string(" ") + options.grand_total_label
-                             : options.subtotal_suffix;
+  const bool compact = !multi_col_layout;
   // The caption renames only the grand total; subtotals keep the locale's word.
   const std::optional<std::string>& caption = table.grand_total_caption();
   plan.grand_total_label = caption.has_value() && !caption->empty() ? *caption : options.grand_total_label;
@@ -98,8 +88,7 @@ Expected<LayoutPlan, Error> build_layout_plan(const PivotTable& table, const Piv
   }
   row_shape.group_rows = compact || outline;
   // Compact and outline layouts honour the owner field's `subtotal_top`
-  // flag. Tabular (and the historical English projection) retains its
-  // established below-group order regardless of that flag.
+  // flag. Tabular keeps its below-group order regardless of that flag.
   row_shape.subtotal_first.assign(row_depth, false);
   if (compact || outline) {
     for (std::size_t depth = 0; depth < row_depth; ++depth) {
@@ -138,17 +127,17 @@ Expected<LayoutPlan, Error> build_layout_plan(const PivotTable& table, const Piv
       data_field_count == 0 && !valueless ? std::vector<AxisEntry>{} : std::move(col_entries_all);
   const std::size_t data_cols = col_entries.size();
   // Without row fields either, such a report is its caption and column-item rows alone.
-  if (valueless && !legacy && row_levels == 0) {
+  if (valueless && row_levels == 0) {
     row_entries.clear();
   }
   // Page fields alone leave one blank body cell under the page block.
-  const bool pages_only = !legacy && !table.grid_drop_zones() && data_field_count == 0 && row_levels == 0 &&
-                          col_levels == 0 && !table.page_field_order().empty();
+  const bool pages_only = !table.grid_drop_zones() && data_field_count == 0 && row_levels == 0 && col_levels == 0 &&
+                          !table.page_field_order().empty();
   if (pages_only) {
     row_entries.clear();
   }
   // `gridDropZones` keeps the row-label column of a report without row fields.
-  const bool grid_without_rows = !legacy && table.grid_drop_zones() && row_levels == 0 && data_field_count > 0;
+  const bool grid_without_rows = table.grid_drop_zones() && row_levels == 0 && data_field_count > 0;
 
   // Compact form merges every row level into one physical column (Excel
   // indents nested keys); Tabular / Outline give each level its own column,
@@ -160,7 +149,7 @@ Expected<LayoutPlan, Error> build_layout_plan(const PivotTable& table, const Piv
     if (grid_without_rows) {
       row_header_cols = 1;
     } else {
-      row_header_cols = (compact && values_on_cols) || (valueless && !legacy) ? 0 : 1;
+      row_header_cols = (compact && values_on_cols) || valueless ? 0 : 1;
     }
   } else if (compact) {
     row_header_cols = 1;
@@ -168,13 +157,11 @@ Expected<LayoutPlan, Error> build_layout_plan(const PivotTable& table, const Piv
   // Compact / Tabular / Outline: a pivot without column fields has one
   // header row; with them, a row above the column levels holds the
   // "Column Labels" placeholder (Compact) or the column level names
-  // (Tabular / Outline). The English projection stacks the column levels
-  // over a row of row-field names.
-  std::size_t header_rows =
-      legacy ? std::max<std::size_t>(col_levels, 1) + 1 : (col_depth == 0 ? std::size_t{1} : col_levels + 1);
+  // (Tabular / Outline).
+  std::size_t header_rows = col_depth == 0 ? std::size_t{1} : col_levels + 1;
   // Hidden field headers drop the caption row, unless a lone data field's
   // caption occupies its corner.
-  bool caption_row = !legacy && col_depth > 0;
+  bool caption_row = col_depth > 0;
   if (caption_row && !table.show_headers() && !(data_field_count == 1 && row_depth > 0)) {
     caption_row = false;
     --header_rows;
@@ -182,16 +169,15 @@ Expected<LayoutPlan, Error> build_layout_plan(const PivotTable& table, const Piv
   // The classic layout adds a drop-zone row over a report without column
   // fields, except one holding a lone data field and nothing else.
   const std::size_t drop_zone_rows =
-      !legacy && col_depth == 0 && table.grid_drop_zones() && !(grid_without_rows && data_field_count == 1) ? 1 : 0;
+      col_depth == 0 && table.grid_drop_zones() && !(grid_without_rows && data_field_count == 1) ? 1 : 0;
   header_rows += drop_zone_rows;
   // Compact form folds the grand-totals strip in axes that have no
   // hierarchy of their own: a no-column-fields pivot's per-row total
   // already lives in its data columns, and likewise a no-row-fields
-  // pivot's per-column total. Tabular / Outline share that rule; the
-  // English projection keeps emitting both strips.
+  // pivot's per-column total. Tabular / Outline share that rule.
   const bool emit_grand_totals_rows_strip =
-      (data_field_count > 0 || valueless) && table.grand_totals_rows() && (legacy || col_depth > 0);
-  const bool emit_grand_totals_cols_strip = table.grand_totals_cols() && (legacy || row_depth > 0);
+      (data_field_count > 0 || valueless) && table.grand_totals_rows() && col_depth > 0;
+  const bool emit_grand_totals_cols_strip = table.grand_totals_cols() && row_depth > 0;
   // The Values axis totals each data field on its own: one strip column
   // (or row) per field, named after it.
   const std::size_t total_strip_cols = emit_grand_totals_rows_strip ? (values_on_cols ? data_field_count : 1) : 0;
@@ -250,7 +236,6 @@ Expected<LayoutPlan, Error> build_layout_plan(const PivotTable& table, const Piv
   plan.outline = outline;
   plan.multi_col_layout = multi_col_layout;
   plan.compact = compact;
-  plan.legacy = legacy;
   plan.values_on_rows = values_on_rows;
   plan.values_on_cols = values_on_cols;
   plan.row_shape = std::move(row_shape);

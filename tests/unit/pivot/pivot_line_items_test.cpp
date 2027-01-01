@@ -939,15 +939,6 @@ TEST(PivotLineItems, RefusesAValuesPositionWithOneDataField) {
   EXPECT_EQ(encode(q->items.rows, kRegionProductItems), kRegionRows);
 }
 
-TEST(PivotLineItems, RefusesTheLegacyProjection) {
-  const PivotCache cache = build_region_product_cache();
-  const PivotLayoutOptions legacy{};
-  auto p = project(build_region_product_table(PivotLayout::Compact), cache, legacy);
-  ASSERT_NE(p, nullptr);
-  expect_refused(p->items.row_refusal);
-  expect_refused(p->items.col_refusal);
-}
-
 TEST(PivotLineItems, RefusesAnInnerBlankRowInCompactAndOutline) {
   const PivotCache cache = build_region_product_cache();
   for (const PivotLayout form : {PivotLayout::Compact, PivotLayout::Outline}) {
