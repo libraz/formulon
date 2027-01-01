@@ -2,13 +2,13 @@
 
 #include "eval/spill_potential.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <string_view>
 #include <vector>
 
 #include "eval/function_registry.h"
 #include "eval/tree_walker_lazy_table.h"
-#include "utils/function_ref.h"
 #include "utils/strings.h"
 
 namespace formulon::eval {
@@ -16,16 +16,6 @@ namespace {
 
 using parser::AstNode;
 using parser::NodeKind;
-
-SpillPotential combine_potential(SpillPotential lhs, SpillPotential rhs) noexcept {
-  if (lhs == SpillPotential::kMaySpill || rhs == SpillPotential::kMaySpill) {
-    return SpillPotential::kMaySpill;
-  }
-  if (lhs == SpillPotential::kNeedsRegistry || rhs == SpillPotential::kNeedsRegistry) {
-    return SpillPotential::kNeedsRegistry;
-  }
-  return SpillPotential::kNever;
-}
 
 struct LetShape {
   std::string_view name;
@@ -47,13 +37,46 @@ SpillPotential lookup_let_shape(std::string_view name, const std::vector<LetShap
 SpillPotential spill_potential_impl(const AstNode& root, const FunctionRegistry* registry,
                                     std::vector<LetShape>* let_env) noexcept;
 
-// A call spills through the arguments it lifts over: each of them when `lifts` is empty.
-SpillPotential lifted_potential(const AstNode& call, const FunctionRegistry* registry, std::vector<LetShape>* let_env,
-                                FunctionRef<bool(std::uint32_t)> lifts) noexcept {
+// Whether a call spills when its argument `i` does: a broadcast lifts over every argument, and a call that reduces or
+// answers one value over the arguments it lifts. One of `lazy` and `def` describes the call.
+bool lifts_over(const LazyEntry* lazy, const FunctionDef* def, std::uint32_t i, std::uint32_t arity) noexcept {
+  if (lazy != nullptr) {
+    return lazy->shape == LazyResultShape::kBroadcast || param_in_set(lazy->lift_params, i) ||
+           param_in_set(lazy->value_lifts, i);
+  }
+  return def->result_shape == FunctionDef::ResultShape::kBroadcast || (def->first_arg_scalar && i == 0U) ||
+         (def->last_arg_scalar && i > 0U && i + 1U == arity);
+}
+
+SpillPotential call_potential(const AstNode& call, const FunctionRegistry* registry,
+                              std::vector<LetShape>* let_env) noexcept {
+  const std::string_view name = call.as_call_name();
+  const LazyEntry* lazy = find_lazy_entry(name);
+  const FunctionDef* def = nullptr;
+  if (lazy == nullptr || lazy->shape == LazyResultShape::kNotLazy) {
+    // Without a registry every eager call is registry-sensitive. This is
+    // the key distinction from an unknown call: the candidate index keeps
+    // it, then partial recalculation resolves the actual runtime shape.
+    if (registry == nullptr) {
+      return SpillPotential::kNeedsRegistry;
+    }
+    lazy = nullptr;
+    def = registry->lookup(name);
+    // Unknown/custom calls are array-capable by contract. A missing
+    // registry entry is still conservative because a host can supply it
+    // to the partial/full evaluation call.
+    if (def == nullptr || def->result_shape == FunctionDef::ResultShape::kArray ||
+        def->result_shape == FunctionDef::ResultShape::kAuto) {
+      return SpillPotential::kMaySpill;
+    }
+  } else if (lazy->shape == LazyResultShape::kArray) {
+    return SpillPotential::kMaySpill;
+  }
   SpillPotential result = SpillPotential::kNever;
-  for (std::uint32_t i = 0; i < call.as_call_arity(); ++i) {
-    if (!lifts || lifts(i)) {
-      result = combine_potential(result, spill_potential_impl(call.as_call_arg(i), registry, let_env));
+  const std::uint32_t arity = call.as_call_arity();
+  for (std::uint32_t i = 0; i < arity; ++i) {
+    if (lifts_over(lazy, def, i, arity)) {
+      result = std::max(result, spill_potential_impl(call.as_call_arg(i), registry, let_env));
     }
   }
   return result;
@@ -85,21 +108,20 @@ SpillPotential spill_potential_impl(const AstNode& root, const FunctionRegistry*
       // consult.
       return (root.as_external_ref_is_range() || !root.as_external_ref_name().empty()) ? SpillPotential::kMaySpill
                                                                                        : SpillPotential::kNever;
-    case NodeKind::SpillRef:
     case NodeKind::StructuredRef:
+      // A structured `Table[@col]` is the single-row implicit-intersection
+      // form and cannot spill; the other forms expand with the workbook.
+      return root.as_structured_ref_modifier() == parser::StructuredRefModifier::At ? SpillPotential::kNever
+                                                                                    : SpillPotential::kMaySpill;
+    case NodeKind::SpillRef:
     case NodeKind::RangeOp:
     case NodeKind::UnionOp:
     case NodeKind::ArrayLiteral:
+      return SpillPotential::kMaySpill;
     case NodeKind::Lambda:
     case NodeKind::LambdaCall:
-      // A structured `Table[@col]` is the single-row implicit-intersection
-      // form and cannot spill; other structured/name/lambda forms remain
-      // conservative because their expansion is workbook-dependent, and a
-      // lambda's shape follows the values it is called with.
-      if (root.kind() == NodeKind::StructuredRef &&
-          root.as_structured_ref_modifier() == parser::StructuredRefModifier::At) {
-        return SpillPotential::kNever;
-      }
+      // A lambda's result shape follows the arguments and the name
+      // environment it is invoked with, whatever its body looks like.
       return SpillPotential::kMaySpill;
     case NodeKind::ImplicitIntersection:
       // `@` is an explicit scalarization boundary, even when its child is an
@@ -110,13 +132,13 @@ SpillPotential spill_potential_impl(const AstNode& root, const FunctionRegistry*
     case NodeKind::BinaryOp: {
       SpillPotential potential = spill_potential_impl(root.as_binary_operand(0), registry, let_env);
       for (std::uint32_t i = 1; i < root.as_binary_arity(); ++i) {
-        potential = combine_potential(potential, spill_potential_impl(root.as_binary_operand(i), registry, let_env));
+        potential = std::max(potential, spill_potential_impl(root.as_binary_operand(i), registry, let_env));
       }
       return potential;
     }
     case NodeKind::IntersectOp:
-      return combine_potential(spill_potential_impl(root.as_intersect_lhs(), registry, let_env),
-                               spill_potential_impl(root.as_intersect_rhs(), registry, let_env));
+      return std::max(spill_potential_impl(root.as_intersect_lhs(), registry, let_env),
+                      spill_potential_impl(root.as_intersect_rhs(), registry, let_env));
     case NodeKind::NameRef:
       return root.as_name_sheet().empty() ? lookup_let_shape(root.as_name(), let_env) : SpillPotential::kMaySpill;
     case NodeKind::LetBinding: {
@@ -127,53 +149,8 @@ SpillPotential spill_potential_impl(const AstNode& root, const FunctionRegistry*
       }
       return spill_potential_impl(root.as_let_body(), registry, &local_env);
     }
-    case NodeKind::Call: {
-      const std::string_view name = root.as_call_name();
-      const LazyEntry* lazy = find_lazy_entry(name);
-      switch (lazy == nullptr ? LazyResultShape::kNotLazy : lazy->shape) {
-        case LazyResultShape::kArray:
-          return SpillPotential::kMaySpill;
-        case LazyResultShape::kReduce:
-        case LazyResultShape::kScalar: {
-          const auto lifts = [lazy](std::uint32_t i) {
-            return param_in_set(lazy->lift_params, i) || param_in_set(lazy->value_lifts, i);
-          };
-          return lifted_potential(root, registry, let_env, lifts);
-        }
-        case LazyResultShape::kBroadcast:
-          return lifted_potential(root, registry, let_env, nullptr);
-        case LazyResultShape::kNotLazy:
-          break;
-      }
-      if (registry != nullptr) {
-        if (const FunctionDef* def = registry->lookup(name); def != nullptr) {
-          switch (def->result_shape) {
-            case FunctionDef::ResultShape::kArray:
-              return SpillPotential::kMaySpill;
-            case FunctionDef::ResultShape::kReduce:
-            case FunctionDef::ResultShape::kScalar: {
-              const std::uint32_t arity = root.as_call_arity();
-              const auto lifts = [def, arity](std::uint32_t i) {
-                return (def->first_arg_scalar && i == 0U) || (def->last_arg_scalar && i > 0U && i + 1U == arity);
-              };
-              return lifted_potential(root, registry, let_env, lifts);
-            }
-            case FunctionDef::ResultShape::kBroadcast:
-              return lifted_potential(root, registry, let_env, nullptr);
-            case FunctionDef::ResultShape::kAuto:
-              return SpillPotential::kMaySpill;
-          }
-        }
-        // Unknown/custom calls are array-capable by contract. A missing
-        // registry entry is still conservative because a host can supply it
-        // to the partial/full evaluation call.
-        return SpillPotential::kMaySpill;
-      }
-      // Without a registry every eager call is registry-sensitive. This is
-      // the key distinction from an unknown call: the candidate index keeps
-      // it, then partial recalculation resolves the actual runtime shape.
-      return SpillPotential::kNeedsRegistry;
-    }
+    case NodeKind::Call:
+      return call_potential(root, registry, let_env);
   }
   return SpillPotential::kMaySpill;
 }
