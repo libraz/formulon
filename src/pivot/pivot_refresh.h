@@ -126,6 +126,10 @@ bool same_item_key(const Value& a, bool a_is_date, const Value& b, bool b_is_dat
 /// Hash with `same_item_key(a, a_is_date, b, b_is_date)` implying equal hashes.
 std::size_t item_hash(const Value& v, bool is_date);
 
+/// Gives field `field` of `cache`, which is in range and has no shared items, its record values in record order under
+/// the item fold, a blank included, and makes every record cell of the field name its item by index.
+void index_record_values(PivotCache& cache, std::size_t field);
+
 }  // namespace detail
 
 /// The shared item of `field` that `value` (a date when `is_date`) is under the

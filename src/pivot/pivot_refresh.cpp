@@ -764,16 +764,9 @@ Expected<RefreshPlan, Error> build_refreshed_cache(const PivotCache& old, const 
   return plan;
 }
 
-bool share_field_items(PivotCache& cache, std::size_t field) {
-  if (field >= cache.fields().size() || cache.records().empty()) {
-    return false;
-  }
-  const PivotCacheField& current = cache.fields()[field];
-  if (!current.is_database_field || current.formula.has_value() || !current.shared_items.empty()) {
-    return false;
-  }
-  // The values stay as the source gave them, so a refreshed cache stays refreshed.
-  const bool from_source = cache.records_from_source();
+namespace detail {
+
+void index_record_values(PivotCache& cache, std::size_t field) {
   std::vector<PivotCacheRecord>& records = cache.mutable_records();
   PivotCacheField& target = cache.mutable_fields()[field];
   // Every encoding is pinned while the field is still inline, before any item exists.
@@ -792,7 +785,22 @@ bool share_field_items(PivotCache& cache, std::size_t field) {
     }
     store_item_index(cache, record, field, inserted.first->second);
   }
-  target.items_follow_values = true;
+}
+
+}  // namespace detail
+
+bool share_field_items(PivotCache& cache, std::size_t field) {
+  if (field >= cache.fields().size() || cache.records().empty()) {
+    return false;
+  }
+  const PivotCacheField& current = cache.fields()[field];
+  if (!current.is_database_field || current.formula.has_value() || !current.shared_items.empty()) {
+    return false;
+  }
+  // The values stay as the source gave them, so a refreshed cache stays refreshed.
+  const bool from_source = cache.records_from_source();
+  detail::index_record_values(cache, field);
+  cache.mutable_fields()[field].items_follow_values = true;
   if (from_source) {
     cache.mark_records_from_source();
   }

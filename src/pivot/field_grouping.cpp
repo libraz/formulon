@@ -6,12 +6,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
-#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -21,6 +18,7 @@
 #include "pivot/field_grouping_internal.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_locale.h"
+#include "pivot/pivot_refresh.h"
 #include "pivot/pivot_types.h"
 #include "pivot/record_access.h"
 #include "utils/cancellation_snap.h"
@@ -410,67 +408,19 @@ PivotCacheField range_group_field(PivotCache& cache, std::size_t base, GroupBy p
   return field;
 }
 
-// Hash agreeing with `Value::operator==`: -0 hashes as 0, and kinds without a cheap payload share one bucket.
-struct ExactValueHash {
-  std::size_t operator()(const Value& v) const noexcept {
-    std::uint64_t payload = 0;
-    switch (v.kind()) {
-      case ValueKind::Number: {
-        const double d = v.as_number() == 0.0 ? 0.0 : v.as_number();
-        std::memcpy(&payload, &d, sizeof payload);
-        break;
-      }
-      case ValueKind::Text:
-        payload = std::hash<std::string_view>{}(v.as_text());
-        break;
-      case ValueKind::Bool:
-        payload = v.as_boolean() ? 1U : 0U;
-        break;
-      case ValueKind::Error:
-        payload = static_cast<std::uint64_t>(v.as_error());
-        break;
-      default:
-        break;
-    }
-    return std::hash<std::uint64_t>{}(payload ^ (static_cast<std::uint64_t>(v.kind()) << 56U));
-  }
-};
-
 // Gives a base field held inline in its records the shared items a discrete
 // group maps from: its distinct values in record order, each record then
 // naming one by index.
 void share_base_items(PivotCache& cache, std::size_t base, bool date1904) {
-  std::vector<PivotCacheField>& fields = cache.mutable_fields();
-  if (!fields[base].shared_items.empty()) {
+  if (!cache.fields()[base].shared_items.empty()) {
     return;
   }
-  std::vector<Value> items;
-  std::unordered_map<Value, std::size_t, ExactValueHash> index_of;
-  for (PivotCacheRecord& record : cache.mutable_records()) {
-    pin_cell_encodings(cache, record);
-    if (base >= record.cells.size()) {
-      continue;
-    }
-    const Value value = record.cells[base];
-    const auto found = index_of.emplace(value, items.size());
-    const std::size_t index = found.first->second;
-    if (found.second) {
-      items.push_back(value);
-    }
-    record.cells[base] = Value::number(static_cast<double>(index));
-    record.cell_is_index[base] = true;
-    if (base < record.cell_is_date.size()) {
-      record.cell_is_date[base] = false;
-    }
-  }
-  PivotCacheField& field = fields[base];
+  detail::index_record_values(cache, base);
+  PivotCacheField& field = cache.mutable_fields()[base];
   detail::NumberRange range;
-  for (const Value& item : items) {
+  for (const Value& item : field.shared_items) {
     range.add(item.as_number());
   }
-  field.shared_item_is_date.assign(items.size(), true);
-  field.shared_item_picture.clear();
-  field.shared_items = std::move(items);
   SharedItemsHints& h = field.shared_items_hints;
   h = SharedItemsHints{};
   h.has_contains_semi_mixed = true;
