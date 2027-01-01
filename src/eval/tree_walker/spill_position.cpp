@@ -57,27 +57,6 @@ Value materialize_rectangle(const parser::Reference& top_left, const parser::Ref
 
 namespace {
 
-// The corner `Reference`s of `rect`. The first carries `lhs`'s sheet
-// qualifier, as `Sheet1!A1:B2` parses; the last does too when `qualify_last`
-// is set, and otherwise inherits it in `expand_range`.
-void rect_corner_refs(const DeclaredRect& rect, const parser::Reference& lhs, bool qualify_last,
-                      parser::Reference* top_left, parser::Reference* bottom_right) {
-  parser::Reference first{};
-  parser::Reference last{};
-  first.sheet = lhs.sheet;
-  first.sheet_quoted = lhs.sheet_quoted;
-  first.row = rect.row_first;
-  first.col = rect.col_first;
-  if (qualify_last) {
-    last.sheet = lhs.sheet;
-    last.sheet_quoted = lhs.sheet_quoted;
-  }
-  last.row = rect.row_last;
-  last.col = rect.col_last;
-  *top_left = first;
-  *bottom_right = last;
-}
-
 // Whether the left qualifier of a pair speaks for both corners. A pair that names another sheet on the right is left
 // to `eval_node`, which settles the sheet or its error.
 bool left_sheet_covers_pair(const parser::Reference& lhs, const parser::Reference& rhs, const Workbook* wb) {
@@ -86,71 +65,33 @@ bool left_sheet_covers_pair(const parser::Reference& lhs, const parser::Referenc
 
 }  // namespace
 
-// Recovers the rectangle a bare whole-axis reference declares, so it can be
-// evaluated through the same path as any other bare range.
-//
-// Excel 365 gives `A:A` / `A:C` / `1:2` the array of the *declared*
-// rectangle — rows 1..1048576 for a column span, columns A..XFD for a row
-// span — not the populated extent. Nothing is trimmed, which is why an
+// Excel 365 gives `A:A` / `A:C` / `1:2` the array of the *declared* rectangle, not of the populated extent, so an
 // occupied cell far below the data still blocks the spill.
 //
-// `A:A` and `1:1` parse as a single `Ref` carrying `is_full_col` /
-// `is_full_row`; the multi-span forms parse as a `RangeOp` over two
-// same-axis whole `Ref`s. Both shapes are recognised here. A mixed-axis
-// pair (`A:1`) has no rectangle and is rejected, as is an endpoint outside
-// the grid; the caller then keeps its existing scalar degradation.
-//
-// Returns false when `node` is not a bare whole-axis reference, leaving the
-// out-params untouched.
-bool whole_axis_declared_rect(const parser::AstNode& node, parser::Reference* top_left, parser::Reference* bottom_right,
-                              const Workbook* wb) {
+// Left to `eval_node`: a single cell (`A1`, `A1:A1`), which keeps its scalar degradation; a mixed-axis pair (`A:1`) and
+// an endpoint outside the grid, which keep the error range expansion gives them.
+bool bare_declared_rect(const parser::AstNode& node, parser::Reference* top_left, parser::Reference* bottom_right,
+                        const Workbook* wb) {
   parser::Reference lhs{};
   parser::Reference rhs{};
   if (!declared_rect_endpoint_pair(node, &lhs, &rhs, wb)) {
     return false;
   }
   const Expected<DeclaredRect, ErrorCode> rect = declared_rect(lhs, rhs);
-  if (!rect || !rect.value().whole_axis || !left_sheet_covers_pair(lhs, rhs, wb)) {
+  if (!rect || rect.value().single_cell() || !left_sheet_covers_pair(lhs, rhs, wb)) {
     return false;
   }
-  // The parser keeps the sheet qualifier on the left endpoint, matching how
-  // `Sheet1!A1:B2` parses; `expand_range` inherits it for the rectangle.
-  rect_corner_refs(rect.value(), lhs, /*qualify_last=*/false, top_left, bottom_right);
-  return true;
-}
-
-// Recovers the rectangle a bare bounded range declares (`A1:C10`), so the
-// spelling that names both corners can be measured before it is built.
-//
-// This is the same rectangle `eval_node`'s `RangeOp` case materialises,
-// recovered one level up because only the whole-formula position can spill
-// and therefore only that position may consult a footprint. The endpoints
-// are normalised so the top-left corner comes first, exactly as there.
-//
-// Three shapes are deliberately left to `eval_node`: a whole-axis endpoint,
-// which `whole_axis_declared_rect` recognises instead; a single-cell range
-// (`A1:A1`), which keeps its scalar degradation; and an endpoint outside the
-// grid, which must keep surfacing the `#REF!` range expansion gives it
-// rather than being answered by the footprint.
-//
-// Returns false for anything else, leaving the out-params untouched.
-bool bounded_declared_rect(const parser::AstNode& node, parser::Reference* top_left, parser::Reference* bottom_right,
-                           const Workbook* wb) {
-  if (node.kind() != parser::NodeKind::RangeOp) {
-    return false;
-  }
-  parser::Reference lhs{};
-  parser::Reference rhs{};
-  if (!declared_rect_endpoint_pair(node, &lhs, &rhs, wb)) {
-    return false;
-  }
-  const Expected<DeclaredRect, ErrorCode> rect = declared_rect(lhs, rhs);
-  if (!rect || rect.value().whole_axis || rect.value().single_cell() || !left_sheet_covers_pair(lhs, rhs, wb)) {
-    return false;
-  }
-  // `eval_node` carries the left endpoint's qualifier onto both corners;
-  // reproducing it keeps the two entry points describing one rectangle.
-  rect_corner_refs(rect.value(), lhs, /*qualify_last=*/true, top_left, bottom_right);
+  // Both corners carry the left endpoint's qualifier, as `eval_node` reads the pair.
+  parser::Reference first{};
+  first.sheet = lhs.sheet;
+  first.sheet_quoted = lhs.sheet_quoted;
+  parser::Reference last = first;
+  first.row = rect.value().row_first;
+  first.col = rect.value().col_first;
+  last.row = rect.value().row_last;
+  last.col = rect.value().col_last;
+  *top_left = first;
+  *bottom_right = last;
   return true;
 }
 
