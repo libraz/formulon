@@ -356,28 +356,6 @@ bool sum_arg_for_percentof(const parser::AstNode& raw_arg, Arena& arena, const F
     }
   }
 
-  // Inline array literal: walk in row-major order with the same range-like
-  // filter (Bool / Text / Blank are dropped, errors propagate).
-  if (k == parser::NodeKind::ArrayLiteral) {
-    const std::uint32_t rows = arg_node.as_array_rows();
-    const std::uint32_t cols = arg_node.as_array_cols();
-    FinalStepSnapSum total;
-    for (std::uint32_t r = 0; r < rows; ++r) {
-      for (std::uint32_t c = 0; c < cols; ++c) {
-        const Value v = eval_node(arg_node.as_array_element(r, c), arena, registry, ctx);
-        // An error element reads as #NUM!, like an error cell.
-        if (v.is_error()) {
-          *out_err = Value::error(ErrorCode::Num);
-          return false;
-        }
-        if (v.is_number()) {
-          total.add(v.as_number());
-        }
-      }
-    }
-    return finish_total(total.result());
-  }
-
   // Scalar argument: evaluate and coerce strictly (matching SUM's direct-
   // scalar branch). TRUE -> 1, "5" -> 5, "abc" -> #VALUE!, blank -> 0.
   const Value v = resolved_direct ? direct : eval_node(arg_node, arena, registry, ctx);
@@ -386,7 +364,7 @@ bool sum_arg_for_percentof(const parser::AstNode& raw_arg, Arena& arena, const F
     return false;
   }
   if (v.is_array()) {
-    // A computed array takes the array-literal filter.
+    // An array, literal or computed, takes the filter of a range.
     const ArrayValue* arr = v.as_array();
     return sum_cells(arr->cells, static_cast<std::size_t>(arr->rows) * arr->cols);
   }

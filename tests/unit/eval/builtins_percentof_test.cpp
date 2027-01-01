@@ -221,6 +221,15 @@ TEST(BuiltinsPercentof, ErrorInRangePropagates) {
 }
 
 // One cell reads as a range of that cell however the reference is spelled.
+TEST(BuiltinsPercentof, AOneElementArrayIsFilteredAsARange) {
+  const Value flag = EvalSource("=PERCENTOF({TRUE}, 10)");
+  ASSERT_TRUE(flag.is_number());
+  EXPECT_EQ(flag.as_number(), 0.0);
+  const Value error = EvalSource("=PERCENTOF({#DIV/0!}, 10)");
+  ASSERT_TRUE(error.is_error());
+  EXPECT_EQ(error.as_error(), ErrorCode::Num);
+}
+
 TEST(BuiltinsPercentof, AOneCellTableReferenceOrIntersectionReadsAsItsCell) {
   Workbook wb = Workbook::create();
   TableMetadata table;
