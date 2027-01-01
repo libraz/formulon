@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -138,55 +139,28 @@ TextMatchResult find_text_instance(std::string_view text, const DelimiterSet& de
 
   const std::vector<std::string>& needles = delims.needles;
   const bool fold = match_mode == 1;
-  // Virtual sentinels are directional: positive instances add the end of
-  // text, negative instances the start.
-  const bool use_virtual_end = match_end == 1 && instance_num > 0;
-  const bool use_virtual_start = match_end == 1 && instance_num < 0;
-
-  if (instance_num > 0) {
-    const std::size_t wanted = static_cast<std::size_t>(instance_num);
-    std::size_t ordinal = 0;
-    std::size_t scan = 0;
-    for (std::size_t pos = next_delimiter_hit(text, needles, fold, scan); pos != std::string_view::npos;
-         pos = next_delimiter_hit(text, needles, fold, scan)) {
-      ++ordinal;
-      if (ordinal == wanted) {
-        return TextMatchResult{true, pos, scan};
-      }
+  const auto wanted = static_cast<std::size_t>(std::abs(static_cast<std::int64_t>(instance_num)));
+  // The hit windows in text order. With `match_end` the start of the text is a hit when counting from the end, and its
+  // end is one when counting from the start.
+  std::vector<TextMatchResult> hits;
+  if (match_end == 1 && instance_num < 0) {
+    hits.push_back(TextMatchResult{true, 0U, 0U});
+  }
+  std::size_t scan = 0;
+  while (instance_num < 0 || hits.size() < wanted) {
+    const std::size_t pos = next_delimiter_hit(text, needles, fold, scan);
+    if (pos == std::string_view::npos) {
+      break;
     }
-    if (use_virtual_end && ordinal + 1u == wanted) {
-      return TextMatchResult{true, text.size(), text.size()};
-    }
+    hits.push_back(TextMatchResult{true, pos, scan});
+  }
+  if (match_end == 1 && instance_num > 0) {
+    hits.push_back(TextMatchResult{true, text.size(), text.size()});
+  }
+  if (wanted > hits.size()) {
     return {};
   }
-
-  // Widened before negating: unary minus on INT_MIN is undefined.
-  const std::size_t wanted_from_end = static_cast<std::size_t>(-(static_cast<std::int64_t>(instance_num)));
-  if (wanted_from_end == 1u) {
-    TextMatchResult last;
-    std::size_t scan = 0;
-    for (std::size_t pos = next_delimiter_hit(text, needles, fold, scan); pos != std::string_view::npos;
-         pos = next_delimiter_hit(text, needles, fold, scan)) {
-      last = TextMatchResult{true, pos, scan};
-    }
-    return last.found ? last : (use_virtual_start ? TextMatchResult{true, 0u, 0u} : TextMatchResult{});
-  }
-
-  // The forward hit windows, kept so a general negative instance reads them back without a second scan.
-  std::vector<std::pair<std::size_t, std::size_t>> hits;
-  std::size_t scan = 0;
-  for (std::size_t pos = next_delimiter_hit(text, needles, fold, scan); pos != std::string_view::npos;
-       pos = next_delimiter_hit(text, needles, fold, scan)) {
-    hits.emplace_back(pos, scan);
-  }
-  if (wanted_from_end <= hits.size()) {
-    const auto& hit = hits[hits.size() - wanted_from_end];
-    return TextMatchResult{true, hit.first, hit.second};
-  }
-  if (use_virtual_start && wanted_from_end - 1u == hits.size()) {
-    return TextMatchResult{true, 0u, 0u};
-  }
-  return {};
+  return hits[instance_num > 0 ? wanted - 1U : hits.size() - wanted];
 }
 
 // Reads the delimiter argument as a set of any shape. The first error element by position is the result.
