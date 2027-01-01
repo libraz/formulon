@@ -66,68 +66,28 @@ std::string fold_jp_text_impl(std::string_view input, bool fold_fullwidth_digits
     std::size_t n = 0;
     std::uint32_t cp = decode_utf8_step(input, i, &n);
 
-    // Hiragana U+3041..U+3096 -> Katakana (+0x60).
     if (cp >= 0x3041u && cp <= 0x3096u) {
+      // Hiragana -> katakana.
       cp += 0x60u;
-      append_utf8_codepoint(out, cp);
-      i += n;
-      continue;
-    }
-
-    // Full-width ASCII U+FF01..U+FF5E -> half-width ASCII (-0xFEE0).
-    // `fold_fullwidth_digits = false` keeps U+FF10..U+FF19 unfolded.
-    if (cp >= 0xFF01u && cp <= 0xFF5Eu) {
-      const bool is_fullwidth_digit = fullwidth_digit_to_ascii(cp) != '\0';
-      if (is_fullwidth_digit && !fold_fullwidth_digits) {
-        append_utf8_codepoint(out, cp);
-      } else {
-        append_utf8_codepoint(out, static_cast<std::uint32_t>(fullwidth_ascii_to_ascii(cp)));
+    } else if (cp >= 0xFF01u && cp <= 0xFF5Eu) {
+      // Full-width ASCII -> ASCII; the digits only on request.
+      if (fold_fullwidth_digits || fullwidth_digit_to_ascii(cp) == '\0') {
+        cp = static_cast<std::uint32_t>(fullwidth_ascii_to_ascii(cp));
       }
-      i += n;
-      continue;
-    }
-
-    // Ideographic space U+3000 -> ASCII space.
-    if (cp == 0x3000u) {
-      out.push_back(' ');
-      i += n;
-      continue;
-    }
-
-    // Half-width katakana U+FF61..U+FF9D: map to full-width, optionally
-    // composing a trailing ﾞ / ﾟ from the next codepoint. With
-    // `fold_halfwidth_kana = false` the whole branch is skipped, so `ｶﾞ`
-    // stays FF76 FF9E (see the header for the caller that needs it).
-    if (fold_halfwidth_kana && cp >= 0xFF61u && cp <= 0xFF9Du) {
-      std::uint32_t base = half_to_full_kana_or_punct(cp);
+    } else if (cp == 0x3000u) {
+      cp = ' ';
+    } else if (fold_halfwidth_kana && cp >= 0xFF61u && cp <= 0xFF9Du) {
+      // Half-width katakana and punctuation, with a following mark composed on request.
+      cp = half_to_full_kana_or_punct(cp);
       std::size_t consumed = 0;
-      if (compose_voicing && append_composed_voicing(input, i + n, base, &out, &consumed)) {
+      if (compose_voicing && append_composed_voicing(input, i + n, cp, &out, &consumed)) {
         i += n + consumed;
         continue;
       }
-      append_utf8_codepoint(out, base);
-      i += n;
-      continue;
+    } else if (fold_halfwidth_kana && (cp == 0xFF9Eu || cp == 0xFF9Fu)) {
+      // A mark with no base to join becomes the spacing mark U+309B / U+309C.
+      cp = cp - 0xFF9Eu + 0x309Bu;
     }
-
-    // Standalone half-width voicing marks (no composable base preceded
-    // them). Mac Excel ja-JP normalises these to the spacing combining
-    // marks U+309B (゛) and U+309C (゜) — but only when half-width kana
-    // folding is enabled. The D-function header path passes
-    // `fold_halfwidth_kana = false`, in which case the marks pass through
-    // unchanged so the comparison sees the raw FF9E / FF9F bytes.
-    if (fold_halfwidth_kana && cp == 0xFF9Eu) {
-      append_utf8_codepoint(out, 0x309Bu);
-      i += n;
-      continue;
-    }
-    if (fold_halfwidth_kana && cp == 0xFF9Fu) {
-      append_utf8_codepoint(out, 0x309Cu);
-      i += n;
-      continue;
-    }
-
-    // Pass-through for every other codepoint.
     append_utf8_codepoint(out, cp);
     i += n;
   }
