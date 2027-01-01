@@ -11,11 +11,11 @@
 #include <cstring>
 #include <initializer_list>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "pivot/date_serial.h"
 #include "pivot/field_grouping.h"
+#include "pivot/field_grouping_internal.h"
 #include "pivot/pivot_cache.h"
 #include "utils/date_time.h"
 #include "utils/number_text.h"
@@ -105,24 +105,16 @@ std::uint64_t bits_of_parts(const SlotParts& p) {
          (static_cast<std::uint64_t>(p.second & 0xFFU) << 56U);
 }
 
-unsigned digits_at(std::string_view text, std::size_t pos, std::size_t count) {
-  unsigned v = 0;
-  for (std::size_t i = pos; i < pos + count && i < text.size(); ++i) {
-    v = v * 10U + static_cast<unsigned>(text[i] - '0');
-  }
-  return v;
-}
-
 // The calendar fields of date serial `serial`, as its ISO body spells them.
 SlotParts parts_of_date(double serial, bool date1904) {
-  const std::string iso = group_date_iso(serial, date1904);
+  const detail::GroupInstant instant = detail::group_date_instant(serial, date1904);
   SlotParts p;
-  p.year = static_cast<int>(digits_at(iso, 0U, 4U));
-  p.month = digits_at(iso, 5U, 2U);
-  p.day = digits_at(iso, 8U, 2U);
-  p.hour = digits_at(iso, 11U, 2U);
-  p.minute = digits_at(iso, 14U, 2U);
-  p.second = digits_at(iso, 17U, 2U);
+  p.year = instant.ymd.y;
+  p.month = instant.ymd.m;
+  p.day = instant.ymd.d;
+  p.hour = static_cast<unsigned>(instant.seconds / 3600);
+  p.minute = static_cast<unsigned>(instant.seconds / 60 % 60);
+  p.second = static_cast<unsigned>(instant.seconds % 60);
   return p;
 }
 

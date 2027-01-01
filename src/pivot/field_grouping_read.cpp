@@ -306,6 +306,15 @@ GroupBounds auto_date_group_bounds(double min_serial, double max_serial, bool da
 }
 
 std::string group_date_iso(double serial, bool date1904) {
+  const detail::GroupInstant instant = detail::group_date_instant(serial, date1904);
+  std::string text;
+  append_iso_datetime(text, instant.ymd, instant.seconds);
+  return text;
+}
+
+namespace detail {
+
+GroupInstant group_date_instant(double serial, bool date1904) {
   double day = std::floor(serial);
   long long seconds = std::llround((serial - day) * static_cast<double>(date_time::kSecondsPerDay));
   if (seconds >= date_time::kSecondsPerDay) {
@@ -319,13 +328,8 @@ std::string group_date_iso(double serial, bool date1904) {
   }
   // The inverse of `group_date_serial`: serials through 60 name the day before.
   const bool before_phantom = !date1904 && day < kFirstSerialAfterPhantomDay;
-  const date_time::YMD ymd = date_time::ymd_from_serial(before_phantom ? day - 1.0 : day, date1904);
-  std::string text;
-  append_iso_datetime(text, ymd, seconds);
-  return text;
+  return GroupInstant{date_time::ymd_from_serial(before_phantom ? day - 1.0 : day, date1904), seconds};
 }
-
-namespace detail {
 
 NumericGroupState stored_numeric_state(const RangeGroup& range) {
   NumericGroupState state;

@@ -10,6 +10,7 @@
 
 #include "pivot/field_grouping.h"
 #include "pivot/pivot_cache.h"
+#include "utils/date_time.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 
@@ -30,6 +31,14 @@ struct NumberRange {
     any = true;
   }
 };
+
+/// The calendar day and the seconds into it that `group_date_iso` spells for a serial.
+struct GroupInstant {
+  date_time::YMD ymd;
+  long long seconds;
+};
+
+GroupInstant group_date_instant(double serial, bool date1904);
 
 /// Group items over `base` in index order, and whether they are the trailing
 /// fields of the cache.
