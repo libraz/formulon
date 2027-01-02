@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "io/xlsb/frt_records.h"
@@ -213,6 +214,48 @@ Expected<std::string, Error> read_xlnullablewidestring(ByteSpan& cursor) {
     return std::string{};
   }
   return read_xlwidestring(cursor);
+}
+
+namespace {
+
+template <typename T>
+bool store_field(Expected<T, Error> value, T* out, FieldReader* reader) {
+  if (!value) {
+    return reader->fail(std::move(value.error()));
+  }
+  *out = std::move(value.value());
+  return true;
+}
+
+}  // namespace
+
+bool FieldReader::u8(ByteSpan& cursor, std::uint8_t* out) {
+  return store_field(read_u8(cursor), out, this);
+}
+
+bool FieldReader::u16(ByteSpan& cursor, std::uint16_t* out) {
+  return store_field(read_u16(cursor), out, this);
+}
+
+bool FieldReader::u32(ByteSpan& cursor, std::uint32_t* out) {
+  return store_field(read_u32(cursor), out, this);
+}
+
+bool FieldReader::rfx(ByteSpan& cursor, MergeRange* out) {
+  return store_field(read_rfx(cursor), out, this);
+}
+
+bool FieldReader::finite_double(ByteSpan& cursor, double* out) {
+  return store_field(read_finite_double(cursor), out, this);
+}
+
+bool FieldReader::xlwidestring(ByteSpan& cursor, std::string* out) {
+  return store_field(read_xlwidestring(cursor), out, this);
+}
+
+bool FieldReader::fail(Error error) {
+  error_ = std::move(error);
+  return false;
 }
 
 double decode_rk_number(std::uint32_t rk) {

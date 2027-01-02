@@ -324,6 +324,26 @@ Expected<std::string, Error> read_short_widestring(ByteSpan& cursor);
 /// a null string and decodes to the empty string.
 Expected<std::string, Error> read_xlnullablewidestring(ByteSpan& cursor);
 
+/// The field reads above for a decoder that stops at its first error: each returns false after storing the error here,
+/// so a decode step costs one test instead of an `Expected` per field. The entry point returns `take_error()`.
+class FieldReader {
+ public:
+  bool u8(ByteSpan& cursor, std::uint8_t* out);
+  bool u16(ByteSpan& cursor, std::uint16_t* out);
+  bool u32(ByteSpan& cursor, std::uint32_t* out);
+  bool rfx(ByteSpan& cursor, MergeRange* out);
+  bool finite_double(ByteSpan& cursor, double* out);
+  bool xlwidestring(ByteSpan& cursor, std::string* out);
+
+  /// Stores `error`; always false.
+  bool fail(Error error);
+  /// The stored error; call once, after a step returned false.
+  Error take_error() { return std::move(error_); }
+
+ private:
+  Error error_;
+};
+
 /// Decodes an MS-XLSB `RkNumber` ([MS-XLSB] §2.5.121).
 ///
 /// The 32-bit value carries:

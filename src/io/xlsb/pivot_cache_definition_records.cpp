@@ -132,20 +132,6 @@ constexpr std::uint8_t kItemKnownAttributes = pcd::kItemUnused | pcd::kItemFormu
 
 constexpr const char* kContext = "context=xlsb_pivot_cache_definition record_id=";
 
-Error Corrupt(const char* message, std::uint16_t id) {
-  return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, message, kContext + std::to_string(id));
-}
-
-Error Unknown(const char* message, std::uint16_t id) {
-  return make_error(FormulonErrorCode::kIoXlsbUnknownRecord, message, kContext + std::to_string(id));
-}
-
-Error Unmeasured(const char* what, std::uint16_t id) {
-  return make_error(FormulonErrorCode::kIoXlsbUnknownRecord,
-                    std::string("unmeasured xlsb pivot cache definition layout: ") + what,
-                    kContext + std::to_string(id));
-}
-
 bool AllZero(const std::uint8_t* p, std::size_t n) {
   return std::all_of(p, p + n, [](std::uint8_t b) { return b == 0U; });
 }
@@ -158,8 +144,8 @@ RawRecord ToRaw(const XlsbRecord& rec) {
   return RawRecord{rec.type, std::vector<std::uint8_t>(rec.payload.data, rec.payload.data + rec.payload.size)};
 }
 
-/// The framed records of the part, walked in order.
-class Records {
+/// The framed records of the part, walked in order, and the error that stopped the walk.
+class Records : public FieldReader {
  public:
   explicit Records(std::vector<XlsbRecord> recs) : recs_(std::move(recs)) {}
 
@@ -172,44 +158,59 @@ class Records {
   const XlsbRecord& take() { return recs_[pos_++]; }
 
   /// The payload of the next record, which must be `type`.
-  Expected<ByteSpan, Error> expect(std::uint16_t type) {
+  bool expect(std::uint16_t type, ByteSpan* payload) {
     if (done()) {
-      return Corrupt("xlsb pivot cache definition ends before an expected record", type);
+      return corrupt("xlsb pivot cache definition ends before an expected record", type);
     }
     if (!at(type)) {
-      return Unknown("xlsb pivot cache definition has a record out of place", peek().type);
+      return unknown("xlsb pivot cache definition has a record out of place", peek().type);
     }
-    return take().payload;
+    *payload = take().payload;
+    return true;
   }
 
   /// The next record, which must be `type` with an empty payload.
-  Expected<void, Error> expect_end(std::uint16_t type) {
-    ASSIGN_OR_RETURN(const ByteSpan payload, expect(type));
-    if (payload.size != 0U) {
-      return Corrupt("xlsb pivot cache definition end record carries a payload", type);
+  bool expect_end(std::uint16_t type) {
+    ByteSpan payload;
+    if (!expect(type, &payload)) {
+      return false;
     }
-    return Expected<void, Error>::Ok();
+    return payload.size == 0U || corrupt("xlsb pivot cache definition end record carries a payload", type);
   }
+
+  /// Refuses a record of `type` with bytes left after its last field.
+  bool consumed(ByteSpan rest, std::uint16_t type) {
+    return rest.size == 0U || corrupt("xlsb pivot cache definition record is longer than its layout", type);
+  }
+
+  bool corrupt(const char* message, std::uint16_t id) {
+    return fail(FormulonErrorCode::kIoXlsbRecordCorrupt, message, id);
+  }
+  bool unknown(const char* message, std::uint16_t id) {
+    return fail(FormulonErrorCode::kIoXlsbUnknownRecord, message, id);
+  }
+  bool unmeasured(const char* what, std::uint16_t id) {
+    return fail(FormulonErrorCode::kIoXlsbUnknownRecord,
+                std::string("unmeasured xlsb pivot cache definition layout: ") + what, id);
+  }
+  using FieldReader::fail;
 
  private:
   std::vector<XlsbRecord> recs_;
   std::size_t pos_ = 0;
+
+  bool fail(FormulonErrorCode code, std::string message, std::uint16_t id) {
+    return fail(make_error(code, std::move(message), kContext + std::to_string(id)));
+  }
 };
 
-Expected<void, Error> ExpectConsumed(ByteSpan payload, std::uint16_t type) {
-  if (payload.size != 0U) {
-    return Corrupt("xlsb pivot cache definition record is longer than its layout", type);
-  }
-  return Expected<void, Error>::Ok();
-}
-
 /// Reads an 8-byte date; a short one refuses with the read error of the first field it cuts.
-Expected<pcd::Date, Error> ReadDate(ByteSpan& payload) {
+bool ReadDate(Records& recs, ByteSpan& payload, pcd::Date* out) {
   if (payload.size < kDateBytes) {
-    return read_out_of_range(payload.size < 4U ? 2U : 1U);
+    return recs.fail(read_out_of_range(payload.size < 4U ? 2U : 1U));
   }
   const std::uint8_t* const d = payload.data;
-  pcd::Date date;
+  pcd::Date& date = *out;
   date.year = load_u16(d);
   date.month = load_u16(d + 2);
   date.day = d[4];
@@ -218,27 +219,28 @@ Expected<pcd::Date, Error> ReadDate(ByteSpan& payload) {
   date.second = d[7];
   payload.data += kDateBytes;
   payload.size -= kDateBytes;
-  return date;
+  return true;
 }
 
 /// Reads the attribute block that ends a BrtPCDIAString / BrtPCDIAMissing / BrtPCDIANumber.
-Expected<std::uint8_t, Error> ReadItemAttributes(ByteSpan payload, std::uint16_t type) {
+bool ReadItemAttributes(Records& recs, ByteSpan payload, std::uint16_t type, std::uint8_t* out) {
   if (payload.size != kItemAttributeBytes) {
-    return Corrupt("xlsb pivot cache item attribute block has the wrong size", type);
+    return recs.corrupt("xlsb pivot cache item attribute block has the wrong size", type);
   }
   const std::uint8_t flags = payload.data[0];
   if ((flags & ~kItemKnownAttributes) != 0 || !AllZero(payload.data + 1, 5U)) {
-    return Unmeasured("shared item attribute bits", type);
+    return recs.unmeasured("shared item attribute bits", type);
   }
-  return flags;
+  *out = flags;
+  return true;
 }
 
 // BrtBeginPivotCacheDef: refreshedVersion, minRefreshableVersion, createdVersion (u8 each), flag byte,
 // missingItemsLimit (u32), refreshedDate (double), presence byte, recordCount (u32), refreshedBy and the
 // records relationship id (XLWideString each).
-Expected<void, Error> DecodeHeader(ByteSpan p, pcd::Document* doc) {
+bool DecodeHeader(Records& recs, ByteSpan p, pcd::Document* doc) {
   if (p.size < kCacheHeadBytes) {
-    return read_out_of_range(1U);
+    return recs.fail(read_out_of_range(1U));
   }
   doc->refreshed_version = p.data[0];
   doc->min_refreshable_version = p.data[1];
@@ -247,83 +249,86 @@ Expected<void, Error> DecodeHeader(ByteSpan p, pcd::Document* doc) {
   p.data += kCacheHeadBytes;
   p.size -= kCacheHeadBytes;
   if ((doc->flags & ~kCacheKnownFlags) != 0 || (doc->flags & pcd::kCacheEnableRefresh) == 0U) {
-    return Unmeasured("cache definition flag bits", kBeginPivotCacheDef);
+    return recs.unmeasured("cache definition flag bits", kBeginPivotCacheDef);
   }
   const bool save_data = (doc->flags & pcd::kCacheSaveData) != 0U;
   const bool invalid = (doc->flags & pcd::kCacheInvalid) != 0U;
-  ASSIGN_OR_RETURN(doc->missing_items_limit, read_u32(p));
-  ASSIGN_OR_RETURN(doc->refreshed_date, read_finite_double(p));
-  ASSIGN_OR_RETURN(const std::uint8_t presence, read_u8(p));
+  RETURN_IF_FALSE(recs.u32(p, &doc->missing_items_limit));
+  RETURN_IF_FALSE(recs.finite_double(p, &doc->refreshed_date));
+  std::uint8_t presence = 0;
+  RETURN_IF_FALSE(recs.u8(p, &presence));
   // A cache saved without its data names no records relationship; Excel's saves of one all carry a refreshedBy. An
   // invalid cache names its records here (a save that stopped at an unreadable record), in richInfo, or nowhere.
   const std::uint8_t rel_bits = presence & ~kCacheRefreshedByPresent;
   const bool rel_measured = rel_bits == (save_data && !invalid ? kCacheRecordsRelPresent : 0U) ||
                             (save_data && invalid && rel_bits == kCacheRecordsRelPresent);
   if (!rel_measured || (!save_data && (presence & kCacheRefreshedByPresent) == 0U)) {
-    return Unmeasured("cache definition records relationship against saveData", kBeginPivotCacheDef);
+    return recs.unmeasured("cache definition records relationship against saveData", kBeginPivotCacheDef);
   }
   const bool records_rel = rel_bits != 0U;
-  ASSIGN_OR_RETURN(doc->record_count, read_u32(p));
+  RETURN_IF_FALSE(recs.u32(p, &doc->record_count));
   if ((presence & kCacheRefreshedByPresent) != 0U) {
-    ASSIGN_OR_RETURN(std::string by, read_xlwidestring(p));
-    doc->refreshed_by = std::move(by);
+    RETURN_IF_FALSE(recs.xlwidestring(p, &doc->refreshed_by.emplace()));
   }
   if (records_rel) {
-    ASSIGN_OR_RETURN(doc->records_rel_id, read_xlwidestring(p));
+    RETURN_IF_FALSE(recs.xlwidestring(p, &doc->records_rel_id));
   }
   if (!doc->refreshed_by) {
     if (p.size != 0U && p.size != kNoRefreshedByTailSize) {
-      return Unmeasured("cache definition tail without refreshedBy", kBeginPivotCacheDef);
+      return recs.unmeasured("cache definition tail without refreshedBy", kBeginPivotCacheDef);
     }
     p.size = 0;
   }
-  return ExpectConsumed(p, kBeginPivotCacheDef);
+  return recs.consumed(p, kBeginPivotCacheDef);
 }
 
 // BrtBeginPCDSource (iSrcType u32, connectionId u32) around BrtBeginPCDSRange (three flag bytes, the sheet name,
 // then the name or the RfX range).
-Expected<void, Error> DecodeSource(Records& recs, pcd::WorksheetSource* source) {
-  ASSIGN_OR_RETURN(ByteSpan p, recs.expect(kBeginPCDSource));
-  ASSIGN_OR_RETURN(const std::uint32_t source_type, read_u32(p));
+bool DecodeSource(Records& recs, pcd::WorksheetSource* source) {
+  ByteSpan p;
+  RETURN_IF_FALSE(recs.expect(kBeginPCDSource, &p));
+  std::uint32_t source_type = 0;
+  RETURN_IF_FALSE(recs.u32(p, &source_type));
   if (source_type != kSourceWorksheet) {
-    return Unmeasured("non-worksheet cache source", kBeginPCDSource);
+    return recs.unmeasured("non-worksheet cache source", kBeginPCDSource);
   }
-  ASSIGN_OR_RETURN(source->connection_id, read_u32(p));
-  RETURN_IF_ERROR(ExpectConsumed(p, kBeginPCDSource));
+  RETURN_IF_FALSE(recs.u32(p, &source->connection_id));
+  RETURN_IF_FALSE(recs.consumed(p, kBeginPCDSource));
 
-  ASSIGN_OR_RETURN(ByteSpan range, recs.expect(kBeginPCDSRange));
+  ByteSpan range;
+  RETURN_IF_FALSE(recs.expect(kBeginPCDSRange, &range));
   if (range.size < kSRangeFlagBytes) {
-    return Corrupt("xlsb pivot cache source range truncated", kBeginPCDSRange);
+    return recs.corrupt("xlsb pivot cache source range truncated", kBeginPCDSRange);
   }
   const bool named = range.data[0] == kSRangeName;
   const bool has_sheet = range.data[2] == kSRangeSheet;
   if ((range.data[0] != 0U && !named) || range.data[1] != 0U || (range.data[2] != 0U && !has_sheet) ||
       (!named && !has_sheet)) {
-    return Unmeasured("cache source range flags (relationship id or a range with no sheet)", kBeginPCDSRange);
+    return recs.unmeasured("cache source range flags (relationship id or a range with no sheet)", kBeginPCDSRange);
   }
   range.data += kSRangeFlagBytes;
   range.size -= kSRangeFlagBytes;
   if (has_sheet) {
-    ASSIGN_OR_RETURN(source->sheet, read_xlwidestring(range));
+    RETURN_IF_FALSE(recs.xlwidestring(range, &source->sheet));
   }
   if (named) {
-    ASSIGN_OR_RETURN(source->name, read_xlwidestring(range));
+    RETURN_IF_FALSE(recs.xlwidestring(range, &source->name));
     if (source->name.empty()) {
-      return Corrupt("xlsb pivot cache source names an empty name", kBeginPCDSRange);
+      return recs.corrupt("xlsb pivot cache source names an empty name", kBeginPCDSRange);
     }
   } else {
-    ASSIGN_OR_RETURN(source->ref, read_rfx(range));
+    RETURN_IF_FALSE(recs.rfx(range, &source->ref));
   }
-  RETURN_IF_ERROR(ExpectConsumed(range, kBeginPCDSRange));
-  RETURN_IF_ERROR(recs.expect_end(kEndPCDSRange));
+  RETURN_IF_FALSE(recs.consumed(range, kBeginPCDSRange));
+  RETURN_IF_FALSE(recs.expect_end(kEndPCDSRange));
   return recs.expect_end(kEndPCDSource);
 }
 
 // BrtBeginPCDIRun: element type (u16), count (u32), then `count` doubles, XLWideStrings or 8-byte dates.
-Expected<pcd::ItemRun, Error> DecodeRun(ByteSpan p) {
-  pcd::ItemRun run;
+bool DecodeRun(Records& recs, ByteSpan p, pcd::ItemRun* out) {
+  pcd::ItemRun& run = *out;
   if (p.size < kRunHeadBytes) {
-    return read_out_of_range(p.size < 2U ? 2U : 4U);
+    return recs.fail(read_out_of_range(p.size < 2U ? 2U : 4U));
   }
   const std::uint16_t type = load_u16(p.data);
   const std::uint32_t count = load_u32(p.data + 2);
@@ -331,137 +336,136 @@ Expected<pcd::ItemRun, Error> DecodeRun(ByteSpan p) {
   p.size -= kRunHeadBytes;
   // Every element takes at least four bytes; reject a count the payload cannot hold before reserving.
   if (count > p.size / 4U) {
-    return Corrupt("xlsb pivot cache item run count exceeds its payload", kBeginPCDIRun);
+    return recs.corrupt("xlsb pivot cache item run count exceeds its payload", kBeginPCDIRun);
   }
   switch (type) {
     case static_cast<std::uint16_t>(pcd::RunType::kNumbers):
       run.type = pcd::RunType::kNumbers;
-      run.numbers.reserve(count);
-      for (std::uint32_t i = 0; i < count; ++i) {
-        ASSIGN_OR_RETURN(const double value, read_finite_double(p));
-        run.numbers.push_back(value);
+      run.numbers.resize(count);
+      for (double& value : run.numbers) {
+        RETURN_IF_FALSE(recs.finite_double(p, &value));
       }
       break;
     case static_cast<std::uint16_t>(pcd::RunType::kStrings):
       run.type = pcd::RunType::kStrings;
-      run.strings.reserve(count);
-      for (std::uint32_t i = 0; i < count; ++i) {
-        ASSIGN_OR_RETURN(std::string text, read_xlwidestring(p));
-        run.strings.push_back(std::move(text));
+      run.strings.resize(count);
+      for (std::string& value : run.strings) {
+        RETURN_IF_FALSE(recs.xlwidestring(p, &value));
       }
       break;
     case static_cast<std::uint16_t>(pcd::RunType::kDates):
       run.type = pcd::RunType::kDates;
-      run.dates.reserve(count);
-      for (std::uint32_t i = 0; i < count; ++i) {
-        ASSIGN_OR_RETURN(const pcd::Date date, ReadDate(p));
-        run.dates.push_back(date);
+      run.dates.resize(count);
+      for (pcd::Date& value : run.dates) {
+        RETURN_IF_FALSE(ReadDate(recs, p, &value));
       }
       break;
     default:
-      return Unmeasured("shared item run element type", kBeginPCDIRun);
+      return recs.unmeasured("shared item run element type", kBeginPCDIRun);
   }
-  RETURN_IF_ERROR(ExpectConsumed(p, kBeginPCDIRun));
-  return run;
+  return recs.consumed(p, kBeginPCDIRun);
 }
 
-Expected<pcd::Item, Error> DecodeItem(const XlsbRecord& rec) {
-  pcd::Item item;
+bool DecodeItem(Records& recs, const XlsbRecord& rec, pcd::Item* out) {
+  pcd::Item& item = *out;
   ByteSpan p = rec.payload;
   switch (rec.type) {
     case kPCDIString: {
       item.type = pcd::ItemType::kString;
-      ASSIGN_OR_RETURN(item.text, read_xlwidestring(p));
-      RETURN_IF_ERROR(ExpectConsumed(p, rec.type));
+      RETURN_IF_FALSE(recs.xlwidestring(p, &item.text));
+      RETURN_IF_FALSE(recs.consumed(p, rec.type));
       break;
     }
     case kPCDINumber: {
       item.type = pcd::ItemType::kNumber;
-      ASSIGN_OR_RETURN(item.number, read_finite_double(p));
-      RETURN_IF_ERROR(ExpectConsumed(p, rec.type));
+      RETURN_IF_FALSE(recs.finite_double(p, &item.number));
+      RETURN_IF_FALSE(recs.consumed(p, rec.type));
       break;
     }
     case kPCDIAString: {
       item.type = pcd::ItemType::kAttributedString;
-      ASSIGN_OR_RETURN(item.text, read_xlwidestring(p));
-      ASSIGN_OR_RETURN(item.attributes, ReadItemAttributes(p, rec.type));
+      RETURN_IF_FALSE(recs.xlwidestring(p, &item.text));
+      RETURN_IF_FALSE(ReadItemAttributes(recs, p, rec.type, &item.attributes));
       break;
     }
     case kPCDIAMissing: {
       item.type = pcd::ItemType::kAttributedMissing;
-      ASSIGN_OR_RETURN(item.attributes, ReadItemAttributes(p, rec.type));
+      RETURN_IF_FALSE(ReadItemAttributes(recs, p, rec.type, &item.attributes));
       break;
     }
     case kPCDIANumber: {
       item.type = pcd::ItemType::kAttributedNumber;
-      ASSIGN_OR_RETURN(item.number, read_finite_double(p));
-      ASSIGN_OR_RETURN(item.attributes, ReadItemAttributes(p, rec.type));
+      RETURN_IF_FALSE(recs.finite_double(p, &item.number));
+      RETURN_IF_FALSE(ReadItemAttributes(recs, p, rec.type, &item.attributes));
       break;
     }
     case kPCDIMissing:
       item.type = pcd::ItemType::kMissing;
-      RETURN_IF_ERROR(ExpectConsumed(p, rec.type));
+      RETURN_IF_FALSE(recs.consumed(p, rec.type));
       break;
     case kPCDIBoolean: {
       item.type = pcd::ItemType::kBoolean;
-      ASSIGN_OR_RETURN(const std::uint8_t flag, read_u8(p));
+      std::uint8_t flag = 0;
+      RETURN_IF_FALSE(recs.u8(p, &flag));
       if (flag > 1U) {
-        return Corrupt("xlsb pivot cache boolean item is neither 0 nor 1", rec.type);
+        return recs.corrupt("xlsb pivot cache boolean item is neither 0 nor 1", rec.type);
       }
       item.boolean = flag != 0U;
-      RETURN_IF_ERROR(ExpectConsumed(p, rec.type));
+      RETURN_IF_FALSE(recs.consumed(p, rec.type));
       break;
     }
     case kPCDIError: {
       item.type = pcd::ItemType::kError;
-      ASSIGN_OR_RETURN(item.error, read_u8(p));
-      RETURN_IF_ERROR(ExpectConsumed(p, rec.type));
+      RETURN_IF_FALSE(recs.u8(p, &item.error));
+      RETURN_IF_FALSE(recs.consumed(p, rec.type));
       break;
     }
     case kPCDIDatetime: {
       item.type = pcd::ItemType::kDate;
-      ASSIGN_OR_RETURN(item.date, ReadDate(p));
-      RETURN_IF_ERROR(ExpectConsumed(p, rec.type));
+      RETURN_IF_FALSE(ReadDate(recs, p, &item.date));
+      RETURN_IF_FALSE(recs.consumed(p, rec.type));
       break;
     }
     default:
-      return Unknown("xlsb pivot cache item table carries an unknown record", rec.type);
+      return recs.unknown("xlsb pivot cache item table carries an unknown record", rec.type);
   }
-  return item;
+  return true;
 }
 
 // BrtBeginPCDFAtbl: flags (u16), item count (u32), then min and max (double each) when kAtblMinMax is set.
-Expected<pcd::ItemTable, Error> DecodeItemTable(Records& recs) {
-  pcd::ItemTable table;
-  ASSIGN_OR_RETURN(ByteSpan p, recs.expect(kBeginPCDFAtbl));
-  ASSIGN_OR_RETURN(table.flags, read_u16(p));
+bool DecodeItemTable(Records& recs, pcd::ItemTable* out) {
+  pcd::ItemTable& table = *out;
+  ByteSpan p;
+  RETURN_IF_FALSE(recs.expect(kBeginPCDFAtbl, &p));
+  RETURN_IF_FALSE(recs.u16(p, &table.flags));
   if ((table.flags & ~kAtblKnownFlags) != 0 || (table.flags & pcd::kAtblAlways) == 0) {
-    return Unmeasured("shared items flag bits", kBeginPCDFAtbl);
+    return recs.unmeasured("shared items flag bits", kBeginPCDFAtbl);
   }
-  ASSIGN_OR_RETURN(const std::uint32_t count, read_u32(p));
+  std::uint32_t count = 0;
+  RETURN_IF_FALSE(recs.u32(p, &count));
   if ((table.flags & pcd::kAtblMinMax) != 0) {
-    ASSIGN_OR_RETURN(table.min, read_finite_double(p));
-    ASSIGN_OR_RETURN(table.max, read_finite_double(p));
+    RETURN_IF_FALSE(recs.finite_double(p, &table.min));
+    RETURN_IF_FALSE(recs.finite_double(p, &table.max));
   }
-  RETURN_IF_ERROR(ExpectConsumed(p, kBeginPCDFAtbl));
+  RETURN_IF_FALSE(recs.consumed(p, kBeginPCDFAtbl));
 
   while (!recs.done() && !recs.at(kEndPCDFAtbl)) {
     const XlsbRecord& rec = recs.take();
     pcd::ItemEntry entry;
     if (rec.type == kBeginPCDIRun) {
       entry.is_run = true;
-      ASSIGN_OR_RETURN(entry.run, DecodeRun(rec.payload));
-      RETURN_IF_ERROR(recs.expect_end(kEndPCDIRun));
+      RETURN_IF_FALSE(DecodeRun(recs, rec.payload, &entry.run));
+      RETURN_IF_FALSE(recs.expect_end(kEndPCDIRun));
     } else {
-      ASSIGN_OR_RETURN(entry.item, DecodeItem(rec));
+      RETURN_IF_FALSE(DecodeItem(recs, rec, &entry.item));
     }
     table.entries.push_back(std::move(entry));
   }
-  RETURN_IF_ERROR(recs.expect_end(kEndPCDFAtbl));
+  RETURN_IF_FALSE(recs.expect_end(kEndPCDFAtbl));
   if (table.item_count() != count) {
-    return Corrupt("xlsb pivot cache item count does not match its items", kBeginPCDFAtbl);
+    return recs.corrupt("xlsb pivot cache item count does not match its items", kBeginPCDFAtbl);
   }
-  return table;
+  return true;
 }
 
 bool IsGroupingRecord(std::uint16_t type) {
@@ -470,15 +474,16 @@ bool IsGroupingRecord(std::uint16_t type) {
 }
 
 // Reads a u32 byte count and that many bytes (a PivotParsedFormula's cce/rgce or cb/rgcb).
-Expected<std::vector<std::uint8_t>, Error> ReadCountedBytes(ByteSpan& p) {
-  ASSIGN_OR_RETURN(const std::uint32_t size, read_u32(p));
+bool ReadCountedBytes(Records& recs, ByteSpan& p, std::vector<std::uint8_t>* out) {
+  std::uint32_t size = 0;
+  RETURN_IF_FALSE(recs.u32(p, &size));
   if (p.size < size) {
-    return Corrupt("xlsb pivot cache field formula truncated", kBeginPCDField);
+    return recs.corrupt("xlsb pivot cache field formula truncated", kBeginPCDField);
   }
-  std::vector<std::uint8_t> out(p.data, p.data + size);
+  out->assign(p.data, p.data + size);
   p.data += size;
   p.size -= size;
-  return out;
+  return true;
 }
 
 bool IsCalcItemRecord(std::uint16_t type) {
@@ -488,11 +493,12 @@ bool IsCalcItemRecord(std::uint16_t type) {
 // BrtBeginPCDField: flag byte, formula byte, numFmtId (u16), 16 zero bytes, name (XLWideString), the caption
 // (XLWideString) when kFieldCaption is set, then for a calculated field its PivotParsedFormula (cce u32, rgce, cb
 // u32, rgcb).
-Expected<pcd::Field, Error> DecodeField(Records& recs) {
-  pcd::Field field;
-  ASSIGN_OR_RETURN(ByteSpan p, recs.expect(kBeginPCDField));
+bool DecodeField(Records& recs, pcd::Field* out) {
+  pcd::Field& field = *out;
+  ByteSpan p;
+  RETURN_IF_FALSE(recs.expect(kBeginPCDField, &p));
   if (p.size < kFieldHeadBytes) {
-    return read_out_of_range(p.size < 2U ? 1U : 2U);
+    return recs.fail(read_out_of_range(p.size < 2U ? 1U : 2U));
   }
   field.flags = p.data[0];
   const std::uint8_t formula = p.data[1];
@@ -500,35 +506,35 @@ Expected<pcd::Field, Error> DecodeField(Records& recs) {
   p.data += kFieldHeadBytes;
   p.size -= kFieldHeadBytes;
   if (p.size < kFieldReservedBytes) {
-    return Corrupt("xlsb pivot cache field header truncated", kBeginPCDField);
+    return recs.corrupt("xlsb pivot cache field header truncated", kBeginPCDField);
   }
   // A calculated field is never a database field.
   const bool calculated = formula == pcd::kFieldFormula && field.flags == 0U;
   if ((field.flags & ~(pcd::kFieldDatabase | pcd::kFieldCaption)) != 0 || (formula != 0U && !calculated) ||
       !AllZero(p.data, kFieldReservedBytes)) {
-    return Unmeasured("cache field header bits (SQL type, server field)", kBeginPCDField);
+    return recs.unmeasured("cache field header bits (SQL type, server field)", kBeginPCDField);
   }
   p.data += kFieldReservedBytes;
   p.size -= kFieldReservedBytes;
-  ASSIGN_OR_RETURN(field.name, read_xlwidestring(p));
+  RETURN_IF_FALSE(recs.xlwidestring(p, &field.name));
   if ((field.flags & pcd::kFieldCaption) != 0U) {
-    ASSIGN_OR_RETURN(field.caption, read_xlwidestring(p));
+    RETURN_IF_FALSE(recs.xlwidestring(p, &field.caption.emplace()));
   }
   if (calculated) {
-    ASSIGN_OR_RETURN(field.formula_rgce, ReadCountedBytes(p));
-    ASSIGN_OR_RETURN(field.formula_rgcb, ReadCountedBytes(p));
+    RETURN_IF_FALSE(ReadCountedBytes(recs, p, &field.formula_rgce.emplace()));
+    RETURN_IF_FALSE(ReadCountedBytes(recs, p, &field.formula_rgcb));
   }
   if (p.size != 0U) {
-    return Unmeasured("cache field header tail after the name", kBeginPCDField);
+    return recs.unmeasured("cache field header tail after the name", kBeginPCDField);
   }
 
   if (recs.at(kBeginPCDFAtbl)) {
-    ASSIGN_OR_RETURN(field.items, DecodeItemTable(recs));
+    RETURN_IF_FALSE(DecodeItemTable(recs, &field.items.emplace()));
   }
   if (recs.at(kBeginPCDFGroup)) {
     while (!recs.done() && !recs.at(kEndPCDField)) {
       if (!IsGroupingRecord(recs.peek().type)) {
-        return Unknown("xlsb pivot cache field grouping carries an unknown record", recs.peek().type);
+        return recs.unknown("xlsb pivot cache field grouping carries an unknown record", recs.peek().type);
       }
       field.grouping.push_back(ToRaw(recs.take()));
     }
@@ -537,7 +543,7 @@ Expected<pcd::Field, Error> DecodeField(Records& recs) {
     while (!recs.done()) {
       const std::uint16_t type = recs.peek().type;
       if (!IsCalcItemRecord(type)) {
-        return Unknown("xlsb pivot cache field names carry an unknown record", type);
+        return recs.unknown("xlsb pivot cache field names carry an unknown record", type);
       }
       field.names.push_back(ToRaw(recs.take()));
       if (type == kEndPNames) {
@@ -545,74 +551,81 @@ Expected<pcd::Field, Error> DecodeField(Records& recs) {
       }
     }
   }
-  RETURN_IF_ERROR(recs.expect_end(kEndPCDField));
-  return field;
+  return recs.expect_end(kEndPCDField);
 }
 
 // The calculated-item block, from BrtBeginPCDCalcItems through its BrtEndPCDCalcItems.
-Expected<void, Error> DecodeCalcItems(Records& recs, std::vector<RawRecord>* out) {
+bool DecodeCalcItems(Records& recs, std::vector<RawRecord>* out) {
   while (!recs.done()) {
     const std::uint16_t type = recs.peek().type;
     if (!IsCalcItemRecord(type)) {
-      return Unknown("xlsb pivot cache calculated items carry an unknown record", type);
+      return recs.unknown("xlsb pivot cache calculated items carry an unknown record", type);
     }
     out->push_back(ToRaw(recs.take()));
     if (type == kEndPCDCalcItems) {
-      return Expected<void, Error>::Ok();
+      return true;
     }
   }
-  return Corrupt("xlsb pivot cache calculated items are not closed", kBeginPCDCalcItems);
+  return recs.corrupt("xlsb pivot cache calculated items are not closed", kBeginPCDCalcItems);
 }
 
-// BrtFRTBegin (version) + `type` + BrtFRTEnd; returns the wrapped record's payload.
-Expected<ByteSpan, Error> DecodeFrt(Records& recs, std::uint16_t type, const std::uint8_t* version,
-                                    std::size_t version_size) {
-  ASSIGN_OR_RETURN(const ByteSpan begin, recs.expect(kFrtBegin));
+// BrtFRTBegin (version) + `type` + BrtFRTEnd; `*payload` is the wrapped record's.
+bool DecodeFrt(Records& recs, std::uint16_t type, const std::uint8_t* version, std::size_t version_size,
+               ByteSpan* payload) {
+  ByteSpan begin;
+  RETURN_IF_FALSE(recs.expect(kFrtBegin, &begin));
   if (!Equals(begin, version, version_size)) {
-    return Unmeasured("future-record version", type);
+    return recs.unmeasured("future-record version", type);
   }
-  return recs.expect(type);
+  return recs.expect(type, payload);
 }
 
 // The version-info block in its own BrtFRTBegin/End: one or more feature records, each text kept whatever it says.
-Expected<void, Error> DecodeVersionInfo(Records& recs, pcd::Document* doc) {
-  ASSIGN_OR_RETURN(const ByteSpan begin,
-                   DecodeFrt(recs, kBeginPCDVersionInfo, kVersionInfoFrtVersion.data(), kVersionInfoFrtVersion.size()));
-  RETURN_IF_ERROR(ExpectConsumed(begin, kBeginPCDVersionInfo));
+bool DecodeVersionInfo(Records& recs, pcd::Document* doc) {
+  ByteSpan begin;
+  RETURN_IF_FALSE(
+      DecodeFrt(recs, kBeginPCDVersionInfo, kVersionInfoFrtVersion.data(), kVersionInfoFrtVersion.size(), &begin));
+  RETURN_IF_FALSE(recs.consumed(begin, kBeginPCDVersionInfo));
   do {
-    ASSIGN_OR_RETURN(ByteSpan feature, recs.expect(kVersionInfoFeature));
-    ASSIGN_OR_RETURN(const std::uint32_t feature_reserved, read_u32(feature));
-    ASSIGN_OR_RETURN(std::string text, read_xlwidestring(feature));
-    RETURN_IF_ERROR(ExpectConsumed(feature, kVersionInfoFeature));
+    ByteSpan feature;
+    RETURN_IF_FALSE(recs.expect(kVersionInfoFeature, &feature));
+    std::uint32_t feature_reserved = 0;
+    RETURN_IF_FALSE(recs.u32(feature, &feature_reserved));
+    std::string text;
+    RETURN_IF_FALSE(recs.xlwidestring(feature, &text));
+    RETURN_IF_FALSE(recs.consumed(feature, kVersionInfoFeature));
     if (feature_reserved != 0U) {
-      return Unmeasured("cache lastRefreshFeature layout", kVersionInfoFeature);
+      return recs.unmeasured("cache lastRefreshFeature layout", kVersionInfoFeature);
     }
     doc->last_refresh_features.push_back(std::move(text));
   } while (recs.at(kVersionInfoFeature));
-  RETURN_IF_ERROR(recs.expect_end(kEndPCDVersionInfo));
+  RETURN_IF_FALSE(recs.expect_end(kEndPCDVersionInfo));
   return recs.expect_end(kFrtEnd);
 }
 
 // The richInfo block in its own BrtFRTBegin/End.
-Expected<void, Error> DecodeRichInfo(Records& recs, pcd::Document* doc) {
-  ASSIGN_OR_RETURN(ByteSpan p, DecodeFrt(recs, kPCDRichInfo, kRichInfoFrtVersion, sizeof(kRichInfoFrtVersion)));
-  ASSIGN_OR_RETURN(const std::uint32_t reserved, read_u32(p));
+bool DecodeRichInfo(Records& recs, pcd::Document* doc) {
+  ByteSpan p;
+  RETURN_IF_FALSE(DecodeFrt(recs, kPCDRichInfo, kRichInfoFrtVersion, sizeof(kRichInfoFrtVersion), &p));
+  std::uint32_t reserved = 0;
+  RETURN_IF_FALSE(recs.u32(p, &reserved));
   if (reserved != 0U || p.size < kGuidBytes) {
-    return Unmeasured("cache richInfo layout", kPCDRichInfo);
+    return recs.unmeasured("cache richInfo layout", kPCDRichInfo);
   }
   pcd::RichInfo rich;
   std::copy(p.data, p.data + kGuidBytes, rich.cache_guid.begin());
   p.data += kGuidBytes;
   p.size -= kGuidBytes;
-  ASSIGN_OR_RETURN(const std::uint8_t flags, read_u8(p));
+  std::uint8_t flags = 0;
+  RETURN_IF_FALSE(recs.u8(p, &flags));
   if (flags != kRichInfoIgnoreInvalidCache) {
-    return Unmeasured("cache richInfo flags", kPCDRichInfo);
+    return recs.unmeasured("cache richInfo flags", kPCDRichInfo);
   }
-  ASSIGN_OR_RETURN(rich.records_rel_id, read_xlwidestring(p));
-  RETURN_IF_ERROR(ExpectConsumed(p, kPCDRichInfo));
-  RETURN_IF_ERROR(recs.expect_end(kFrtEnd));
+  RETURN_IF_FALSE(recs.xlwidestring(p, &rich.records_rel_id));
+  RETURN_IF_FALSE(recs.consumed(p, kPCDRichInfo));
+  RETURN_IF_FALSE(recs.expect_end(kFrtEnd));
   doc->rich = std::move(rich);
-  return Expected<void, Error>::Ok();
+  return true;
 }
 
 void EmitDate(std::vector<std::uint8_t>& dst, const pcd::Date& date) {
@@ -732,6 +745,86 @@ void EmitField(std::vector<std::uint8_t>& dst, const pcd::Field& field) {
   emit_empty_record(dst, kEndPCDField);
 }
 
+// The whole part, from the revision-uid wrapper through BrtEndPivotCacheDef.
+bool DecodeDocument(Records& recs, pcd::Document* doc) {
+  if (recs.at(kAcBegin)) {
+    ByteSpan ac;
+    RETURN_IF_FALSE(recs.expect(kAcBegin, &ac));
+    if (!is_acuid_begin(ac)) {
+      return recs.unmeasured("revision-uid wrapper version", kAcBegin);
+    }
+    ByteSpan uid;
+    RETURN_IF_FALSE(recs.expect(kUid, &uid));
+    if (uid.size != kGuidBytes) {
+      return recs.corrupt("xlsb pivot cache uid is not a GUID", kUid);
+    }
+    std::array<std::uint8_t, kGuidBytes> guid{};
+    std::copy(uid.data, uid.data + kGuidBytes, guid.begin());
+    doc->uid = guid;
+    RETURN_IF_FALSE(recs.expect_end(kAcEnd));
+  }
+
+  ByteSpan header;
+  RETURN_IF_FALSE(recs.expect(kBeginPivotCacheDef, &header));
+  RETURN_IF_FALSE(DecodeHeader(recs, header, doc));
+  RETURN_IF_FALSE(DecodeSource(recs, &doc->source));
+
+  ByteSpan fields;
+  RETURN_IF_FALSE(recs.expect(kBeginPCDFields, &fields));
+  std::uint32_t field_count = 0;
+  RETURN_IF_FALSE(recs.u32(fields, &field_count));
+  RETURN_IF_FALSE(recs.consumed(fields, kBeginPCDFields));
+  while (!recs.done() && !recs.at(kEndPCDFields)) {
+    pcd::Field field;
+    RETURN_IF_FALSE(DecodeField(recs, &field));
+    doc->fields.push_back(std::move(field));
+  }
+  RETURN_IF_FALSE(recs.expect_end(kEndPCDFields));
+  if (doc->fields.size() != field_count) {
+    return recs.corrupt("xlsb pivot cache field count does not match its fields", kBeginPCDFields);
+  }
+
+  if (recs.at(kBeginPCDCalcItems)) {
+    RETURN_IF_FALSE(DecodeCalcItems(recs, &doc->calculated_items));
+  }
+  if (recs.at(kFrtBegin, kBeginPCD14)) {
+    ByteSpan pcd14;
+    RETURN_IF_FALSE(DecodeFrt(recs, kBeginPCD14, kPcd14FrtVersion, sizeof(kPcd14FrtVersion), &pcd14));
+    if (pcd14.size != kPcd14Bytes || !AllZero(pcd14.data, kPcd14Bytes)) {
+      return recs.unmeasured("x14 cache definition attributes", kBeginPCD14);
+    }
+    RETURN_IF_FALSE(recs.expect_end(kEndPCD14));
+    RETURN_IF_FALSE(recs.expect_end(kFrtEnd));
+    doc->has_pcd14 = true;
+  }
+  if (recs.at(kFrtBegin, kBeginPCDVersionInfo)) {
+    RETURN_IF_FALSE(DecodeVersionInfo(recs, doc));
+  }
+  if (recs.at(kFrtBegin, kPCDRichInfo)) {
+    RETURN_IF_FALSE(DecodeRichInfo(recs, doc));
+  }
+  // A cache saved invalid is one with saved records; with rich records it names them only in richInfo.
+  if (((doc->flags & pcd::kCacheInvalid) != 0U && (doc->flags & pcd::kCacheSaveData) == 0U) ||
+      (doc->rich.has_value() && ((doc->flags & pcd::kCacheInvalid) == 0U || !doc->records_rel_id.empty()))) {
+    return recs.unmeasured("cache definition invalid flag against richInfo", kBeginPivotCacheDef);
+  }
+  if (recs.at(kFrtBegin, kDataSourceClean)) {
+    ByteSpan clean;
+    RETURN_IF_FALSE(
+        DecodeFrt(recs, kDataSourceClean, kDataSourceCleanFrtVersion, sizeof(kDataSourceCleanFrtVersion), &clean));
+    if (clean.size != 1U) {
+      return recs.corrupt("xlsb pivot cache dataSourceClean is not one byte", kDataSourceClean);
+    }
+    doc->data_source_clean = clean.data[0];
+    RETURN_IF_FALSE(recs.expect_end(kFrtEnd));
+  }
+  RETURN_IF_FALSE(recs.expect_end(kEndPivotCacheDef));
+  if (!recs.done()) {
+    return recs.unknown("xlsb pivot cache definition has records after its end", recs.peek().type);
+  }
+  return true;
+}
+
 }  // namespace
 
 Expected<pivot_cache_definition::Document, Error> decode_pivot_cache_definition(ByteSpan bytes) {
@@ -742,73 +835,8 @@ Expected<pivot_cache_definition::Document, Error> decode_pivot_cache_definition(
   }
   Records recs(std::move(framed));
   pcd::Document doc;
-
-  if (recs.at(kAcBegin)) {
-    ASSIGN_OR_RETURN(const ByteSpan ac, recs.expect(kAcBegin));
-    if (!is_acuid_begin(ac)) {
-      return Unmeasured("revision-uid wrapper version", kAcBegin);
-    }
-    ASSIGN_OR_RETURN(const ByteSpan uid, recs.expect(kUid));
-    if (uid.size != kGuidBytes) {
-      return Corrupt("xlsb pivot cache uid is not a GUID", kUid);
-    }
-    std::array<std::uint8_t, kGuidBytes> guid{};
-    std::copy(uid.data, uid.data + kGuidBytes, guid.begin());
-    doc.uid = guid;
-    RETURN_IF_ERROR(recs.expect_end(kAcEnd));
-  }
-
-  ASSIGN_OR_RETURN(const ByteSpan header, recs.expect(kBeginPivotCacheDef));
-  RETURN_IF_ERROR(DecodeHeader(header, &doc));
-  RETURN_IF_ERROR(DecodeSource(recs, &doc.source));
-
-  ASSIGN_OR_RETURN(ByteSpan fields, recs.expect(kBeginPCDFields));
-  ASSIGN_OR_RETURN(const std::uint32_t field_count, read_u32(fields));
-  RETURN_IF_ERROR(ExpectConsumed(fields, kBeginPCDFields));
-  while (!recs.done() && !recs.at(kEndPCDFields)) {
-    ASSIGN_OR_RETURN(pcd::Field field, DecodeField(recs));
-    doc.fields.push_back(std::move(field));
-  }
-  RETURN_IF_ERROR(recs.expect_end(kEndPCDFields));
-  if (doc.fields.size() != field_count) {
-    return Corrupt("xlsb pivot cache field count does not match its fields", kBeginPCDFields);
-  }
-
-  if (recs.at(kBeginPCDCalcItems)) {
-    RETURN_IF_ERROR(DecodeCalcItems(recs, &doc.calculated_items));
-  }
-  if (recs.at(kFrtBegin, kBeginPCD14)) {
-    ASSIGN_OR_RETURN(const ByteSpan pcd14, DecodeFrt(recs, kBeginPCD14, kPcd14FrtVersion, sizeof(kPcd14FrtVersion)));
-    if (pcd14.size != kPcd14Bytes || !AllZero(pcd14.data, kPcd14Bytes)) {
-      return Unmeasured("x14 cache definition attributes", kBeginPCD14);
-    }
-    RETURN_IF_ERROR(recs.expect_end(kEndPCD14));
-    RETURN_IF_ERROR(recs.expect_end(kFrtEnd));
-    doc.has_pcd14 = true;
-  }
-  if (recs.at(kFrtBegin, kBeginPCDVersionInfo)) {
-    RETURN_IF_ERROR(DecodeVersionInfo(recs, &doc));
-  }
-  if (recs.at(kFrtBegin, kPCDRichInfo)) {
-    RETURN_IF_ERROR(DecodeRichInfo(recs, &doc));
-  }
-  // A cache saved invalid is one with saved records; with rich records it names them only in richInfo.
-  if (((doc.flags & pcd::kCacheInvalid) != 0U && (doc.flags & pcd::kCacheSaveData) == 0U) ||
-      (doc.rich.has_value() && ((doc.flags & pcd::kCacheInvalid) == 0U || !doc.records_rel_id.empty()))) {
-    return Unmeasured("cache definition invalid flag against richInfo", kBeginPivotCacheDef);
-  }
-  if (recs.at(kFrtBegin, kDataSourceClean)) {
-    ASSIGN_OR_RETURN(const ByteSpan clean,
-                     DecodeFrt(recs, kDataSourceClean, kDataSourceCleanFrtVersion, sizeof(kDataSourceCleanFrtVersion)));
-    if (clean.size != 1U) {
-      return Corrupt("xlsb pivot cache dataSourceClean is not one byte", kDataSourceClean);
-    }
-    doc.data_source_clean = clean.data[0];
-    RETURN_IF_ERROR(recs.expect_end(kFrtEnd));
-  }
-  RETURN_IF_ERROR(recs.expect_end(kEndPivotCacheDef));
-  if (!recs.done()) {
-    return Unknown("xlsb pivot cache definition has records after its end", recs.peek().type);
+  if (!DecodeDocument(recs, &doc)) {
+    return recs.take_error();
   }
   return doc;
 }

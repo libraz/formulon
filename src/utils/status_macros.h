@@ -44,6 +44,14 @@
     }                                       \
   } while (0)
 
+/// Returns false when `expr` is false: a step of a walk that stores its error aside.
+#define RETURN_IF_FALSE(expr) \
+  do {                        \
+    if (!(expr)) {            \
+      return false;           \
+    }                         \
+  } while (0)
+
 /// As RETURN_IF_ERROR, but returns `wrap(error)` from the enclosing function.
 #define RETURN_IF_ERROR_WITH(expr, wrap)          \
   do {                                            \
