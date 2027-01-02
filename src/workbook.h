@@ -42,6 +42,7 @@
 #include "utils/date_time.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/function_ref.h"
 #include "utils/text_ops.h"
 #include "value.h"
 
@@ -3028,10 +3029,11 @@ class Workbook {
   // The data-table step of `recalc()` / `recalc_parallel()`.
   Expected<void, Error> recalc_data_tables_after_pass(bool evaluated_any, const eval::FunctionRegistry& registry);
   // What follows a first recalc pass: data tables, then bounded extra passes (`again`) while blocked reports settle.
-  template <typename Again>
   Expected<void, Error> settle_after_pass(CyclePass pass, bool had_dirty, std::size_t blocked,
                                           std::uint64_t cells_evaluated, const eval::FunctionRegistry& registry,
-                                          Again&& again);
+                                          FunctionRef<Expected<void, Error>()> again);
+  // One more serial pass over what a step made dirty, without running iterative cycles again; its counts are dropped.
+  Expected<void, Error> recalc_follow_up(const eval::FunctionRegistry& registry);
   // `settle_pivot_refresh_on_load` once a refresh is pending.
   void refresh_pivot_caches_pending_on_load(const eval::FunctionRegistry& registry);
   Expected<void, Error> compute_data_tables(const eval::FunctionRegistry& registry);

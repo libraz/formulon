@@ -292,30 +292,22 @@ Expected<TableResult, Error> compute_table(Workbook& wb, std::size_t sheet_index
     if (status && !restored_row) {
       status = std::move(restored_row);
     }
-  } else if (needs_col_in) {
-    InputCell cell(wb, sheet_index, col_in);
-    for (std::uint32_t i = 0; i < rows && status; ++i) {
-      status = cell.set(left_values[i]);
-      if (status) {
-        status = settle_substituted();
-      }
-      for (std::uint32_t j = 0; j < cols && status; ++j) {
-        at(i, j) = read_result(sheet, top, ref.first_col + j);
-      }
-    }
-    auto restored = cell.restore();
-    if (status && !restored) {
-      status = std::move(restored);
-    }
   } else {
-    InputCell cell(wb, sheet_index, row_in);
-    for (std::uint32_t j = 0; j < cols && status; ++j) {
-      status = cell.set(top_values[j]);
+    // One input: each value of its header line fills the line of results across from it.
+    InputCell cell(wb, sheet_index, needs_col_in ? col_in : row_in);
+    const std::vector<OwnedValue>& values = needs_col_in ? left_values : top_values;
+    const std::uint32_t across = needs_col_in ? cols : rows;
+    for (std::uint32_t line = 0; line < values.size() && status; ++line) {
+      status = cell.set(values[line]);
       if (status) {
         status = settle_substituted();
       }
-      for (std::uint32_t i = 0; i < rows && status; ++i) {
-        at(i, j) = read_result(sheet, ref.first_row + i, left);
+      for (std::uint32_t k = 0; k < across && status; ++k) {
+        if (needs_col_in) {
+          at(line, k) = read_result(sheet, top, ref.first_col + k);
+        } else {
+          at(k, line) = read_result(sheet, ref.first_row + k, left);
+        }
       }
     }
     auto restored = cell.restore();
@@ -488,13 +480,7 @@ Expected<void, Error> Workbook::compute_data_tables(const eval::FunctionRegistry
       tables.push_back(OwedTable{sheet_index, table, true});
     }
   }
-  const auto settle = [&]() -> Expected<void, Error> {
-    auto settled = engine_->recalc(*this, registry, CyclePass::kSkip);
-    if (!settled) {
-      return std::move(settled.error());
-    }
-    return Expected<void, Error>::Ok();
-  };
+  const auto settle = [&] { return recalc_follow_up(registry); };
   bool wrote = false;
   ResourceBudget passes(kMaxDataTableRecalcPasses, "data_table_passes");
   // A table computation is transient: cycle cells end at their pre-computation values.

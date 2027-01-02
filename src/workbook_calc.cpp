@@ -336,10 +336,17 @@ Expected<eval::RecalcStats, Error> Workbook::recalc(const eval::FunctionRegistry
   return stats;
 }
 
-template <typename Again>
+Expected<void, Error> Workbook::recalc_follow_up(const eval::FunctionRegistry& registry) {
+  auto result = engine_->recalc(*this, registry, CyclePass::kSkip);
+  if (!result) {
+    return std::move(result.error());
+  }
+  return {};
+}
+
 Expected<void, Error> Workbook::settle_after_pass(CyclePass pass, bool had_dirty, std::size_t blocked,
                                                   std::uint64_t cells_evaluated, const eval::FunctionRegistry& registry,
-                                                  Again&& again) {
+                                                  FunctionRef<Expected<void, Error>()> again) {
   // An aborted solve ends calculation for the call: no follow-up rounds, and the data tables stay owed.
   const auto aborted = [&]() {
     if (!engine_->progress_aborted()) {
@@ -378,14 +385,8 @@ Expected<eval::RecalcStats, Error> Workbook::recalc_impl(const eval::FunctionReg
   if (!result) {
     return result;
   }
-  RETURN_IF_ERROR(settle_after_pass(pass, had_dirty, blocked, result.value().cells_evaluated, registry,
-                                    [&]() -> Expected<void, Error> {
-                                      auto again = engine_->recalc(*this, registry, CyclePass::kSkip);
-                                      if (!again) {
-                                        return std::move(again.error());
-                                      }
-                                      return {};
-                                    }));
+  const auto again = [&] { return recalc_follow_up(registry); };
+  RETURN_IF_ERROR(settle_after_pass(pass, had_dirty, blocked, result.value().cells_evaluated, registry, again));
   return result;
 }
 
@@ -422,10 +423,10 @@ Expected<void, Error> Workbook::recalc_parallel_impl(const eval::FunctionRegistr
   const bool had_dirty = has_dirty_cells();
   const std::size_t blocked = blocked_pivot_count();
   RETURN_IF_ERROR(eval::recalc_parallel_impl(*this, registry, cfg, &stats, *engine_, pass));
-  return settle_after_pass(pass, had_dirty, blocked, stats.cells_evaluated, registry, [&]() -> Expected<void, Error> {
-    eval::SchedulerStats again;
-    return eval::recalc_parallel_impl(*this, registry, cfg, &again, *engine_, CyclePass::kSkip);
-  });
+  const auto again = [&] {
+    return eval::recalc_parallel_impl(*this, registry, cfg, nullptr, *engine_, CyclePass::kSkip);
+  };
+  return settle_after_pass(pass, had_dirty, blocked, stats.cells_evaluated, registry, again);
 }
 
 Expected<eval::RecalcStats, Error> Workbook::recalc_full(const eval::FunctionRegistry& registry) {
