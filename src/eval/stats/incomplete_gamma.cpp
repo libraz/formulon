@@ -12,6 +12,7 @@
 #include "eval/excel_math.h"
 #include "eval/stats/flushed_ops.h"
 #include "eval/stats/horner.h"
+#include "eval/stats/lentz.h"
 #include "eval/stats/numeric_constants.h"
 #include "eval/stats/special_functions.h"
 #include "utils/elementary_math.h"
@@ -195,16 +196,7 @@ double continued_fraction_upper(double a, double x) noexcept {
   double an = a;
   bool odd = false;
   for (int it = 0; it < kMaxTerms; ++it) {
-    d = b + mul(an, d);
-    if (d == 0.0) {
-      d = kLentzTiny;
-    }
-    d = div(1.0, d);
-    c = b + div(an, c);
-    if (c == 0.0) {
-      c = kLentzTiny;
-    }
-    const double delta = mul(c, d);
+    const double delta = lentz_step(an, b, &c, &d);
     f = mul(f, delta);
     if (std::fabs(delta - 1.0) < kCfTol) {
       return mul(f, d0);
@@ -233,16 +225,7 @@ double continued_fraction_lower(double a, double x) noexcept {
   double b = a;
   const double nx = 0.0 - x;
   for (int it = 0; it < kMaxTerms; ++it) {
-    d = b + mul(an, d);
-    if (d == 0.0) {
-      d = kLentzTiny;
-    }
-    d = div(1.0, d);
-    c = b + div(an, c);
-    if (c == 0.0) {
-      c = kLentzTiny;
-    }
-    const double delta = mul(c, d);
+    const double delta = lentz_step(an, b, &c, &d);
     f = mul(f, delta);
     if (std::fabs(delta - 1.0) < kCfTol) {
       return mul(f, pre);

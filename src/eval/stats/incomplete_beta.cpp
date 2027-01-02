@@ -13,6 +13,7 @@
 #include "eval/stats/flushed_ops.h"
 #include "eval/stats/horner.h"
 #include "eval/stats/incomplete_gamma.h"
+#include "eval/stats/lentz.h"
 #include "eval/stats/numeric_constants.h"
 #include "eval/stats/special_functions.h"
 #include "utils/elementary_math.h"
@@ -210,16 +211,7 @@ double continued_fraction(double a, double b, double x, double y) noexcept {
   const double cc = lam + 1.0;
   double bn = mul(div(a, a + 1.0), cc);
   for (int it = 0; it < kMaxTerms; ++it) {
-    d = mul(an, d) + bn;
-    if (d == 0.0) {
-      d = kLentzTiny;
-    }
-    c = div(an, c) + bn;
-    if (c == 0.0) {
-      c = kLentzTiny;
-    }
-    d = div(1.0, d);
-    const double delta = mul(c, d);
+    const double delta = lentz_step(an, bn, &c, &d);
     m += 1.0;
     f = mul(f, delta);
     if (bits_of(std::fabs(delta - 1.0)) < kBfracTolBits) {
