@@ -112,30 +112,18 @@ bool extract_topleft_ref(const parser::AstNode& ref_node, Arena& arena, const Fu
   // lhs to get a normalised rectangle. For a RangeOp we also resolve the
   // rhs and union the rectangles so the top-left is the min(row,col)
   // pair, matching Excel's "top-left of the supplied range" rule.
-  if (k == parser::NodeKind::Ref) {
-    std::string_view sheet;
+  if (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp) {
     std::uint32_t top = 0;
     std::uint32_t left = 0;
     std::uint32_t bottom = 0;
     std::uint32_t right = 0;
     ErrorCode err = ErrorCode::Ref;
-    if (!resolve_range_endpoint(ref_node, arena, registry, ctx, &sheet, &top, &left, &bottom, &right, &err)) {
-      *out_err = Value::error(err);
-      return false;
-    }
-    *out_row = top;
-    *out_col = left;
-    *out_sheet = sheet;
-    return true;
-  }
-  if (k == parser::NodeKind::RangeOp) {
-    std::uint32_t top = 0;
-    std::uint32_t left = 0;
-    std::uint32_t bottom = 0;
-    std::uint32_t right = 0;
-    ErrorCode err = ErrorCode::Ref;
-    if (!resolve_range_endpoints(ref_node, arena, registry, ctx, out_sheet, &top, &left, &bottom, &right, &err,
-                                 EndpointRead::kKindOnly)) {
+    const bool resolved =
+        k == parser::NodeKind::Ref
+            ? resolve_range_endpoint(ref_node, arena, registry, ctx, out_sheet, &top, &left, &bottom, &right, &err)
+            : resolve_range_endpoints(ref_node, arena, registry, ctx, out_sheet, &top, &left, &bottom, &right, &err,
+                                      EndpointRead::kKindOnly);
+    if (!resolved) {
       *out_err = Value::error(err);
       return false;
     }
@@ -486,31 +474,10 @@ Value eval_cell_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   const CellKeyInfo* const key_info = find_cell_key(info_text);
   const CellKey key = key_info != nullptr ? key_info->key : CellKey::kUnknown;
 
-  // Reference-dependent protection query: reads the referenced cell's xf
-  // `locked` flag. Resolves the top-left (or the formula cell for the
-  // one-argument form) like the address / row / col keys below.
-  if (key == CellKey::kProtect) {
-    std::uint32_t row = 0;
-    std::uint32_t col = 0;
-    std::string_view sheet;
-    Value early_result = Value::blank();
-    if (!resolve_topleft_or_formula_cell(call, arena, registry, ctx.without_area_reads(), &row, &col, &sheet,
-                                         &early_result)) {
-      // The one-argument form with no bound formula cell (ad-hoc CLI eval)
-      // has no cell to inspect; default to locked (the schema default).
-      // The two-argument form propagates a reference-side error.
-      if (call.as_call_arity() == 1U) {
-        return Value::number(1.0);
-      }
-      return early_result;
-    }
-    return resolve_cell_locked(sheet, row, col, ctx);
-  }
-
-  // Reference-dependent keys: address / col / row / contents / type / width / color / prefix / format / parentheses.
+  // Reference-dependent keys: every key but filename.
   // Resolve the top-left first so any reference-side error propagates
   // before we branch on the key.
-  if (key != CellKey::kUnknown && key != CellKey::kProtect && key != CellKey::kFilename) {
+  if (key != CellKey::kUnknown && key != CellKey::kFilename) {
     std::uint32_t row = 0;
     std::uint32_t col = 0;
     std::string_view sheet;
@@ -518,12 +485,16 @@ Value eval_cell_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
     const bool reads_value = key_info->reads_value;
     if (!resolve_topleft_or_formula_cell(call, arena, registry, reads_value ? ctx : ctx.without_area_reads(), &row,
                                          &col, &sheet, &early_result)) {
-      return early_result;
+      // "protect" with no cell to inspect (no reference and no bound formula cell) is locked, the schema default.
+      return key == CellKey::kProtect && call.as_call_arity() == 1U ? Value::number(1.0) : early_result;
     }
     // The extractor cannot tell a computed info_type's read from the formula
     // text, so the cell a value-reading key reads is reported as it runs.
     if (reads_value && call.as_call_arity() == 2U) {
       ctx.note_dynamic_read(sheet, DeclaredRect{row, row, col, col, /*whole_axis=*/false});
+    }
+    if (key == CellKey::kProtect) {
+      return resolve_cell_locked(sheet, row, col, ctx);
     }
     if (key == CellKey::kAddress) {
       return build_address(arena, ctx, sheet, row, col);
