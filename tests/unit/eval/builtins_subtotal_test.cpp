@@ -242,6 +242,35 @@ TEST(BuiltinsSubtotal, ReturnedReferenceExcludesHiddenRows) {
   }
 }
 
+TEST(BuiltinsSubtotal, ReturnedReferenceCountsAsTheCellsItNamesWhenTheCellHoldsAnError) {
+  Workbook wb = MakeNumericRange();
+  wb.sheet(0).set_cell_value(1, 0, Value::error(ErrorCode::Div0));
+  HideRow(wb.sheet(0), 1);
+  const struct {
+    const char* formula;
+    double expected;
+  } hidden[] = {
+      {"=SUBTOTAL(109,A2)", 0.0},
+      {"=SUBTOTAL(109,OFFSET(A1,1,0))", 0.0},
+      {"=SUBTOTAL(109,INDEX(A1:A5,2))", 0.0},
+      {"=SUBTOTAL(109,CHOOSE(1,A2))", 0.0},
+      {"=SUBTOTAL(109,INDIRECT(\"A2\"))", 0.0},
+      {"=AGGREGATE(9,5,OFFSET(A1,1,0))", 0.0},
+      {"=SUBTOTAL(109,OFFSET(A1,0,0,5))", 130.0},
+  };
+  for (const auto& c : hidden) {
+    const Value v = EvalSourceIn(c.formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_number()) << c.formula << " -> " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), c.expected) << c.formula;
+  }
+  for (const char* formula :
+       {"=SUBTOTAL(9,A2)", "=SUBTOTAL(9,OFFSET(A1,1,0))", "=SUBTOTAL(9,INDEX(A1:A5,2))", "=SUBTOTAL(9,CHOOSE(1,A2))"}) {
+    const Value v = EvalSourceIn(formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << formula << " -> " << v.debug_to_string();
+    EXPECT_EQ(v.as_error(), ErrorCode::Div0) << formula;
+  }
+}
+
 TEST(BuiltinsSubtotal, Code101AveragesVisibleRowsOnly) {
   Workbook wb = MakeNumericRange();
   HideRow(wb.sheet(0), 0);  // A1 = 10
@@ -671,6 +700,19 @@ TEST(SubtotalNested, ReturnedReferenceSkipsNestedSubtotals) {
   EXPECT_EQ(NumberAt(wb, 1U, 2U), 1500.0);
   EXPECT_EQ(NumberAt(wb, 2U, 2U), 1500.0);
   EXPECT_EQ(NumberAt(wb, 3U, 2U), 3000.0);
+}
+
+TEST(SubtotalNested, ReturnedReferenceCountsAsTheCellsItNamesWhenTheSubtotalHoldsAnError) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(1, 0, Value::error(ErrorCode::Div0));
+  SetFormula(wb, 4U, 2U, "=SUBTOTAL(9,A2)");
+  SetFormula(wb, 0U, 4U, "=SUBTOTAL(109,OFFSET(C4,1,0))");
+  SetFormula(wb, 1U, 4U, "=SUBTOTAL(109,INDEX(C1:C5,5))");
+  SetFormula(wb, 2U, 4U, "=SUBTOTAL(109,C5)");
+  Recalc(wb);
+  EXPECT_EQ(NumberAt(wb, 0U, 4U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 1U, 4U), 0.0);
+  EXPECT_EQ(NumberAt(wb, 2U, 4U), 0.0);
 }
 
 TEST(SubtotalNested, SpillCellsFollowTheAnchorFormula) {

@@ -344,7 +344,7 @@ void append_value_cells(const Value& v, std::vector<Value>* out_cells, std::vect
 // Appends the cells of `ref`, the `Ref` a call or a `:` over one returned. A
 // one-area reference into this workbook keeps the rows its cells sit on, so its
 // hidden-row and nested-subtotal flags are those of the same typed range; any
-// other `Ref` reads as its value does.
+// other `Ref`, and a larger area that fails to read, reads as its value does.
 void append_ref_cells(const Value& ref, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                       HiddenScope scope, std::vector<Value>* out_cells, std::vector<bool>* out_hidden,
                       std::vector<bool>* out_nested) {
@@ -371,7 +371,9 @@ void append_ref_cells(const Value& ref, Arena& arena, const FunctionRegistry& re
   const RefView view = ref.as_ref();
   std::string_view sheet_name;
   const Sheet* sheet = nullptr;
-  if (view.form == RefForm::kArea && view.book == 0U && (tail != nullptr || !v.is_error()) &&
+  // An error read from a one-cell area is that cell's content; one in place of a larger area is a failed read.
+  if (view.form == RefForm::kArea && view.book == 0U &&
+      (tail != nullptr || !v.is_error() || ref_area_rect(view.areas[0]).single_cell()) &&
       ref_sheet_name(ctx, view.areas[0].sheet_first, &sheet_name)) {
     sheet = ctx.sheet_for_qualifier(sheet_name);
   }
