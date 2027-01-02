@@ -536,9 +536,7 @@ void AppendCfRule(std::string& out, const cf::CFRule& r, std::size_t dxf_count, 
   if (r.type == cf::RuleType::CellIs && r.op.has_value()) {
     append_xml_attr(out, "operator", enum_name(kCfCellIsOperatorNames, r.op.value(), "equal"));
   }
-  if ((r.type == cf::RuleType::ContainsText || r.type == cf::RuleType::NotContainsText ||
-       r.type == cf::RuleType::BeginsWith || r.type == cf::RuleType::EndsWith) &&
-      r.text.has_value()) {
+  if (cf::rule_tests_text(r.type) && r.text.has_value()) {
     // Excel emits operator on these rule types as a hint to the
     // legacy reader (e.g. `operator="containsText"`); the modern
     // reader keys solely off `type`. Emit it for parity with Excel-

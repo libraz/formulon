@@ -47,6 +47,12 @@ void for_each_rule_formula(Rule& rule, Visit&& visit) {
       const_cast<void*>(static_cast<const void*>(&visit)));
 }
 
+/// True for the four kinds that test a cell's text: contains, does not contain, begins with and ends with.
+constexpr bool rule_tests_text(RuleType type) {
+  return type == RuleType::ContainsText || type == RuleType::NotContainsText || type == RuleType::BeginsWith ||
+         type == RuleType::EndsWith;
+}
+
 /// True when `rule` is stored only in the x14 extension: it draws an x14-only
 /// icon set, or a formula or `cfvo` of it names a sheet other than
 /// `own_sheet`, spellings resolved among `sheet_list`. An empty `own_sheet`

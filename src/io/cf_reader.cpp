@@ -414,8 +414,7 @@ void ReadCfRuleAttributes(const pugi::xml_node& rule, cf::CFRule* rule_out) {
       out.std_dev = attr_f64(rule, "stdDev");
     }
   }
-  if (out.type == cf::RuleType::ContainsText || out.type == cf::RuleType::NotContainsText ||
-      out.type == cf::RuleType::BeginsWith || out.type == cf::RuleType::EndsWith) {
+  if (cf::rule_tests_text(out.type)) {
     // An absent attribute stays absent; `text=""` is kept as the empty string.
     if (rule.attribute("text")) {
       out.text = attr_str(rule, "text");

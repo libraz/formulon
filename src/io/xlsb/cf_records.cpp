@@ -519,20 +519,8 @@ Expected<void, Error> EmitRule(std::vector<std::uint8_t>& dst, const cf::CFRule&
     }
   }
   std::vector<std::uint8_t> p;
-  emit_u32(p, fields.itype);
-  emit_u32(p, fields.tmpl);
-  emit_u32(p, rule.dxf_id.value_or(kNoDxf));
-  emit_u32(p, static_cast<std::uint32_t>(rule.priority));
-  emit_u32(p, fields.param);
-  emit_u32(p, 0U);
-  emit_u32(p, 0U);
-  emit_u16(p, fields.flags);
-  emit_u32(p, formulas[0].cb_fmla);
-  emit_u32(p, formulas[1].cb_fmla);
-  emit_u32(p, 0U);
-  const bool has_text =
-      rule.text.has_value() && (rule.type == cf::RuleType::ContainsText || rule.type == cf::RuleType::NotContainsText ||
-                                rule.type == cf::RuleType::BeginsWith || rule.type == cf::RuleType::EndsWith);
+  emit_cf_rule_head(p, fields, rule, {formulas[0].cb_fmla, formulas[1].cb_fmla});
+  const bool has_text = rule.text.has_value() && cf::rule_tests_text(rule.type);
   emit_xlnullablewidestring(p, has_text ? std::optional<std::string_view>(*rule.text) : std::nullopt);
   for (const EncodedFeatureFormula& f : formulas) {
     if (f.cb_fmla != 0U) {
@@ -735,6 +723,21 @@ bool decode_cf_rule_fields(const CfRuleFields& fields, std::optional<std::string
   }
   rule.stop_if_true = (fields.flags & kFlagStopIfTrue) != 0U;
   return true;
+}
+
+void emit_cf_rule_head(std::vector<std::uint8_t>& p, const CfRuleFields& fields, const cf::CFRule& rule,
+                       const std::array<std::uint32_t, 2>& formula_bytes) {
+  emit_u32(p, fields.itype);
+  emit_u32(p, fields.tmpl);
+  emit_u32(p, rule.dxf_id.value_or(kNoDxf));
+  emit_u32(p, static_cast<std::uint32_t>(rule.priority));
+  emit_u32(p, fields.param);
+  emit_u32(p, 0U);
+  emit_u32(p, 0U);
+  emit_u16(p, fields.flags);
+  emit_u32(p, formula_bytes[0]);
+  emit_u32(p, formula_bytes[1]);
+  emit_u32(p, 0U);
 }
 
 Expected<CfRuleFields, Error> encode_cf_rule_fields(const cf::CFRule& rule) {

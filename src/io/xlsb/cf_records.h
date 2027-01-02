@@ -13,6 +13,7 @@
 #ifndef FORMULON_IO_XLSB_CF_RECORDS_H_
 #define FORMULON_IO_XLSB_CF_RECORDS_H_
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -65,6 +66,11 @@ struct CfRuleHead {
 
 /// Reads a `CfRuleHead` off the front of `p`; empty when `p` is too short.
 std::optional<CfRuleHead> read_cf_rule_head(ByteSpan& p);
+
+/// Appends what `read_cf_rule_head` reads: `fields`, the dxf and priority of `rule`, and the byte counts of its two
+/// formulas.
+void emit_cf_rule_head(std::vector<std::uint8_t>& p, const CfRuleFields& fields, const cf::CFRule& rule,
+                       const std::array<std::uint32_t, 2>& formula_bytes);
 
 /// Sets `rule`'s type, its type-specific fields, stopIfTrue and the text of
 /// a text rule from `fields` and `text` (`nullopt` for a null string, kept

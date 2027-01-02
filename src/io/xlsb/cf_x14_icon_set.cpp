@@ -198,36 +198,13 @@ std::optional<cf::CfValueObject> DecodeCfvo14(ByteSpan p, bool icon, const Merge
       gte.value() > (icon ? 1U : 0U)) {
     return std::nullopt;
   }
+  const std::optional<cf::CfvoType> type = detail::Cfvo14TypeOf(itype.value());
+  if (!type) {
+    return std::nullopt;
+  }
   cf::CfValueObject out;
   out.gte = icon ? gte.value() != 0U : true;
-  switch (itype.value()) {
-    case 1:
-      out.type = cf::CfvoType::Number;
-      break;
-    case 2:
-      out.type = cf::CfvoType::Min;
-      break;
-    case 3:
-      out.type = cf::CfvoType::Max;
-      break;
-    case 4:
-      out.type = cf::CfvoType::Percent;
-      break;
-    case 5:
-      out.type = cf::CfvoType::Percentile;
-      break;
-    case 7:
-      out.type = cf::CfvoType::Formula;
-      break;
-    case 8:
-      out.type = cf::CfvoType::AutoMin;
-      break;
-    case 9:
-      out.type = cf::CfvoType::AutoMax;
-      break;
-    default:
-      return std::nullopt;
-  }
+  out.type = *type;
   if (icon && (out.type == cf::CfvoType::Min || out.type == cf::CfvoType::Max || cf::is_automatic_bound(out.type))) {
     return std::nullopt;
   }

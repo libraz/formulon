@@ -708,20 +708,8 @@ Expected<void, Error> EmitFormulaRule14(std::vector<std::uint8_t>& dst, const cf
     emit_u32(p, count);
     p.insert(p.end(), list.begin(), list.end());
   }
-  emit_u32(p, fields.itype);
-  emit_u32(p, fields.tmpl);
-  emit_u32(p, rule.dxf_id.value_or(kNoDxf));
-  emit_u32(p, static_cast<std::uint32_t>(rule.priority));
-  emit_u32(p, fields.param);
-  emit_u32(p, 0U);
-  emit_u32(p, 0U);
-  emit_u16(p, fields.flags);
-  emit_u32(p, cb[0]);
-  emit_u32(p, cb[1]);
-  emit_u32(p, 0U);
-  const bool has_text =
-      rule.text.has_value() && (rule.type == cf::RuleType::ContainsText || rule.type == cf::RuleType::NotContainsText ||
-                                rule.type == cf::RuleType::BeginsWith || rule.type == cf::RuleType::EndsWith);
+  emit_cf_rule_head(p, fields, rule, cb);
+  const bool has_text = rule.text.has_value() && cf::rule_tests_text(rule.type);
   emit_xlnullablewidestring(p, has_text ? std::string_view(*rule.text) : std::string_view());
   p.insert(p.end(), guid.begin(), guid.end());
   emit_u32(p, 1U);
@@ -1211,7 +1199,10 @@ std::optional<cf::CfvoType> Cfvo14Type(ByteSpan payload) {
   if (payload.size < kTailBytes + 4U) {
     return std::nullopt;
   }
-  const std::uint32_t itype = load_u32(payload.data + payload.size - kTailBytes);
+  return Cfvo14TypeOf(load_u32(payload.data + payload.size - kTailBytes));
+}
+
+std::optional<cf::CfvoType> Cfvo14TypeOf(std::uint32_t itype) {
   for (std::size_t i = 0; i < kCfvo14Types.size(); ++i) {
     if (kCfvo14Types[i] == itype) {
       return static_cast<cf::CfvoType>(i);
