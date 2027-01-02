@@ -23,6 +23,7 @@ ENTRY_HELPERS = (
     "patch_entry",
     "pivot_table_edit",
     "prepare_hyperlink",
+    "record_cell_edit",
     "row_col_edit",
     "set_field_order",
 )
