@@ -343,12 +343,8 @@ pivot::SharedItemsHints DateHints(const pivot::PivotCache& cache, std::size_t fi
 void AppendFieldGroup(std::string& out, const pivot::FieldGroup& group, const pivot::SharedItemsHints* base_hints,
                       bool date1904) {
   out.append("<fieldGroup");
-  if (group.par.has_value()) {
-    append_xml_attr_uint(out, "par", *group.par);
-  }
-  if (group.base.has_value()) {
-    append_xml_attr_uint(out, "base", *group.base);
-  }
+  append_xml_attr_uint_if(out, "par", group.par);
+  append_xml_attr_uint_if(out, "base", group.base);
   append_raw_attrs(out, group.extra_attrs);
   if (group.kind == pivot::GroupKind::None && group.group_items.empty()) {
     out.append("/>");
@@ -455,9 +451,7 @@ void AppendCalculatedItems(std::string& out, const std::vector<pivot::PivotCalcu
       if (area.outline.has_value()) {
         emit_xsd_bool_attr(out, "outline", *area.outline);
       }
-      if (area.field_position.has_value()) {
-        append_xml_attr_uint(out, "fieldPosition", *area.field_position);
-      }
+      append_xml_attr_uint_if(out, "fieldPosition", area.field_position);
       append_raw_attrs(out, area.extra_attrs);
       if (area.references.empty() && area.extra_children_xml.empty()) {
         out.append("/>");
@@ -467,9 +461,7 @@ void AppendCalculatedItems(std::string& out, const std::vector<pivot::PivotCalcu
           append_xml_open_counted(out, "<references", area.references.size());
           for (const pivot::PivotAreaReference& ref : area.references) {
             out.append("<reference");
-            if (ref.field.has_value()) {
-              append_xml_attr_uint(out, "field", *ref.field);
-            }
+            append_xml_attr_uint_if(out, "field", ref.field);
             append_xml_attr_uint(out, "count", ref.items.size());
             append_raw_attrs(out, ref.extra_attrs);
             out.push_back('>');
@@ -638,9 +630,7 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
   if (!cache.save_data()) {
     emit_xsd_bool_attr(out, "saveData", false);
   }
-  if (cache.missing_items_limit().has_value()) {
-    append_xml_attr_uint(out, "missingItemsLimit", *cache.missing_items_limit());
-  }
+  append_xml_attr_uint_if(out, "missingItemsLimit", cache.missing_items_limit());
   // A cache no refresh dated is saved with refreshedDate 0, as Excel saves one.
   if (!detail::HasRawAttr(cache.passthrough_attrs(), "refreshedDate")) {
     append_xml_attr(out, "refreshedDate", "0");
@@ -705,9 +695,7 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
     if (field.caption.has_value()) {
       append_xml_attr(out, "caption", *field.caption);
     }
-    if (field.num_fmt_id.has_value()) {
-      append_xml_attr_uint(out, "numFmtId", *field.num_fmt_id);
-    }
+    append_xml_attr_uint_if(out, "numFmtId", field.num_fmt_id);
     if (field.formula.has_value()) {
       AppendCalculatedFormula(out, *field.formula);
     }

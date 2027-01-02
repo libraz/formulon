@@ -298,9 +298,7 @@ void AppendFilters(std::string& out, const pivot::PivotTable& table) {
   if (count == 0) {
     return;
   }
-  out.append("<filters count=\"");
-  out.append(std::to_string(count));
-  out.append("\">");
+  append_xml_open_counted(out, "<filters", count);
   out.append(body);
   out.append("</filters>");
 }

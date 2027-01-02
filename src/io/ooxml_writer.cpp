@@ -211,9 +211,8 @@ std::string BuildTableXml(const TableMetadata& t, std::uint32_t numeric_id, cons
     out.append(t.sort_state_xml);
     out.push_back('\n');
   }
-  out.append("  <tableColumns count=\"");
-  out.append(std::to_string(t.columns.size()));
-  out.append("\">\n");
+  append_xml_open_counted(out, "  <tableColumns", t.columns.size());
+  out.push_back('\n');
   for (const TableColumn& col : t.columns) {
     out.append("    <tableColumn id=\"");
     out.append(std::to_string(col.id));

@@ -206,11 +206,9 @@ Expected<std::string, Error> WriteSharedStrings(const SharedStrings& strings) {
   out.append(kXmlDecl);
   out.append("<sst");
   append_xml_ns_decl(out, "", kNsSpreadsheetMl);
-  out.append(" count=\"");
-  out.append(std::to_string(strings.total_count()));
-  out.append("\" uniqueCount=\"");
-  out.append(std::to_string(strings.entries().size()));
-  out.append("\">");
+  append_xml_attr_uint(out, "count", strings.total_count());
+  append_xml_attr_uint(out, "uniqueCount", strings.entries().size());
+  out.push_back('>');
   for (const SharedStringEntry& entry : strings.entries()) {
     RETURN_IF_ERROR(check_room_to_append(out));
     out.append("<si>");

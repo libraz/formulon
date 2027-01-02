@@ -236,9 +236,7 @@ void AppendStyleInfo(std::string& out, const pivot::PivotStyleInfo& info) {
 /// `table.data_fields()` is non-empty.
 void AppendDataFields(std::string& out, const pivot::PivotTable& table, std::optional<pivot::PivotLeafCounts> leaves) {
   const std::vector<pivot::PivotDataField>& data_fields = table.data_fields();
-  out.append("<dataFields count=\"");
-  out.append(std::to_string(data_fields.size()));
-  out.append("\">");
+  append_xml_open_counted(out, "<dataFields", data_fields.size());
   for (const pivot::PivotDataField& df : data_fields) {
     out.append("<dataField name=\"");
     AppendXmlAttrEscaped(out, df.name);
@@ -321,9 +319,7 @@ void AppendFlagAttr(std::string& out, std::string_view name, bool value, bool fa
 /// when it departs from its default.
 void AppendTableArea(std::string& out, const pivot::PivotTableArea& area) {
   out.append("<pivotArea");
-  if (area.field) {
-    append_xml_attr_uint(out, "field", *area.field);
-  }
+  append_xml_attr_uint_if(out, "field", area.field);
   if (area.type != pivot::PivotAreaType::Normal) {
     append_xml_attr(out, "type", enum_name(kPivotAreaTypeNames, area.type));
   }
@@ -336,9 +332,7 @@ void AppendTableArea(std::string& out, const pivot::PivotTableArea& area) {
   if (area.axis && *area.axis != pivot::PivotAxis::None) {
     append_xml_attr(out, "axis", enum_name(kPivotAreaAxisNames, *area.axis));
   }
-  if (area.field_position) {
-    append_xml_attr_uint(out, "fieldPosition", *area.field_position);
-  }
+  append_xml_attr_uint_if(out, "fieldPosition", area.field_position);
   if (area.references.empty()) {
     out.append("/>");
     return;
@@ -347,9 +341,7 @@ void AppendTableArea(std::string& out, const pivot::PivotTableArea& area) {
   append_xml_open_counted(out, "<references", area.references.size());
   for (const pivot::PivotTableAreaReference& ref : area.references) {
     out.append("<reference");
-    if (ref.field) {
-      append_xml_attr_uint(out, "field", *ref.field);
-    }
+    append_xml_attr_uint_if(out, "field", ref.field);
     append_xml_attr_uint(out, "count", static_cast<std::uint32_t>(ref.items.size()));
     AppendFlagAttr(out, "selected", ref.selected, true);
     out.push_back('>');
@@ -370,9 +362,7 @@ void AppendFormats(std::string& out, const std::vector<pivot::PivotFormat>& form
     if (format.action != pivot::PivotFormatAction::Formatting) {
       append_xml_attr(out, "action", enum_name(kPivotFormatActionNames, format.action));
     }
-    if (format.dxf_id) {
-      append_xml_attr_uint(out, "dxfId", *format.dxf_id);
-    }
+    append_xml_attr_uint_if(out, "dxfId", format.dxf_id);
     out.push_back('>');
     AppendTableArea(out, format.area);
     out.append("</format>");
@@ -656,9 +646,7 @@ std::string write_pivot_table_definition(const pivot::PivotTable& table, std::op
   // `<pivotFields>` is always emitted (even for an empty count) so the
   // structure stays self-describing and round-trips through the reader's
   // optional-block scan unambiguously.
-  out.append("<pivotFields count=\"");
-  out.append(std::to_string(table.fields().size()));
-  out.append("\">");
+  append_xml_open_counted(out, "<pivotFields", table.fields().size());
   for (std::size_t i = 0; i < table.fields().size(); ++i) {
     bool used_as_data = false;
     for (const pivot::PivotDataField& df : table.data_fields()) {
@@ -703,9 +691,7 @@ std::string write_pivot_table_definition(const pivot::PivotTable& table, std::op
   // model's page order; a field with no entry of its own gets the non-OLAP
   // `hier="-1"` Excel writes for a page field bound to a cache field.
   if (const std::vector<std::uint32_t> page_order = table.page_field_order(); !page_order.empty()) {
-    out.append("<pageFields count=\"");
-    out.append(std::to_string(page_order.size()));
-    out.append("\">");
+    append_xml_open_counted(out, "<pageFields", page_order.size());
     for (const std::uint32_t idx : page_order) {
       const pivot::PivotPageField* page = table.find_page_field(idx);
       out.append("<pageField fld=\"");

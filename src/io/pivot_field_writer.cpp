@@ -377,9 +377,8 @@ void AppendPivotField(std::string& out, const pivot::PivotField& field, const st
   for (const pivot::PivotMarkerItem& marker : field.marker_items) {
     count += keep_subtotals || !is_subtotal(marker.type) ? 1U : 0U;
   }
-  out.append("><items count=\"");
-  out.append(std::to_string(count));
-  out.append("\">");
+  out.push_back('>');
+  append_xml_open_counted(out, "<items", count);
   const auto append_blanks_at = [&](std::size_t position) {
     for (const pivot::PivotMarkerItem& marker : field.marker_items) {
       const std::size_t anchor = std::min(marker.after_items, items.size());

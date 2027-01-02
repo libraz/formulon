@@ -301,9 +301,7 @@ void AppendXfBody(std::string& out, const CellXf& xf, std::optional<std::uint32_
   append_xml_attr_uint(out, "fontId", in_bounds(xf.font_index, bounds.fonts));
   append_xml_attr_uint(out, "fillId", in_bounds(xf.fill_index, bounds.fills));
   append_xml_attr_uint(out, "borderId", in_bounds(xf.border_index, bounds.borders));
-  if (xf_id.has_value()) {
-    append_xml_attr_uint(out, "xfId", *xf_id);
-  }
+  append_xml_attr_uint_if(out, "xfId", xf_id);
   auto append_apply = [&out](const char* name, bool value) {
     if (value) {
       emit_xsd_bool_attr(out, name, true);
@@ -517,9 +515,7 @@ void AppendTableStyles(std::string& out, const StylesTable& table) {
       if (element.size != 1U) {
         append_xml_attr_uint(out, "size", element.size);
       }
-      if (element.dxf_id.has_value()) {
-        append_xml_attr_uint(out, "dxfId", *element.dxf_id);
-      }
+      append_xml_attr_uint_if(out, "dxfId", element.dxf_id);
       out.append(element.extra_attrs);
       out.append("/>");
     }
