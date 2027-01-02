@@ -14,6 +14,7 @@
 #define FORMULON_EVAL_EXTERNAL_REF_H_
 
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -72,6 +73,14 @@ Value resolve_external_ref(const parser::AstNode& node, Arena& arena, const Eval
 /// when nothing is cached).
 Shaped resolve_external_ref_shaped(const parser::AstNode& node, Arena& arena, const EvalContext& ctx);
 
+/// The part of `declared` a read of `book`'s sheet `sheet` walks: a rectangle `reads_filled_part` holds for is cut at
+/// the sheet's cached extent, any other is walked whole. Nullopt when the cut leaves nothing.
+std::optional<DeclaredRect> external_filled_part(const ExternalBook& book, std::uint32_t sheet,
+                                                 const DeclaredRect& declared);
+
+/// `external_filled_part`, or the first line of `declared` when nothing of it is cached.
+DeclaredRect external_walked_part(const ExternalBook& book, std::uint32_t sheet, const DeclaredRect& declared);
+
 /// A single-sheet cell-form `ExternalRef` read by coordinate rather than
 /// materialised: the cached sheet it reads, the rectangle it declares (a
 /// whole column spans every row), and the part of it a full read walks.
@@ -79,8 +88,7 @@ struct ExternalRect {
   const ExternalBook* book = nullptr;
   std::uint32_t sheet = 0;
   DeclaredRect declared;
-  /// `declared` with a whole column or row clipped to the sheet's cached
-  /// extent, or to its first line when the sheet caches no cell.
+  /// The `external_walked_part` of `declared`.
   DeclaredRect walked;
 };
 

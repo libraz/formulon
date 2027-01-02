@@ -515,7 +515,7 @@ Expected<std::vector<Value>, ErrorCode> EvalContext::expand_range(const parser::
   // is still well above any realistic aggregator footprint and rejects
   // `A1:XFD1048576`-shaped inputs uniformly across native and WASM.
   if (total > kMaxRangeExpansionCells) {
-    note_unknown_error_origin();
+    note_refused_read();
     return ErrorCode::Calc;
   }
   out.reserve(static_cast<std::size_t>(total));
@@ -617,7 +617,7 @@ Expected<std::optional<DeclaredRect>, ErrorCode> EvalContext::walked_range_rect(
     *out_sheet = sheet;
   }
   DeclaredRect rect = declared;
-  if (!rect.whole_axis) {
+  if (!reads_filled_part(rect)) {
     return std::optional<DeclaredRect>(rect);
   }
   // Enumeration-only narrowing. A whole-column (`A:A` / `A:C`) or
@@ -625,7 +625,8 @@ Expected<std::optional<DeclaredRect>, ErrorCode> EvalContext::walked_range_rect(
   // values worth walking end at the target sheet's populated extent, so
   // the unbounded axis is clamped to it and the expansion never physically
   // touches all `kMaxRows` / `kMaxCols` cells. `SUM(A:A)` on an empty
-  // sheet is 0 without any per-row work.
+  // sheet is 0 without any per-row work. A bounded rectangle too large for
+  // one read (`A2:K1048576`) is narrowed the same way, from its first line.
   //
   // The bounded axis keeps its natural origin (row 0 for a column, column
   // 0 for a row) so positional consumers (INDEX / VLOOKUP column offsets)
@@ -638,34 +639,35 @@ Expected<std::optional<DeclaredRect>, ErrorCode> EvalContext::walked_range_rect(
   // whole-axis references, `shared` walks them all to one length so they
   // stay the same shape as each other.
   const WholeAxisExtent shared = shared_whole_axis_extent();
-  const bool column_span = rect.rows() == Sheet::kMaxRows;
-  const std::uint32_t axis_len = column_span ? Sheet::kMaxRows : Sheet::kMaxCols;
+  const bool column_span = filled_part_ends_by_row(rect);
+  const std::uint32_t axis_first = column_span ? rect.row_first : rect.col_first;
+  const std::uint32_t axis_len = column_span ? rect.rows() : rect.cols();
   const std::uint32_t shared_len = std::min(column_span ? shared.rows : shared.cols, axis_len);
   const Sheet* band_sheet = column_span ? shared.rows_sheet : shared.cols_sheet;
   const std::uint32_t band_first = column_span ? shared.rows_band_first : shared.cols_band_first;
   const std::uint32_t band_last = column_span ? shared.rows_band_last : shared.cols_band_last;
   const std::uint32_t span_first = column_span ? rect.col_first : rect.row_first;
   const std::uint32_t span_last = column_span ? rect.col_last : rect.row_last;
-  const bool covered =
-      shared_len == axis_len || (band_sheet == sheet && span_first >= band_first && span_last <= band_last);
+  const bool covered = shared_len == axis_len ||
+                       (rect.whole_axis && band_sheet == sheet && span_first >= band_first && span_last <= band_last);
   std::uint32_t walk_len = shared_len;
   if (!covered) {
     const std::optional<Sheet::PopulatedExtent> extent =
         sheet->populated_extent(rect.row_first, rect.col_first, rect.row_last, rect.col_last);
     if (extent.has_value()) {
-      walk_len = std::max(walk_len, (column_span ? extent->last_row : extent->last_col) + 1U);
+      walk_len = std::max(walk_len, (column_span ? extent->last_row : extent->last_col) - axis_first + 1U);
     }
   }
   // A whole-axis walk reaches the overlay coordinate, blank proposals included, as positional consumers expect.
   const CellValueOverlay* overlay = cell_value_overlay_;
   if (overlay != nullptr && overlay->within(*sheet, rect.row_first, rect.col_first, rect.row_last, rect.col_last)) {
     const std::uint32_t overlay_axis = column_span ? overlay->row : overlay->col;
-    walk_len = std::max(walk_len, overlay_axis + 1U);
+    walk_len = std::max(walk_len, overlay_axis - axis_first + 1U);
   }
   if (walk_len == 0U) {
     return std::optional<DeclaredRect>();
   }
-  (column_span ? rect.row_last : rect.col_last) = walk_len - 1U;
+  (column_span ? rect.row_last : rect.col_last) = axis_first + walk_len - 1U;
   return std::optional<DeclaredRect>(rect);
 }
 

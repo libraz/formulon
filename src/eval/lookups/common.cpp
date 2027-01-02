@@ -114,7 +114,7 @@ Expected<void, ErrorCode> walk_reference_table(ReferenceTable* table, const Eval
     table->walked = *walked.value();
   } else {
     table->walked = table->declared;
-    if (table->walked.rows() == Sheet::kMaxRows) {
+    if (filled_part_ends_by_row(table->walked)) {
       table->walked.row_last = table->walked.row_first;
     } else {
       table->walked.col_last = table->walked.col_first;
@@ -128,14 +128,14 @@ Expected<std::vector<Value>, ErrorCode> read_table_block(const ReferenceTable& t
                                                          std::uint32_t row_last, std::uint32_t col_first,
                                                          std::uint32_t col_last, Arena& arena,
                                                          const FunctionRegistry& registry, const EvalContext& ctx) {
+  // The block is read whole or not at all: its reader indexes it by position.
+  const std::uint64_t rows = static_cast<std::uint64_t>(row_last - row_first) + 1U;
+  const std::uint64_t total = rows * (static_cast<std::uint64_t>(col_last - col_first) + 1U);
+  if (total > kMaxRangeExpansionCells) {
+    note_refused_read();
+    return ErrorCode::Calc;
+  }
   if (table.external_book != nullptr) {
-    // The same ceiling `expand_range` refuses a local rectangle with.
-    const std::uint64_t rows = static_cast<std::uint64_t>(row_last - row_first) + 1U;
-    const std::uint64_t total = rows * (static_cast<std::uint64_t>(col_last - col_first) + 1U);
-    if (total > kMaxRangeExpansionCells) {
-      note_unknown_error_origin();
-      return ErrorCode::Calc;
-    }
     std::vector<Value> cells;
     cells.reserve(static_cast<std::size_t>(total));
     for (const utils::RectCoord cell : utils::RectRange(row_first, col_first, row_last, col_last)) {

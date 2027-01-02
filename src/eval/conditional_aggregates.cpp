@@ -409,7 +409,7 @@ bool read_anchored_value_range(std::string_view sheet, std::uint32_t row, std::u
       if (const auto extent = ctx.populated_extent(*target, row, col, last_row, last_col)) {
         if (!criteria->pad(std::max(criteria->rows, extent->last_row - row + 1U),
                            std::max(criteria->cols, extent->last_col - col + 1U))) {
-          note_unknown_error_origin();
+          note_refused_read();
           *out_err_value = Value::error(ErrorCode::Calc);
           return false;
         }

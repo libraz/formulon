@@ -26,9 +26,10 @@ class AstNode;
 namespace formulon::eval {
 
 /// What the slot holds: nothing, a measured producer's detail, a producer
-/// whose detail is not known, a spill refusal made at the evaluating anchor,
-/// or a rich error read from another cell.
-enum class ErrorOrigin : std::uint8_t { kNone, kMeasured, kUnknown, kRefusedHere, kReceived };
+/// whose detail is not known, a range with too many cells for one read, a
+/// spill refusal made at the evaluating anchor, or a rich error read from
+/// another cell.
+enum class ErrorOrigin : std::uint8_t { kNone, kMeasured, kUnknown, kRefusedRead, kRefusedHere, kReceived };
 
 /// A producer whose rich detail is measured made an error.
 void note_error_origin(CellErrorDetail detail) noexcept;
@@ -39,6 +40,14 @@ void note_calc_sub_type(std::uint32_t sub_type) noexcept;
 /// A producer of `#CALC!` (or of a measured family's `#VALUE!`) whose detail
 /// is not known made an error; the cell is saved with a plain error.
 void note_unknown_error_origin() noexcept;
+
+/// A range was not read because it has too many cells; the cell is saved with
+/// a plain `#CALC!`.
+void note_refused_read() noexcept;
+
+/// Whether `value` is the `#CALC!` of the refused read last noted. A function
+/// that takes errors as values fails on it: it stands for cells not read.
+bool is_refused_read(const Value& value) noexcept;
 
 /// A cell caching a rich `code` error was read; `noted_error_detail()` is then
 /// `code` propagated, with no stamp and no anchor.

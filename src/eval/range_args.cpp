@@ -130,6 +130,27 @@ bool IsIntersectedReference(const parser::AstNode& node) {
   }
 }
 
+// Reads the walked part of another book's range, or refuses it when that part is too large as well.
+bool read_external_walked(const ExternalRect& range, Arena& arena, RangeResult* out, ErrorCode* out_err_code) {
+  const DeclaredRect& walked = range.walked;
+  if (exceeds_one_read(walked)) {
+    note_refused_read();
+    *out_err_code = ErrorCode::Calc;
+    return false;
+  }
+  out->rows = walked.rows();
+  out->cols = walked.cols();
+  out->declared_rows = range.declared.rows();
+  out->declared_cols = range.declared.cols();
+  out->cells.reserve(static_cast<std::size_t>(out->rows) * out->cols);
+  for (std::uint32_t row = walked.row_first; row <= walked.row_last; ++row) {
+    for (std::uint32_t col = walked.col_first; col <= walked.col_last; ++col) {
+      out->cells.push_back(read_external_cell(*range.book, range.sheet, row, col, arena));
+    }
+  }
+  return true;
+}
+
 // Fills `out`, which the caller has just made, or sets `*out_err_code` and returns false.
 bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const FunctionRegistry& registry,
                             const EvalContext& ctx, RangeResult& out, ErrorCode* out_err_code) {
@@ -279,6 +300,13 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
     out.cols = cols;
     return true;
   }
+  if (arg_node.kind() == parser::NodeKind::ExternalRef && !parser::is_self_book_name_ref(arg_node)) {
+    // Another book's range too large to be read whole gives its filled part, as one of this book does.
+    const auto external = resolve_external_rect(arg_node, ctx);
+    if (external && exceeds_one_read(external.value().declared)) {
+      return read_external_walked(external.value(), arena, &out, out_err_code);
+    }
+  }
   // Generic fallback: evaluate the expression and inspect the resulting
   // `Value`. Dynamic-array producers (MUNIT, SEQUENCE, ROW / COLUMN over a
   // range, MAP, LAMBDA invocations, ...) return a `Value::Array` here, which
@@ -358,18 +386,10 @@ bool expand_resolved_rect_cells(std::string_view sheet, std::uint32_t top, std::
   parser::Reference lhs{};
   parser::Reference rhs{};
   set_rect_corner_refs(sheet, top, left, bottom, right, &lhs, &rhs);
-  std::uint32_t expanded_rows = 0;
-  std::uint32_t expanded_cols = 0;
-  if (!assign_expanded(ctx, lhs, rhs, arena, registry, out_cells, out_err_code, expanded_rows, expanded_cols)) {
-    return false;
-  }
-  if (out_rows != nullptr) {
-    *out_rows = bottom - top + 1U;
-  }
-  if (out_cols != nullptr) {
-    *out_cols = right - left + 1U;
-  }
-  return true;
+  std::uint32_t rows = 0;
+  std::uint32_t cols = 0;
+  return assign_expanded(ctx, lhs, rhs, arena, registry, out_cells, out_err_code,
+                         out_rows != nullptr ? *out_rows : rows, out_cols != nullptr ? *out_cols : cols);
 }
 
 bool append_range_sourced_value(const FunctionDef& def, const Value& value, std::vector<Value>* values,
@@ -493,7 +513,7 @@ bool expand_ref3d_cells(const parser::AstNode& node, Arena& arena, const Functio
     const std::uint64_t total = out->size() + static_cast<std::uint64_t>(rect.rows()) * rect.cols();
     // The cap a 2-D range has, on the cells of the whole span.
     if (total > kMaxRangeExpansionCells) {
-      note_unknown_error_origin();
+      note_refused_read();
       *out_err = ErrorCode::Calc;
       return false;
     }
@@ -660,12 +680,13 @@ bool literal_ref_endpoints(const parser::AstNode& node, const EvalContext& ctx, 
 namespace {
 
 // A static reference among a call's arguments whose declared rectangle spans
-// a whole grid axis.
+// a whole grid axis or is read by its filled part.
 struct AxisSpan {
   parser::Reference lhs;
   parser::Reference rhs;
   bool column = false;
   bool whole_axis = false;
+  bool filled_part = false;
 };
 
 void collect_axis_spans(const parser::AstNode& node, Arena& arena, const EvalContext& ctx, std::uint32_t depth,
@@ -688,7 +709,7 @@ void collect_lifted_axis_spans(const parser::AstNode& call, Arena& arena, const 
     }
   }
   for (std::size_t i = first; i < out->size(); ++i) {
-    (*out)[i].whole_axis = false;
+    (*out)[i].filled_part = false;
   }
 }
 
@@ -718,10 +739,9 @@ void collect_axis_spans(const parser::AstNode& node, Arena& arena, const EvalCon
       return;
     }
     span.whole_axis = rect.value().whole_axis;
-    if (rect.value().rows() == Sheet::kMaxRows) {
-      span.column = true;
-      out->push_back(span);
-    } else if (rect.value().cols() == Sheet::kMaxCols) {
+    span.filled_part = reads_filled_part(rect.value());
+    span.column = filled_part_ends_by_row(rect.value());
+    if (span.filled_part || rect.value().rows() == Sheet::kMaxRows || rect.value().cols() == Sheet::kMaxCols) {
       out->push_back(span);
     }
     return;
@@ -750,8 +770,9 @@ void collect_axis_spans(const parser::AstNode& node, Arena& arena, const EvalCon
 }
 
 // Walks the spans on one axis to their longest length, recording in
-// `*shared` where that length was measured. A bounded span already covers
-// the whole axis. Whole-axis spans are measured once per sheet, over the
+// `*shared` where that length was measured. A bounded span within the cell
+// limit already covers the whole axis; a larger one is measured by itself,
+// from its first line. Whole-axis spans are measured once per sheet, over the
 // bounding band of that sheet's spans: the band's populated extent is the
 // longest of theirs, or longer only by cells blank in all of them.
 void share_longest_walk(const std::vector<AxisSpan>& spans, bool column, const EvalContext& ctx,
@@ -762,9 +783,16 @@ void share_longest_walk(const std::vector<AxisSpan>& spans, bool column, const E
     if (span.column != column) {
       continue;
     }
-    if (!span.whole_axis) {
+    if (!span.filled_part) {
       length = column ? Sheet::kMaxRows : Sheet::kMaxCols;
       return;
+    }
+    if (!span.whole_axis) {
+      const auto walked = ctx.walked_range_rect(span.lhs, span.rhs);
+      if (walked && walked.value().has_value()) {
+        length = std::max(length, column ? walked.value()->rows() : walked.value()->cols());
+      }
+      continue;
     }
     const std::string_view sheet = span.lhs.sheet.empty() ? span.rhs.sheet : span.lhs.sheet;
     const auto same_sheet = [sheet](const AxisSpan& band) { return band.lhs.sheet == sheet; };

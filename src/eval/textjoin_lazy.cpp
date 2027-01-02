@@ -20,6 +20,7 @@
 #include "sheet.h"
 #include "utils/arena.h"
 #include "utils/error.h"
+#include "utils/resource_budget.h"
 #include "utils/text_ops.h"
 #include "utils/utf8_length.h"
 #include "value.h"
@@ -149,11 +150,13 @@ bool flatten_tail_array(const TailArray& ta, TextRuns* out, Value* out_err) {
   return true;
 }
 
-// Whether `node` is a written reference spanning a whole column or row.
-bool spans_whole_axis(const parser::AstNode& node, const EvalContext& ctx) {
+// Whether `node` is a written reference that spans a whole column or row or declares more cells than one read takes.
+bool joined_at_declared_size(const parser::AstNode& node, const EvalContext& ctx) {
   std::uint32_t rows = 0;
   std::uint32_t cols = 0;
-  return static_reference_shape(node, ctx, &rows, &cols) && (rows == Sheet::kMaxRows || cols == Sheet::kMaxCols);
+  return static_reference_shape(node, ctx, &rows, &cols) &&
+         (rows == Sheet::kMaxRows || cols == Sheet::kMaxCols ||
+          static_cast<std::uint64_t>(rows) * cols > kMaxRangeExpansionCells);
 }
 
 // Flattens `node` (scalar, range, or array) into `out`, appending each
@@ -175,7 +178,7 @@ bool flatten_text_arg(const parser::AstNode& node, Arena& arena, const FunctionR
   }
   const bool declared_size = k == parser::NodeKind::BinaryOp || k == parser::NodeKind::UnaryOp ||
                              k == parser::NodeKind::NameRef || k == parser::NodeKind::ExternalRef ||
-                             is_returned_reference(node, ctx) || spans_whole_axis(node, ctx);
+                             is_returned_reference(node, ctx) || joined_at_declared_size(node, ctx);
   const Shaped shaped = declared_size ? eval_node_shaped(node, arena, registry, ctx)
                                       : Shaped{eval_node_as_array(node, arena, registry, ctx), nullptr};
   if (shaped.tail_array != nullptr) {

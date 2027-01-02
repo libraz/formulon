@@ -164,7 +164,7 @@ Value densify(const Shaped& s, Arena& arena) {
   }
   const TailArray& ta = *s.tail_array;
   if (ta.from_reference && static_cast<std::uint64_t>(ta.rows) * ta.cols > kMaxRangeExpansionCells) {
-    note_unknown_error_origin();
+    note_refused_read();
     return Value::error(ErrorCode::Calc);
   }
   Value* buffer = nullptr;

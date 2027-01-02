@@ -460,7 +460,7 @@ Shaped eval_node_shaped_body(const parser::AstNode& node, Arena& arena, const Fu
       }
       const auto& lhs_ref = lhs.as_ref();
       const auto& rhs_ref = rhs.as_ref();
-      if (has_whole_axis_endpoint(lhs_ref, rhs_ref) || is_full_axis_range(lhs_ref, rhs_ref)) {
+      if (has_whole_axis_endpoint(lhs_ref, rhs_ref) || reads_as_tail(lhs_ref, rhs_ref)) {
         return read_whole_axis(lhs_ref, rhs_ref, arena, registry, ctx);
       }
       const Expected<std::string_view, ErrorCode> sheet =

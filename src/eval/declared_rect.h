@@ -32,6 +32,7 @@
 #include "sheet.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/resource_budget.h"
 #include "value.h"  // formulon::ErrorCode
 
 namespace formulon {
@@ -101,6 +102,23 @@ inline Expected<DeclaredRect, ErrorCode> declared_rect(const parser::Reference& 
   }
   return DeclaredRect{std::min(lhs.row, rhs.row), std::max(lhs.row, rhs.row), std::min(lhs.col, rhs.col),
                       std::max(lhs.col, rhs.col), /*whole_axis=*/false};
+}
+
+/// Whether `rect` has more cells than one read takes.
+inline bool exceeds_one_read(const DeclaredRect& rect) noexcept {
+  return static_cast<std::uint64_t>(rect.rows()) * rect.cols() > kMaxRangeExpansionCells;
+}
+
+/// Whether a read of `rect` walks only its filled part: a whole axis, and any rectangle that declares more cells than
+/// one read takes. Two ranges of one shape are both walked that way or neither is.
+inline bool reads_filled_part(const DeclaredRect& rect) noexcept {
+  return rect.whole_axis || exceeds_one_read(rect);
+}
+
+/// Whether the filled part of `rect` is cut below its last filled row; otherwise it is cut right of its last filled
+/// column. A whole axis is cut along itself, any other rectangle along its longer side.
+inline bool filled_part_ends_by_row(const DeclaredRect& rect) noexcept {
+  return rect.rows() == Sheet::kMaxRows || (rect.cols() != Sheet::kMaxCols && rect.rows() >= rect.cols());
 }
 
 /// The leading `count` cells of a one-wide whole-axis rectangle (`B:B`, `3:3`), which is the part read when that

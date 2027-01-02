@@ -41,7 +41,7 @@ bool absorb_arg_error(const FunctionDef& def, const Value& err, std::vector<Valu
     values->push_back(err);
     return true;
   }
-  if (def.propagate_errors) {
+  if (def.propagate_errors || is_refused_read(err)) {
     return false;
   }
   forget_error_origin();
@@ -263,14 +263,13 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
   if (!def.accepts_ranges && def.atp_params == ParamSet::kNone && arg_node.kind() == parser::NodeKind::RangeOp) {
     const parser::AstNode& lhs_ast = arg_node.as_range_operand(0);
     const parser::AstNode& rhs_ast = arg_node.as_range_operand(1);
-    const bool whole =
-        parser::any_child_node(arg_node,
-                               [](const parser::AstNode& operand) {
-                                 return operand.kind() == parser::NodeKind::Ref &&
-                                        has_whole_axis_endpoint(operand.as_ref(), operand.as_ref());
-                               }) ||
-        (arg_node.as_range_arity() == 2U && lhs_ast.kind() == parser::NodeKind::Ref &&
-         rhs_ast.kind() == parser::NodeKind::Ref && is_full_axis_range(lhs_ast.as_ref(), rhs_ast.as_ref()));
+    const bool whole = parser::any_child_node(arg_node,
+                                              [](const parser::AstNode& operand) {
+                                                return operand.kind() == parser::NodeKind::Ref &&
+                                                       has_whole_axis_endpoint(operand.as_ref(), operand.as_ref());
+                                              }) ||
+                       (arg_node.as_range_arity() == 2U && lhs_ast.kind() == parser::NodeKind::Ref &&
+                        rhs_ast.kind() == parser::NodeKind::Ref && reads_as_tail(lhs_ast.as_ref(), rhs_ast.as_ref()));
     if (!whole) {
       parser::Reference union_lhs{};
       parser::Reference union_rhs{};

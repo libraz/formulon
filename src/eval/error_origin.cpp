@@ -77,6 +77,14 @@ void note_unknown_error_origin() noexcept {
   g_origin_slot.origin = ErrorOrigin::kUnknown;
 }
 
+void note_refused_read() noexcept {
+  g_origin_slot.origin = ErrorOrigin::kRefusedRead;
+}
+
+bool is_refused_read(const Value& value) noexcept {
+  return g_origin_slot.origin == ErrorOrigin::kRefusedRead && value.is_error() && value.as_error() == ErrorCode::Calc;
+}
+
 void note_received_error(ErrorCode code) noexcept {
   g_origin_slot.origin = ErrorOrigin::kReceived;
   g_origin_slot.detail = CellErrorDetail{code, CellErrorDetail::Shape::kPropagated, 0U, 0U};

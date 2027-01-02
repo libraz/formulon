@@ -80,27 +80,6 @@ Value external_cell(const ExternalBook& book, std::uint32_t sheet, std::uint32_t
   return v.is_blank() ? Value::blank(BlankGridProjection::kReferenceGridZero) : v;
 }
 
-// The rectangle a read of `a` walks in the cache of `book`: a whole axis is
-// clipped to the cached extent, or to its first line when nothing is cached.
-DeclaredRect external_walked(const ExternalBook& book, std::uint32_t sheet, const RefArea& a) {
-  const DeclaredRect declared = ref_area_rect(a);
-  DeclaredRect walked = declared;
-  if (!declared.whole_axis) {
-    return walked;
-  }
-  std::uint32_t last_row = 0;
-  std::uint32_t last_col = 0;
-  const bool cached = book.cached_extent(sheet, &last_row, &last_col);
-  if (declared.rows() == Sheet::kMaxRows) {
-    walked.row_first = 0;
-    walked.row_last = cached ? last_row : 0U;
-  } else {
-    walked.col_first = 0;
-    walked.col_last = cached ? last_col : 0U;
-  }
-  return walked;
-}
-
 std::uint16_t element_book(const RefView& view, std::size_t index) noexcept {
   return view.element_books != nullptr ? view.element_books[index] : view.book;
 }
@@ -147,7 +126,7 @@ class Reader {
     parser::Reference hi{};
     corner_refs(a, name, &lo, &hi);
     note(a.sheet_first, ref_area_rect(a));
-    if (lo.is_full_col || lo.is_full_row) {
+    if (lo.is_full_col || lo.is_full_row || reads_filled_part(ref_area_rect(a))) {
       return read_whole_axis(lo, hi, arena_, registry_, ctx_);
     }
     if (TailAxis axis = TailAxis::kRows; reaches_grid_edge(a, &axis)) {
@@ -318,8 +297,8 @@ class Reader {
     parser::Reference lo{};
     parser::Reference hi{};
     corner_refs(a, name, &lo, &hi);
-    // An edge-reaching rectangle narrows to its populated head, as a whole axis does.
-    if (TailAxis axis = TailAxis::kRows; reaches_grid_edge(a, &axis)) {
+    // An edge-reaching rectangle narrows to its populated head, as a whole axis and a larger one do by themselves.
+    if (TailAxis axis = TailAxis::kRows; !reads_filled_part(ref_area_rect(a)) && reaches_grid_edge(a, &axis)) {
       const auto head = edge_head(a, name, axis);
       if (!head) {
         *err = head.error();
@@ -355,9 +334,9 @@ class Reader {
       *err = ErrorCode::Ref;
       return false;
     }
-    const DeclaredRect walked = external_walked(*ext, a.sheet_first, a);
+    const DeclaredRect walked = external_walked_part(*ext, a.sheet_first, ref_area_rect(a));
     if (static_cast<std::uint64_t>(walked.rows()) * walked.cols() > kMaxRangeExpansionCells) {
-      note_unknown_error_origin();
+      note_refused_read();
       *err = ErrorCode::Calc;
       return false;
     }
@@ -390,7 +369,8 @@ class Reader {
     if (!external_cells(a, book, &cells, &rows, &cols, &err)) {
       return Shaped{Value::error(err), nullptr};
     }
-    if (a.whole_col == 0U && a.whole_row == 0U) {
+    const DeclaredRect declared = ref_area_rect(a);
+    if (!reads_filled_part(declared)) {
       const ArrayValue* arr = array_from_values(rows, cols, cells.data(), cells.size(), arena_);
       return Shaped{detail::array_value_or_num_error(arr), nullptr};
     }
@@ -399,8 +379,7 @@ class Reader {
       return Shaped{Value::error(ErrorCode::Num), nullptr};
     }
     std::copy(cells.begin(), cells.end(), head);
-    const DeclaredRect declared = ref_area_rect(a);
-    const bool by_rows = declared.rows() == Sheet::kMaxRows;
+    const bool by_rows = filled_part_ends_by_row(declared);
     return make_reference_tail(arena_, declared.rows(), declared.cols(), by_rows ? rows : cols,
                                by_rows ? TailAxis::kRows : TailAxis::kCols, head);
   }

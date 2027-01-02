@@ -19,7 +19,7 @@
 namespace formulon {
 namespace {
 
-// `Src.xlsx` sheet S, with XFD1010 = 1 cached.
+// `Src.xlsx` sheet S, with XFD1010 = 1 and E5 = 2 cached.
 ExternalLinkRecord SourceLink() {
   ExternalLinkRecord rec;
   rec.index = 1;
@@ -35,6 +35,9 @@ ExternalLinkRecord SourceLink() {
   ExternalCell cell;
   cell.value = Value::number(1.0);
   rec.book.cells.emplace(ExternalBook::cell_key(0, 1009, 16383), std::move(cell));
+  ExternalCell near;
+  near.value = Value::number(2.0);
+  rec.book.cells.emplace(ExternalBook::cell_key(0, 4, 4), std::move(near));
   return rec;
 }
 
@@ -64,6 +67,40 @@ TEST(ExternalRangeCap, AnExternalRangeOverTheCapReadsAsTheSameRangeOnTheWorkbook
     const Value external = wb.sheet(0).resolve_cell_value(r, 1);
     EXPECT_EQ(external.debug_to_string(), local.debug_to_string());
     EXPECT_EQ(wb.sheet(0).error_detail_at(r, 1).has_value(), wb.sheet(0).error_detail_at(r, 0).has_value());
+  }
+}
+
+TEST(ExternalRangeCap, AnExternalRangeIsReadByItsFilledPartAsTheWorkbooksOwnIs) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("H");
+  wb.add_sheet("S");
+  std::vector<ExternalLinkRecord> links;
+  links.push_back(SourceLink());
+  wb.set_external_links(std::move(links));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(1U, 4U, 4U, Value::number(2.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(1U, 1009U, 16383U, Value::number(1.0))));
+  const char* const shapes[][2] = {
+      {"=SUM(", ")"},          {"=COUNT(", ")"},  {"=COUNTA(", ")"},         {"=COUNTBLANK(", ")"},
+      {"=ROWS(", ")"},         {"=MEDIAN(", ")"}, {"=SUM(INDEX(", ",0,0))"}, {"=SUMPRODUCT(--(", ">0))"},
+      {"=SUM(LET(x,", ",x))"},
+  };
+  std::uint32_t row = 0U;
+  for (const char* range : {"S!D2:N1048576", "S!A20:N1048576", "S!D1:N1000000"}) {
+    for (const auto& shape : shapes) {
+      const std::string local = std::string(shape[0]) + range + shape[1];
+      const std::string external = std::string(shape[0]) + "[Src.xlsx]" + range + shape[1];
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, row, 0, local))) << local;
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, row, 1, external))) << external;
+      ++row;
+    }
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  for (std::uint32_t r = 0; r < row; ++r) {
+    const Value local = wb.sheet(0).resolve_cell_value(r, 0);
+    SCOPED_TRACE(std::string("shape ") + shapes[r % 9U][0] + " of range " + std::to_string(r / 9U));
+    // The second range holds no number, so its median alone is an error.
+    EXPECT_TRUE(!local.is_error() || local.as_error() == ErrorCode::Num) << local.debug_to_string();
+    EXPECT_EQ(wb.sheet(0).resolve_cell_value(r, 1).debug_to_string(), local.debug_to_string());
   }
 }
 

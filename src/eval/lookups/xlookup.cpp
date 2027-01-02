@@ -369,7 +369,7 @@ Expected<bool, ErrorCode> walked_return_table(const parser::AstNode& arg, Arena&
   }
   // The ceiling `expand_range` refuses the whole rectangle with.
   if (static_cast<std::uint64_t>(walked->rows()) * walked->cols() > kMaxRangeExpansionCells) {
-    note_unknown_error_origin();
+    note_refused_read();
     return ErrorCode::Calc;
   }
   table->walked = *walked;

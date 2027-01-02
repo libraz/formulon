@@ -98,9 +98,10 @@ bool is_reference_shape(const parser::AstNode& node) noexcept {
   }
 }
 
-bool is_full_axis_range(const parser::Reference& lhs, const parser::Reference& rhs) {
+bool reads_as_tail(const parser::Reference& lhs, const parser::Reference& rhs) {
   const Expected<DeclaredRect, ErrorCode> rect = declared_rect(lhs, rhs);
-  return rect && (rect.value().rows() == Sheet::kMaxRows || rect.value().cols() == Sheet::kMaxCols);
+  return rect && (rect.value().rows() == Sheet::kMaxRows || rect.value().cols() == Sheet::kMaxCols ||
+                  reads_filled_part(rect.value()));
 }
 
 namespace {
@@ -1368,7 +1369,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     if (v.is_error()) {
       // A text literal that cannot be a number already failed ahead of this
       // error, and the earlier failure is the one reported.
-      if (def->propagate_errors) {
+      if (def->propagate_errors || (def->accepts_ranges && is_refused_read(v))) {
         return literal_text_not_numeric ? literal_text_failure(literal_text_origin) : v;
       }
       // A function that inspects its error arguments consumes this one.

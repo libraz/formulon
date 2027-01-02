@@ -100,8 +100,9 @@ Value dispatch_external_name_call(const parser::AstNode& node, Arena& arena, con
 
 /// True when the rectangle `[lhs : rhs]` spans a whole grid axis, whether spelled
 /// with whole-column / whole-row endpoints (`A:C`, `1:3`) or with bounded ones
-/// (`A1:A1048576`) that Excel rewrites into that form. Both axes whole is true.
-bool is_full_axis_range(const parser::Reference& lhs, const parser::Reference& rhs);
+/// (`A1:A1048576`) that Excel rewrites into that form, or declares more cells than one read takes. Both axes whole is
+/// true. Such a range is read at its declared size without its unused part.
+bool reads_as_tail(const parser::Reference& lhs, const parser::Reference& rhs);
 
 /// True when either endpoint of a `:` pair is a whole-column or whole-row reference.
 inline bool has_whole_axis_endpoint(const parser::Reference& lhs, const parser::Reference& rhs) noexcept {

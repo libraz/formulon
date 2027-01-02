@@ -129,6 +129,55 @@ TEST_F(WholeAxisReduce, SumproductOfWholeRow) {
   EXPECT_EQ(Number("SUMPRODUCT((L!1:1=\"\")*1)"), 16382.0);
 }
 
+// A range from inside the grid to its last row or column declares more cells than one read takes; written out it reads
+// as the same range from INDIRECT does.
+TEST_F(WholeAxisReduce, LargeWrittenRangeReadsAsTheReturnedOne) {
+  const char* const ranges[] = {"L!A2:K1048576", "L!B1:XFD1000", "L!A1:K1000000"};
+  const char* const calls[] = {
+      "SUM(#)",
+      "COUNT(#)",
+      "COUNTA(#)",
+      "AVERAGE(#)",
+      "MAX(#)",
+      "MEDIAN(#)",
+      "LARGE(#,1)",
+      "PRODUCT(#)",
+      "COUNTBLANK(#)",
+      "COUNTIF(#,\">20\")",
+      "SUMIF(#,\">20\")",
+      "SUMIF(#,\"\",#)",
+      "SUMIFS(#,#,\">20\")",
+      "SUMPRODUCT(--(#>20))",
+      "SUMPRODUCT(#,#)",
+      "CORREL(#,#)",
+      "ROWS(#)",
+      "COLUMNS(#)",
+      "ROWS(#+0)",
+      "INDEX(#,3,2)",
+      "TEXTJOIN(\",\",TRUE,#)",
+  };
+  for (const char* range : ranges) {
+    for (const char* call : calls) {
+      std::string written;
+      std::string returned;
+      for (const char* c = call; *c != '\0'; ++c) {
+        written += *c == '#' ? std::string(range) : std::string(1U, *c);
+        returned += *c == '#' ? "INDIRECT(\"" + std::string(range) + "\")" : std::string(1U, *c);
+      }
+      EXPECT_EQ(Adhoc(written).debug_to_string(), Adhoc(returned).debug_to_string()) << written;
+    }
+  }
+}
+
+// A read refused for its filled size is no error among the values of a function that takes errors as values.
+TEST_F(WholeAxisReduce, RefusedReadFailsACountingCall) {
+  EXPECT_TRUE(static_cast<bool>(wb_.set_cell_value(kL, 999U, Sheet::kMaxCols - 1U, Value::number(1.0))));
+  for (const char* formula : {"COUNT(L!1:1000)", "COUNTA(L!1:1000)", "COUNT(INDIRECT(\"L!1:1000\"))",
+                              "COUNTA(INDIRECT(\"L!1:1000\"))", "COUNT((L!1:1000,L!B1))", "COUNTA((L!1:1000,L!B1))"}) {
+    ExpectError(formula, ErrorCode::Calc);
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

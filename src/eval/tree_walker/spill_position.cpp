@@ -95,7 +95,7 @@ bool bare_declared_rect(const parser::AstNode& node, parser::Reference* top_left
   return true;
 }
 
-// Reads the rectangle `[lhs : rhs]`, which spans a whole grid axis, at its
+// Reads the rectangle `[lhs : rhs]`, for which `reads_as_tail` holds, at its
 // declared size: the populated head as dense cells (the same walk
 // `expand_range` makes) and one repeated blank row / column for everything
 // past it. The endpoints may be whole-column / whole-row `Ref`s or bounded
@@ -108,7 +108,7 @@ Shaped read_whole_axis(const parser::Reference& lhs, const parser::Reference& rh
     return Shaped{Value::error(declared.error()), nullptr};
   }
   const DeclaredRect& rect = declared.value();
-  const bool full_height = rect.rows() == Sheet::kMaxRows;
+  const bool by_row = filled_part_ends_by_row(rect);
   parser::Reference lo{};
   parser::Reference hi{};
   lo.sheet = lhs.sheet;
@@ -119,9 +119,9 @@ Shaped read_whole_axis(const parser::Reference& lhs, const parser::Reference& rh
   hi.row = rect.row_last;
   lo.col = rect.col_first;
   hi.col = rect.col_last;
-  // `expand_range` narrows only a reference flagged whole-axis.
-  (full_height ? lo.is_full_col : lo.is_full_row) = true;
-  (full_height ? hi.is_full_col : hi.is_full_row) = true;
+  // `expand_range` narrows a whole axis within the cell limit only when it is flagged.
+  lo.is_full_col = hi.is_full_col = rect.rows() == Sheet::kMaxRows;
+  lo.is_full_row = hi.is_full_row = !lo.is_full_col && rect.cols() == Sheet::kMaxCols;
   std::uint32_t walked_rows = 0;
   std::uint32_t walked_cols = 0;
   auto expanded = ctx.expand_range(lo, hi, arena, registry, &walked_rows, &walked_cols);
@@ -136,8 +136,8 @@ Shaped read_whole_axis(const parser::Reference& lhs, const parser::Reference& rh
   for (std::size_t i = 0; i < walked.size(); ++i) {
     cells[i] = walked[i];
   }
-  return make_reference_tail(arena, rect.rows(), rect.cols(), full_height ? walked_rows : walked_cols,
-                             full_height ? TailAxis::kRows : TailAxis::kCols, cells);
+  return make_reference_tail(arena, rect.rows(), rect.cols(), by_row ? walked_rows : walked_cols,
+                             by_row ? TailAxis::kRows : TailAxis::kCols, cells);
 }
 
 namespace {
@@ -147,7 +147,7 @@ namespace {
 // otherwise materialised.
 Shaped build_declared_rect(const parser::Reference& top_left, const parser::Reference& bottom_right, Arena& arena,
                            const FunctionRegistry& registry, const EvalContext& ctx, bool allow_tail) {
-  if (allow_tail && is_full_axis_range(top_left, bottom_right)) {
+  if (allow_tail && reads_as_tail(top_left, bottom_right)) {
     return read_whole_axis(top_left, bottom_right, arena, registry, ctx);
   }
   return Shaped{materialize_rectangle(top_left, bottom_right, arena, registry, ctx), nullptr};

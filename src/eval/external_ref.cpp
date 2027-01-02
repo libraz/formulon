@@ -1,8 +1,10 @@
 
 #include "eval/external_ref.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -25,21 +27,19 @@ namespace formulon {
 namespace eval {
 namespace {
 
-/// Materialises `[row_first..row_last] x [col_first..col_last]` of
-/// `book`'s sheet `sheet` as an Array; past the range-expansion cap it is the
+/// Materialises `rect` of `book`'s sheet `sheet` as an Array; past the range-expansion cap it is the
 /// plain `#CALC!` a local range of that size gives.
-Value MaterializeRect(const ExternalBook& book, std::uint32_t sheet, std::uint32_t row_first, std::uint32_t row_last,
-                      std::uint32_t col_first, std::uint32_t col_last, Arena& arena) {
-  const std::uint32_t rows = row_last - row_first + 1U;
-  const std::uint32_t cols = col_last - col_first + 1U;
+Value MaterializeRect(const ExternalBook& book, std::uint32_t sheet, const DeclaredRect& rect, Arena& arena) {
+  const std::uint32_t rows = rect.rows();
+  const std::uint32_t cols = rect.cols();
   if (static_cast<std::uint64_t>(rows) * cols > kMaxRangeExpansionCells) {
-    note_unknown_error_origin();
+    note_refused_read();
     return Value::error(ErrorCode::Calc);
   }
   return build_array_value(rows, cols, arena, [&](Value* buffer) {
     std::size_t k = 0;
-    for (std::uint32_t r = row_first; r <= row_last; ++r) {
-      for (std::uint32_t c = col_first; c <= col_last; ++c) {
+    for (std::uint32_t r = rect.row_first; r <= rect.row_last; ++r) {
+      for (std::uint32_t c = rect.col_first; c <= rect.col_last; ++c) {
         buffer[k] = adopt_text_into(arena, book.cached_cell(sheet, r, c));
         ++k;
       }
@@ -47,34 +47,20 @@ Value MaterializeRect(const ExternalBook& book, std::uint32_t sheet, std::uint32
   });
 }
 
-/// The rectangle `first`..`last` spans on `sheet`, a whole column or row
-/// clipped to the sheet's cached extent. False for a whole column or row
-/// over a sheet that caches nothing.
-bool TailRect(const ExternalBook& book, std::uint32_t sheet, const parser::Reference& first,
-              const parser::Reference& last, std::uint32_t* row_first, std::uint32_t* row_last,
-              std::uint32_t* col_first, std::uint32_t* col_last) {
-  // Endpoint order is normalised the same way a local range is, so
-  // `Data!A3:A1` and `Data!A1:A3` denote one rectangle.
-  *row_first = first.row < last.row ? first.row : last.row;
-  *row_last = first.row < last.row ? last.row : first.row;
-  *col_first = first.col < last.col ? first.col : last.col;
-  *col_last = first.col < last.col ? last.col : first.col;
-  if (!first.is_full_col && !first.is_full_row) {
-    return true;
-  }
-  std::uint32_t extent_row = 0;
-  std::uint32_t extent_col = 0;
-  if (!book.cached_extent(sheet, &extent_row, &extent_col)) {
-    return false;
-  }
+/// The part read of the rectangle `first`..`last` spans on `sheet`, in either endpoint order; nullopt when nothing of
+/// it is cached.
+std::optional<DeclaredRect> TailRect(const ExternalBook& book, std::uint32_t sheet, const parser::Reference& first,
+                                     const parser::Reference& last) {
+  DeclaredRect rect{std::min(first.row, last.row), std::max(first.row, last.row), std::min(first.col, last.col),
+                    std::max(first.col, last.col), first.is_full_col || first.is_full_row};
   if (first.is_full_col) {
-    *row_first = 0;
-    *row_last = extent_row;
-  } else {
-    *col_first = 0;
-    *col_last = extent_col;
+    rect.row_first = 0U;
+    rect.row_last = Sheet::kMaxRows - 1U;
+  } else if (first.is_full_row) {
+    rect.col_first = 0U;
+    rect.col_last = Sheet::kMaxCols - 1U;
   }
-  return true;
+  return external_filled_part(book, sheet, rect);
 }
 
 /// Whether every sheet of the 3-D span `node` names is listed and cached,
@@ -106,14 +92,12 @@ const ExternalBook* BookFor(const parser::AstNode& node, const EvalContext& ctx)
   return link == nullptr ? nullptr : &link->book;
 }
 
-/// Builds the `TailArray` of a single-sheet whole column or row: the cached
+/// Builds the `TailArray` of a single-sheet range read by its filled part: the cached
 /// extent as the dense head, a reference-grid blank as the tail. False when
 /// `node` is not such a reference or names no readable sheet, which the
 /// dense path reports.
 bool WholeAxisTail(const parser::AstNode& node, Arena& arena, const EvalContext& ctx, Shaped* out) {
-  const parser::Reference& first = node.as_external_ref_cell();
-  if (!node.as_external_ref_name().empty() || !node.as_external_ref_sheet_end().empty() ||
-      (!first.is_full_col && !first.is_full_row)) {
+  if (!node.as_external_ref_name().empty() || !node.as_external_ref_sheet_end().empty()) {
     return false;
   }
   const parser::Reference* lhs = nullptr;
@@ -127,19 +111,17 @@ bool WholeAxisTail(const parser::AstNode& node, Arena& arena, const EvalContext&
     return false;
   }
   const Expected<DeclaredRect, ErrorCode> declared = declared_rect(*lhs, *rhs);
-  if (!declared || !declared.value().whole_axis) {
+  if (!declared || !reads_filled_part(declared.value())) {
     return false;
   }
   const DeclaredRect& rect = declared.value();
-  const bool by_rows = rect.rows() == Sheet::kMaxRows;
-  std::uint32_t extent_row = 0;
-  std::uint32_t extent_col = 0;
-  const bool cached = book->cached_extent(sheet, &extent_row, &extent_col);
-  const std::uint32_t head = !cached ? 0U : (by_rows ? extent_row : extent_col) + 1U;
+  const bool by_rows = filled_part_ends_by_row(rect);
+  const std::optional<DeclaredRect> filled = external_filled_part(*book, sheet, rect);
+  const std::uint32_t head = !filled ? 0U : (by_rows ? filled->rows() : filled->cols());
   const std::uint32_t tail_len = by_rows ? rect.cols() : rect.rows();
   const std::uint64_t head_cells = static_cast<std::uint64_t>(head) * tail_len;
   if (head_cells > kMaxRangeExpansionCells) {
-    note_unknown_error_origin();
+    note_refused_read();
     *out = Shaped{Value::error(ErrorCode::Calc), nullptr};
     return true;
   }
@@ -149,11 +131,8 @@ bool WholeAxisTail(const parser::AstNode& node, Arena& arena, const EvalContext&
     return true;
   }
   std::size_t k = 0;
-  // The tailed axis starts at 0 and stops after its `head` lines.
-  const std::uint32_t row_end = by_rows ? head : rect.row_last + 1U;
-  const std::uint32_t col_end = by_rows ? rect.col_last + 1U : head;
-  for (std::uint32_t r = rect.row_first; r < row_end; ++r) {
-    for (std::uint32_t c = rect.col_first; c < col_end; ++c) {
+  for (std::uint32_t r = rect.row_first; filled && r <= filled->row_last; ++r) {
+    for (std::uint32_t c = rect.col_first; c <= filled->col_last; ++c) {
       cells[k++] = adopt_text_into(arena, book->cached_cell(sheet, r, c));
     }
   }
@@ -198,16 +177,11 @@ Value ResolveDense(const parser::AstNode& node, Arena& arena, const EvalContext&
   if (!node.as_external_ref_is_range() && !first.is_full_col && !first.is_full_row) {
     return adopt_text_into(arena, book.referenced_cell(sheet, first.row, first.col));
   }
-  std::uint32_t row_first = 0;
-  std::uint32_t row_last = 0;
-  std::uint32_t col_first = 0;
-  std::uint32_t col_last = 0;
-  if (!TailRect(book, sheet, first, node.as_external_ref_cell_end(), &row_first, &row_last, &col_first, &col_last)) {
-    // Nothing cached: the clipped rectangle is the corner cell alone.
-    row_last = row_first;
-    col_last = col_first;
-  }
-  return MaterializeRect(book, sheet, row_first, row_last, col_first, col_last, arena);
+  const parser::Reference& last = node.as_external_ref_cell_end();
+  // Nothing cached: the corner cell alone.
+  const DeclaredRect corner{std::min(first.row, last.row), std::min(first.row, last.row), std::min(first.col, last.col),
+                            std::min(first.col, last.col)};
+  return MaterializeRect(book, sheet, TailRect(book, sheet, first, last).value_or(corner), arena);
 }
 
 }  // namespace
@@ -250,19 +224,38 @@ Expected<ExternalRect, ErrorCode> resolve_external_rect(const parser::AstNode& n
   out.book = book;
   out.sheet = sheet;
   out.declared = declared.value();
-  out.walked = declared.value();
-  if (!TailRect(*book, sheet, *lhs, *rhs, &out.walked.row_first, &out.walked.row_last, &out.walked.col_first,
-                &out.walked.col_last)) {
-    // Nothing cached: a full read walks the first line, as it does over an
-    // unpopulated local whole axis.
-    out.walked = declared.value();
-    if (out.walked.rows() == Sheet::kMaxRows) {
-      out.walked.row_last = out.walked.row_first;
-    } else {
-      out.walked.col_last = out.walked.col_first;
-    }
-  }
+  out.walked = external_walked_part(*book, sheet, declared.value());
   return out;
+}
+
+std::optional<DeclaredRect> external_filled_part(const ExternalBook& book, std::uint32_t sheet,
+                                                 const DeclaredRect& declared) {
+  if (!reads_filled_part(declared)) {
+    return declared;
+  }
+  std::uint32_t extent_row = 0;
+  std::uint32_t extent_col = 0;
+  if (!book.cached_extent(sheet, &extent_row, &extent_col)) {
+    return std::nullopt;
+  }
+  DeclaredRect filled = declared;
+  const bool by_row = filled_part_ends_by_row(declared);
+  std::uint32_t& last = by_row ? filled.row_last : filled.col_last;
+  last = std::min(last, by_row ? extent_row : extent_col);
+  if (last < (by_row ? filled.row_first : filled.col_first)) {
+    return std::nullopt;
+  }
+  return filled;
+}
+
+DeclaredRect external_walked_part(const ExternalBook& book, std::uint32_t sheet, const DeclaredRect& declared) {
+  DeclaredRect line = declared;
+  if (filled_part_ends_by_row(declared)) {
+    line.row_last = line.row_first;
+  } else {
+    line.col_last = line.col_first;
+  }
+  return external_filled_part(book, sheet, declared).value_or(line);
 }
 
 Value read_external_cell(const ExternalBook& book, std::uint32_t sheet, std::uint32_t row, std::uint32_t col,
@@ -282,7 +275,8 @@ Value resolve_external_book_name(const ExternalBook& book, std::uint32_t scope_s
   if (!entry->is_range) {
     return adopt_text_into(arena, book.referenced_cell(entry->sheet, entry->row, entry->col));
   }
-  return MaterializeRect(book, entry->sheet, entry->row, entry->row_end, entry->col, entry->col_end, arena);
+  const DeclaredRect rect{entry->row, entry->row_end, entry->col, entry->col_end};
+  return MaterializeRect(book, entry->sheet, rect, arena);
 }
 
 bool is_three_d_reference(const parser::AstNode& node) noexcept {
@@ -344,22 +338,19 @@ bool collect_external_ref3d_cells(const parser::AstNode& node, Arena& arena, con
   const parser::Reference& first = node.as_external_ref_cell();
   const parser::Reference& last = node.as_external_ref_cell_end();
   for (std::uint32_t sheet = lo; sheet <= hi; ++sheet) {
-    std::uint32_t row_first = 0;
-    std::uint32_t row_last = 0;
-    std::uint32_t col_first = 0;
-    std::uint32_t col_last = 0;
-    if (!TailRect(book, sheet, first, node.as_external_ref_is_range() ? last : first, &row_first, &row_last, &col_first,
-                  &col_last)) {
+    const std::optional<DeclaredRect> rect =
+        TailRect(book, sheet, first, node.as_external_ref_is_range() ? last : first);
+    if (!rect) {
       continue;
     }
-    const std::uint64_t cells = static_cast<std::uint64_t>(row_last - row_first + 1U) * (col_last - col_first + 1U);
+    const std::uint64_t cells = static_cast<std::uint64_t>(rect->rows()) * rect->cols();
     if (out->size() + cells > kMaxRangeExpansionCells) {
-      note_unknown_error_origin();
+      note_refused_read();
       *out_err = ErrorCode::Calc;
       return false;
     }
-    for (std::uint32_t r = row_first; r <= row_last; ++r) {
-      for (std::uint32_t c = col_first; c <= col_last; ++c) {
+    for (std::uint32_t r = rect->row_first; r <= rect->row_last; ++r) {
+      for (std::uint32_t c = rect->col_first; c <= rect->col_last; ++c) {
         out->push_back(adopt_text_into(arena, book.cached_cell(sheet, r, c)));
       }
     }

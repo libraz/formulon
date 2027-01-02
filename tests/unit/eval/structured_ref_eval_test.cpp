@@ -920,6 +920,7 @@ TEST(StructuredRefEval, SumproductReadsTheArrayAnyArgumentGives) {
 TEST(ThreeDReferenceCap, AnOversizedSpanIsCalcAsARangeIs) {
   Workbook wb = Workbook::create();
   ASSERT_EQ(wb.add_sheet("Sheet2"), 1U);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 999U, 1U, Value::number(1.0))));
   Arena arena;
   for (const char* source : {"=SUM(A1:XFD1048576)", "=SUM(Sheet1:Sheet2!A1:XFD1048576)"}) {
     const Value v = EvalAt(wb, source, /*formula_row=*/9, arena);

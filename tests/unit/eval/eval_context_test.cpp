@@ -956,12 +956,12 @@ TEST(EvalContextExpandRange, LargeButValidRectangle_Reserves) {
 }
 
 TEST(EvalContextExpandRange, RejectsHugeRectangle) {
-  // Excel's full-grid range `A1:XFD1048576` covers ~1.7e10 cells; any
-  // value past 10M must surface as `#CALC!` rather than triggering the
-  // narrowing-conversion-into-`reserve` failure mode the cap exists to
-  // prevent. The cap is enforced before any per-cell work, so an
-  // unbound workbook (here: just the local sheet) is sufficient.
+  // The full grid is read down to its last filled row. 1,000 rows of it are
+  // still more than one read takes, so the read is refused as `#CALC!` before
+  // anything is reserved. An empty sheet has nothing to read.
   Sheet sheet("Sheet1");
+  EXPECT_TRUE(ExpandRange(sheet, MakeLocalRef(0, 0), MakeLocalRef(Sheet::kMaxRows - 1, Sheet::kMaxCols - 1)));
+  sheet.set_cell_value(999, 0, Value::number(1.0));
   parser::Reference lhs = MakeLocalRef(0, 0);
   parser::Reference rhs = MakeLocalRef(Sheet::kMaxRows - 1, Sheet::kMaxCols - 1);
   auto result = ExpandRange(sheet, lhs, rhs);

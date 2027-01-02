@@ -126,7 +126,13 @@ LazyAggArg resolve_lazy_agg_arg(const parser::AstNode& raw_arg, NestedElement ne
     for (std::uint32_t area = 0; area < areas.size(); ++area) {
       Expected<RangeResult, ErrorCode> area_result = areas.take(area);
       if (!area_result) {
-        out.cells.push_back(Value::error(area_result.error()));
+        const Value failed = Value::error(area_result.error());
+        if (is_refused_read(failed)) {
+          out.range_failed = true;
+          out.range_error = failed.as_error();
+          return out;
+        }
+        out.cells.push_back(failed);
         continue;
       }
       std::vector<Value>& area_cells = area_result.value().cells;
@@ -494,8 +500,12 @@ Value eval_count_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     if (resolved.shape == LazyArgShape::Range) {
       // Range / array / spill provenance: only Number cells count. Bool /
       // Text / Blank / Error are skipped, and a resolution failure (#REF!)
-      // is silently ignored (COUNT is registered `propagate_errors=false`).
+      // is silently ignored (COUNT is registered `propagate_errors=false`),
+      // unless the range has too many cells to read.
       if (resolved.range_failed) {
+        if (const Value failed = Value::error(resolved.range_error); is_refused_read(failed)) {
+          return failed;
+        }
         continue;
       }
       for (const Value& v : resolved.cells) {
