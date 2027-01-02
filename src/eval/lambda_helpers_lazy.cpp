@@ -7,7 +7,6 @@
 #include <cstdint>
 
 #include "eval/array_alloc.h"
-#include "eval/array_context.h"
 #include "eval/coerce.h"
 #include "eval/declared_rect.h"
 #include "eval/error_origin.h"
@@ -16,6 +15,7 @@
 #include "eval/lazy_impls.h"
 #include "eval/name_env.h"
 #include "eval/omitted_arg.h"
+#include "eval/range_args.h"
 #include "eval/reference/ref_value.h"
 #include "eval/scalar_args.h"
 #include "eval/structured_ref_project.h"
@@ -177,23 +177,6 @@ const parser::AstNode& evaluated_source(const parser::AstNode& node, Arena& aren
   return literal != nullptr ? *literal : node;
 }
 
-// Evaluates an argument in array context, returning the `ArrayValue*` on
-// success. On failure paths (argument error, non-array result) writes the
-// appropriate scalar error to `*out_err` and returns nullptr.
-const ArrayValue* eval_array_arg(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                                 const EvalContext& ctx, Value* out_err) {
-  const Value v = eval_node_as_array(node, arena, registry, ctx);
-  if (v.is_error()) {
-    *out_err = v;
-    return nullptr;
-  }
-  if (!v.is_array()) {
-    *out_err = Value::error(ErrorCode::Value);
-    return nullptr;
-  }
-  return v.as_array();
-}
-
 // A count argument's value: an omitted count is 1.
 Value count_arg_value(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                       const EvalContext& ctx) {
@@ -252,8 +235,8 @@ Value byrow_or_bycol(const parser::AstNode& call, bool by_row, Arena& arena, con
   }
   Value err = Value::blank();
   const parser::AstNode& source = evaluated_source(call.as_call_arg(0), arena, registry, ctx);
-  const ArrayValue* in = eval_array_arg(source, arena, registry, ctx, &err);
-  if (in == nullptr) {
+  const ArrayValue* in = nullptr;
+  if (!resolve_array_value(source, arena, registry, ctx, &in, &err)) {
     return err;
   }
   const LambdaValue* lv = resolve_callable(call.as_call_arg(1), /*call_arity=*/1U, arena, registry, ctx, &err);
@@ -344,8 +327,7 @@ bool read_fold_inputs(const parser::AstNode& call, Arena& arena, const FunctionR
   // The seed binds like a LAMBDA argument: a reference stays a reference, an error reaches the first call.
   fi->acc = eval_binding_source(call.as_call_arg(0), arena, registry, ctx);
   const parser::AstNode& source = evaluated_source(call.as_call_arg(1), arena, registry, ctx);
-  fi->in = eval_array_arg(source, arena, registry, ctx, out_err);
-  if (fi->in == nullptr) {
+  if (!resolve_array_value(source, arena, registry, ctx, &fi->in, out_err)) {
     *out_err = fi->acc.is_error() ? fi->acc : *out_err;
     return false;
   }
@@ -392,11 +374,9 @@ Value eval_map_lazy(const parser::AstNode& call, Arena& arena, const FunctionReg
   }
   for (std::uint32_t i = 0; i < array_count; ++i) {
     sources[i] = &evaluated_source(call.as_call_arg(i), arena, registry, ctx);
-    const ArrayValue* a = eval_array_arg(*sources[i], arena, registry, ctx, &err);
-    if (a == nullptr) {
+    if (!resolve_array_value(*sources[i], arena, registry, ctx, &arrays[i], &err)) {
       return err;
     }
-    arrays[i] = a;
   }
 
   std::uint32_t rows = arrays[0]->rows;
