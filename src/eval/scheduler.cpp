@@ -11,13 +11,11 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -74,94 +72,6 @@ using detail::ThreadArenas;
 using detail::queue_spill_release;
 using detail::SpillReleaseQueue;
 using detail::SpillWaveBudget;
-
-// Maps each cell in the dirty SCC list to its 0-based super-node id. SCC
-// indices are assigned in iteration order of `sccs_dirty`.
-struct SccIndex {
-  ComponentList components;  // dense list of dirty SCCs
-  std::unordered_map<CellNodeId, std::size_t, CellNodeIdHash> cell_to_scc;
-};
-
-// Builds the inter-SCC condensed graph adjacency restricted to the dirty
-// component set. `successors[i]` holds the SCCs that read a member of SCC
-// `i`; `in_degree` counts the dirty dependencies that must finish first.
-// Self-loops (a cell inside SCC `i` reading another member of the same SCC)
-// are NOT recorded — those are interior to the cycle and handled by the
-// iterative solver.
-struct CondensedGraph {
-  std::vector<std::vector<std::size_t>> successors;
-  std::vector<std::size_t> in_degree;
-};
-
-CondensedGraph build_condensed_graph(const SccIndex& idx, const DepGraph& graph) {
-  CondensedGraph out;
-  const std::size_t n = idx.components.size();
-  out.successors.resize(n);
-  out.in_degree.assign(n, 0U);
-
-  // Per-SCC dedup buffer; reused across iterations.
-  std::unordered_set<std::size_t> seen_preds;
-
-  for (std::size_t i = 0; i < n; ++i) {
-    seen_preds.clear();
-    for (CellNodeId member : idx.components[i]) {
-      for (const DepGraph::OutEdge& edge : graph.dependencies(member)) {
-        const CellNodeId dep = edge.node;
-        auto it = idx.cell_to_scc.find(dep);
-        if (it == idx.cell_to_scc.end()) {
-          continue;  // Dependency outside the dirty set: irrelevant for layering.
-        }
-        const std::size_t j = it->second;
-        if (j == i) {
-          continue;  // Internal SCC edge — solver concern, not scheduler concern.
-        }
-        if (seen_preds.insert(j).second) {
-          out.successors[j].push_back(i);
-          ++out.in_degree[i];
-        }
-      }
-    }
-  }
-
-  return out;
-}
-
-// Computes layers via Kahn's algorithm. `layers[k]` holds the SCC indices
-// whose dependencies all live in layers `< k`. Because the input graph is
-// the dirty-SCC condensation (which is a DAG by construction), this
-// always succeeds: every node ends up in some layer.
-std::vector<std::vector<std::size_t>> kahn_layers(const CondensedGraph& cg) {
-  std::vector<std::vector<std::size_t>> layers;
-  std::vector<std::size_t> in_deg = cg.in_degree;
-  std::vector<std::size_t> frontier;
-  frontier.reserve(in_deg.size());
-  for (std::size_t i = 0; i < in_deg.size(); ++i) {
-    if (in_deg[i] == 0U) {
-      frontier.push_back(i);
-    }
-  }
-
-  std::vector<std::size_t> next_frontier;
-  while (!frontier.empty()) {
-    // Ascending ids are the order the serial engine walks one layer in.
-    sort_by_index(frontier, std::less<std::size_t>{});
-    layers.push_back(frontier);
-    next_frontier.clear();
-    for (std::size_t i : frontier) {
-      for (std::size_t j : cg.successors[i]) {
-        if (in_deg[j] > 0U) {
-          --in_deg[j];
-          if (in_deg[j] == 0U) {
-            next_frontier.push_back(j);
-          }
-        }
-      }
-    }
-    frontier.swap(next_frontier);
-  }
-
-  return layers;
-}
 
 ThreadArenas make_thread_arenas(std::size_t count, std::size_t max_arena_bytes) {
   ThreadArenas arenas;
@@ -409,19 +319,8 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       break;
     }
 
-    // Assign condensed-graph indices. Every emitted component is dirty by
-    // construction, so no filtering pass is needed.
-    SccIndex idx;
-    idx.components = std::move(dirty_sccs);
-    idx.cell_to_scc.reserve(dirty_nodes.size());
-    for (std::size_t scc_id = 0U; scc_id < idx.components.size(); ++scc_id) {
-      for (CellNodeId c : idx.components[scc_id]) {
-        idx.cell_to_scc.emplace(c, scc_id);
-      }
-    }
-
-    const CondensedGraph cg = build_condensed_graph(idx, engine.graph_);
-    const std::vector<std::vector<std::size_t>> layers = kahn_layers(cg);
+    const ComponentList components = std::move(dirty_sccs);
+    const std::vector<std::vector<std::size_t>> layers = component_layers(components, engine.graph_);
 
     const IterativeOptions iter_opts = engine.iterative_options();
     const IterativeProgressCb progress_cb = engine.progress_cb_;
@@ -456,7 +355,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       bool callback_cycle = false;
       if (progress_cb != nullptr) {
         for (const std::size_t scc_id : layer) {
-          if (is_cyclic_component(idx.components[scc_id], engine.graph_)) {
+          if (is_cyclic_component(components[scc_id], engine.graph_)) {
             callback_cycle = true;
             break;
           }
@@ -485,7 +384,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       std::vector<std::size_t> isolated;
       pooled.reserve(layer.size());
       for (const std::size_t scc_id : layer) {
-        const auto& component = idx.components[scc_id];
+        const auto& component = components[scc_id];
         // A cyclic component commits pass by pass, and a host function that is not
         // thread-safe runs on the calling thread only.
         const bool run_on_caller = is_cyclic_component(component, engine.graph_) ||
@@ -501,7 +400,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       // caller walk; false once the arena is exhausted. `counted` is false for
       // a staged cell evaluated again, already counted on its worker.
       const auto run_one_on_caller = [&](std::size_t scc_id, std::size_t position, bool counted) {
-        const auto& component = idx.components[scc_id];
+        const auto& component = components[scc_id];
         engine.note_component_cycle_state_locked(component, {}, {});
         ReadObservation obs = observation(position + 1U);
         if (observed.count(component.front()) != 0U) {
@@ -562,7 +461,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       std::vector<SccOutcome> outcomes;
       LayerWork work;
       work.tasks = &pooled;
-      work.components = &idx.components;
+      work.components = &components;
       work.wb = &wb;
       work.graph = &engine.graph_;
       work.registry = &registry;
@@ -593,7 +492,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       // or evaluates the cell again there when the refusal it staged no
       // longer holds; false once the arena is exhausted.
       const auto place_staged = [&](std::size_t task, std::size_t position) {
-        const CellNodeId cell = idx.components[pooled[task]].front();
+        const CellNodeId cell = components[pooled[task]].front();
         Sheet& sheet = wb.sheet(cell.sheet_id);
         if (!staged_refusal_holds(sheet, cell.row, cell.col, staged[task])) {
           return run_one_on_caller(pooled[task], position, false);
@@ -623,11 +522,11 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       for (std::size_t i = 0U; i < outcomes.size(); ++i) {
         const SccOutcome& o = outcomes[i];
         engine.progress_aborted_ = engine.progress_aborted_ || o.progress_aborted;
-        merge_cycle_state(idx.components[pooled[i]], o);
+        merge_cycle_state(components[pooled[i]], o);
         cells_evaluated += o.cells_evaluated;
         cycle_recoveries += o.cycle_recoveries;
         if (!staged[i].deferred) {
-          for (const CellNodeId member : idx.components[pooled[i]]) {
+          for (const CellNodeId member : components[pooled[i]]) {
             observation(0U).note_commit(member);
           }
         }

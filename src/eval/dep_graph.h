@@ -740,6 +740,11 @@ bool is_cyclic_component(ComponentCells component, const DepGraph& graph) noexce
 /// only because of a dynamic-reference read.
 bool closes_through_dynamic_edge(ComponentCells component, const DepGraph& graph);
 
+/// The positions of `components`, a condensation of `graph`, in layers: each component reads only components of
+/// earlier layers, and a layer is in ascending order, the order a serial walk takes it in. Edges that leave the list
+/// are ignored.
+std::vector<std::vector<std::size_t>> component_layers(const ComponentList& components, const DepGraph& graph);
+
 /// Returns the cell members of an SCC, dropping virtual range nodes, which
 /// have nothing to evaluate.
 std::vector<CellNodeId> cells_of_component(ComponentCells component);

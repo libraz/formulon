@@ -307,48 +307,12 @@ void fuse_cyclic_components(ComponentList* components, const DepGraph& graph) {
     }
     merged.push_back(comps[i]);
   }
-  std::unordered_map<CellNodeId, std::size_t, CellNodeIdHash> new_comp_of;
-  for (std::size_t i = 0; i < merged.size(); ++i) {
-    for (const CellNodeId c : merged[i]) {
-      new_comp_of.emplace(c, i);
-    }
-  }
-  std::vector<std::vector<std::size_t>> successors(merged.size());
-  std::vector<std::size_t> pending(merged.size(), 0U);
-  for (std::size_t i = 0; i < merged.size(); ++i) {
-    for (const CellNodeId c : merged[i]) {
-      for (const DepGraph::OutEdge& edge : graph.dependencies(c)) {
-        const CellNodeId dep = edge.node;
-        const auto it = new_comp_of.find(dep);
-        if (it != new_comp_of.end() && it->second != i) {
-          successors[it->second].push_back(i);
-          ++pending[i];
-        }
-      }
-    }
-  }
   ComponentList ordered;
   ordered.reserve(merged.size(), merged.member_count());
-  // Layer by layer, as the parallel scheduler walks the graph, each in the original order.
-  std::vector<std::size_t> layer;
-  for (std::size_t i = 0; i < merged.size(); ++i) {
-    if (pending[i] == 0U) {
-      layer.push_back(i);
-    }
-  }
-  std::vector<std::size_t> next_layer;
-  while (!layer.empty()) {
-    sort_by_index(layer, std::less<std::size_t>{});
-    next_layer.clear();
+  for (const std::vector<std::size_t>& layer : component_layers(merged, graph)) {
     for (const std::size_t i : layer) {
       ordered.push_back(merged[i]);
-      for (const std::size_t reader : successors[i]) {
-        if (--pending[reader] == 0U) {
-          next_layer.push_back(reader);
-        }
-      }
     }
-    layer.swap(next_layer);
   }
   *components = std::move(ordered);
 }

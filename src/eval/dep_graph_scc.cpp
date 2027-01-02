@@ -7,6 +7,8 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -96,6 +98,50 @@ bool is_cyclic_component(ComponentCells component, const DepGraph& graph) noexce
     }
   }
   return false;
+}
+
+std::vector<std::vector<std::size_t>> component_layers(const ComponentList& components, const DepGraph& graph) {
+  const std::size_t count = components.size();
+  std::unordered_map<CellNodeId, std::size_t, CellNodeIdHash> component_of;
+  component_of.reserve(components.member_count());
+  for (std::size_t i = 0; i < count; ++i) {
+    for (const CellNodeId member : components[i]) {
+      component_of.emplace(member, i);
+    }
+  }
+  // One entry per edge, counted the same on both ends, so edges that join the same two components need no merging.
+  std::vector<std::vector<std::size_t>> readers(count);
+  std::vector<std::size_t> pending(count, 0U);
+  std::vector<std::size_t> layer;
+  for (std::size_t i = 0; i < count; ++i) {
+    for (const CellNodeId member : components[i]) {
+      for (const OutEdge& edge : graph.dependencies(member)) {
+        const auto read = component_of.find(edge.node);
+        if (read != component_of.end() && read->second != i) {
+          readers[read->second].push_back(i);
+          ++pending[i];
+        }
+      }
+    }
+    if (pending[i] == 0U) {
+      layer.push_back(i);
+    }
+  }
+  std::vector<std::vector<std::size_t>> layers;
+  while (!layer.empty()) {
+    sort_by_index(layer, std::less<std::size_t>{});
+    std::vector<std::size_t> next;
+    for (const std::size_t i : layer) {
+      for (const std::size_t reader : readers[i]) {
+        if (--pending[reader] == 0U) {
+          next.push_back(reader);
+        }
+      }
+    }
+    layers.push_back(std::move(layer));
+    layer = std::move(next);
+  }
+  return layers;
 }
 
 std::vector<CellNodeId> cells_of_component(ComponentCells component) {
