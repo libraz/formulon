@@ -221,12 +221,10 @@ bool section_matches(const Section& section, double value) {
 }
 
 // The section a value renders with. `conditional` is set when a `[>N]` /
-// `[<N]` / ... predicate on section 0 or 1 decided it (predicate matching then
-// replaces sign-class dispatch); `predicate_matched` says the chosen arm's own
-// predicate held.
+// `[<N]` / ... predicate on section 0 or 1 decided it: predicate matching then
+// replaces sign-class dispatch.
 struct SectionChoice {
   int chosen = 0;
-  bool predicate_matched = false;
   bool conditional = false;
 };
 
@@ -238,133 +236,82 @@ struct SectionChoice {
 //   4 sections: section 0 = positive; section 1 = negative; section 2 = zero;
 //               section 3 = text.
 // Returns false when a two-section predicate format has no arm for `value`.
-// Each predicate branch states what an unconditional arm stands for.
 bool choose_section(const std::vector<Section>& sections, double value, SectionChoice* out) {
-  SectionChoice choice;
-  const bool any_predicate =
-      sections[0].cond_op != CondOp::kNone || (sections.size() >= 2 && sections[1].cond_op != CondOp::kNone);
-  if (any_predicate) {
-    choice.conditional = true;
-    const bool first_predicate = sections[0].cond_op != CondOp::kNone;
-    const bool second_predicate = sections.size() >= 2U && sections[1].cond_op != CondOp::kNone;
-    if (sections.size() >= 3U) {
-      // Unconditional arms 0/1 are implicit positive/negative predicates; section 2 is the raw fallback.
-      const bool first_matches = first_predicate ? section_matches(sections[0], value) : value > 0.0;
-      if (first_matches) {
-        choice.chosen = 0;
-        choice.predicate_matched = first_predicate;
-      } else {
-        const bool second_matches = second_predicate ? section_matches(sections[1], value) : value < 0.0;
-        if (second_matches) {
-          choice.chosen = 1;
-          choice.predicate_matched = second_predicate;
-        } else {
-          choice.chosen = 2;
-        }
-      }
-    } else if (sections.size() == 2U) {
-      if (first_predicate && second_predicate) {
-        if (section_matches(sections[0], value)) {
-          choice.chosen = 0;
-          choice.predicate_matched = true;
-        } else if (section_matches(sections[1], value)) {
-          choice.chosen = 1;
-          choice.predicate_matched = true;
-        } else {
-          return false;
-        }
-      } else if (first_predicate) {
-        if (section_matches(sections[0], value)) {
-          choice.chosen = 0;
-          choice.predicate_matched = true;
-        } else {
-          // The unconditional second arm is the fallback when the first arm carries the predicate.
-          choice.chosen = 1;
-        }
-      } else {
-        // An unconditional first arm is the implicit positive arm; zero belongs to neither arm.
-        if (value > 0.0) {
-          choice.chosen = 0;
-        } else if (section_matches(sections[1], value)) {
-          choice.chosen = 1;
-          choice.predicate_matched = true;
-        } else {
-          return false;
-        }
-      }
+  const std::size_t count = sections.size();
+  const std::size_t arms = std::min<std::size_t>(count, 2U);
+  const auto has_predicate = [](const Section& section) { return section.cond_op != CondOp::kNone; };
+  out->conditional = std::any_of(sections.begin(), sections.begin() + static_cast<std::ptrdiff_t>(arms), has_predicate);
+  if (!out->conditional) {
+    if (value > 0.0) {
+      out->chosen = 0;
+    } else if (value < 0.0) {
+      out->chosen = count >= 2U ? 1 : 0;
     } else {
-      // A lone predicate section still renders on a miss; the sign treatment tells the cases apart.
-      choice.chosen = 0;
-      choice.predicate_matched = section_matches(sections[0], value);
+      out->chosen = count >= 3U ? 2 : 0;
     }
-  } else if (value > 0.0) {
-    choice.chosen = 0;
-  } else if (value < 0.0) {
-    choice.chosen = sections.size() >= 2 ? 1 : 0;
-  } else {
-    choice.chosen = sections.size() >= 3 ? 2 : 0;
+    return true;
   }
-  *out = choice;
-  return true;
+  // The two arms are tried in order. Without a predicate the first stands for the positive values; the second for the
+  // negative ones, or for every value when no third section follows.
+  for (std::size_t i = 0; i < arms; ++i) {
+    const bool takes = has_predicate(sections[i]) ? section_matches(sections[i], value)
+                       : i == 0U                  ? value > 0.0
+                                                  : count == 2U || value < 0.0;
+    if (takes) {
+      out->chosen = static_cast<int>(i);
+      return true;
+    }
+  }
+  // A lone predicate section still renders on a miss; a third section takes what neither arm did.
+  out->chosen = count >= 3U ? 2 : 0;
+  return count != 2U;
+}
+
+// Whether every value `section`'s predicate accepts is negative.
+bool accepts_only_negatives(const Section& section) {
+  switch (section.cond_op) {
+    case CondOp::kLt:
+      return section.cond_value <= 0.0;
+    case CondOp::kLe:
+    case CondOp::kEq:
+      return section.cond_value < 0.0;
+    default:
+      return false;
+  }
+}
+
+// Whether `section`'s predicate accepts every positive value and leaves a negative one out.
+bool leaves_out_only_negatives(const Section& section) {
+  switch (section.cond_op) {
+    case CondOp::kGt:
+    case CondOp::kGe:
+      return section.cond_value <= 0.0;
+    case CondOp::kNe:
+      return section.cond_value < 0.0;
+    default:
+      return false;
+  }
 }
 
 // Whether the chosen section renders the magnitude of `value` rather than the
-// signed value. For section 1 (negative) Excel renders the magnitude and any
-// explicit sign comes from that section's literals; the numeric walker
-// prefixes a minus for negative input. Predicate dispatch chooses from the
-// selected explicit or implicit arm, since section index alone does not
-// determine it.
+// signed value: the negative section does, its sign coming from its own
+// literals. Under predicates that is the arm whose side holds only negatives.
 bool renders_magnitude(const std::vector<Section>& sections, const SectionChoice& choice, double value) {
-  const Section& section = sections[static_cast<std::size_t>(choice.chosen)];
   if (!choice.conditional) {
     return choice.chosen == 1 || choice.chosen == 2;
   }
   if (!(value < 0.0)) {
     return false;
   }
-  if (section.cond_op != CondOp::kNone) {
-    if (choice.predicate_matched) {
-      // Excel passes the magnitude for `<` at a threshold <= 0, and for `<=`/`=` at a threshold < 0.
-      switch (section.cond_op) {
-        case CondOp::kLt:
-          return section.cond_value <= 0.0;
-        case CondOp::kLe:
-        case CondOp::kEq:
-          return section.cond_value < 0.0;
-        default:
-          return false;
-      }
-    }
-    if (sections.size() == 1U) {
-      // A negative miss renders positively for negative-only or all-positive predicates; `=` stays signed.
-      switch (section.cond_op) {
-        case CondOp::kLt:
-          return section.cond_value <= 0.0;
-        case CondOp::kLe:
-          return section.cond_value < 0.0;
-        case CondOp::kGt:
-        case CondOp::kGe:
-          return section.cond_value <= 0.0;
-        case CondOp::kNe:
-          return section.cond_value < 0.0;
-        case CondOp::kEq:
-        case CondOp::kNone:
-          return false;
-      }
-    }
-    return false;
+  const Section& section = sections[static_cast<std::size_t>(choice.chosen)];
+  if (section.cond_op == CondOp::kNone) {
+    return sections.size() >= 3U ? choice.chosen == 1 : leaves_out_only_negatives(sections[0]);
   }
-  if (sections.size() >= 3U && choice.chosen == 1) {
-    // Section 1 is the implicit negative-magnitude arm; section 2 is the raw fallback and keeps the sign.
-    return true;
+  if (section_matches(section, value)) {
+    return accepts_only_negatives(section);
   }
-  if (sections.size() == 2U && sections[0].cond_op != CondOp::kNone) {
-    // Only a predicate covering every positive value makes the second arm the negative section.
-    const CondOp first_op = sections[0].cond_op;
-    return ((first_op == CondOp::kGt || first_op == CondOp::kGe) && sections[0].cond_value <= 0.0) ||
-           (first_op == CondOp::kNe && sections[0].cond_value < 0.0);
-  }
-  return false;
+  // A lone section that missed: `=` keeps the sign.
+  return leaves_out_only_negatives(section) || (accepts_only_negatives(section) && section.cond_op != CondOp::kEq);
 }
 
 }  // namespace
