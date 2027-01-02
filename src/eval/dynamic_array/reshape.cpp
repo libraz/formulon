@@ -147,8 +147,7 @@ Value eval_expand_lazy(const parser::AstNode& call, Arena& arena, const Function
   const std::uint32_t arity = call.as_call_arity();
   Value err = Value::error(ErrorCode::Value);
   ArrayArgForm form = ArrayArgForm::kScalar;
-  const ArrayValue* array =
-      dynamic_array::resolve_array_prelude(call, 2U, 4U, /*reject_empty=*/false, arena, registry, ctx, err, &form);
+  const ArrayValue* array = dynamic_array::resolve_array_prelude(call, 2U, 4U, arena, registry, ctx, err, &form);
   if (array == nullptr) {
     return err;
   }

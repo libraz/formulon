@@ -66,8 +66,8 @@ Value eval_choose_lanes(const parser::AstNode& call, Arena& arena, const Functio
   // Need `(array, index1, ...)`; cap at 254 indices (Excel ceiling) +
   // 1 array slot = 255 args.
   Value err = Value::error(ErrorCode::Value);
-  const ArrayValue* array = dynamic_array::resolve_array_prelude(call, 2U, kMaxCallArguments, /*reject_empty=*/false,
-                                                                 arena, registry, ctx, err);
+  const ArrayValue* array =
+      dynamic_array::resolve_array_prelude(call, 2U, kMaxCallArguments, arena, registry, ctx, err);
   if (array == nullptr) {
     return err;
   }
@@ -272,8 +272,7 @@ Value eval_take_drop(const parser::AstNode& call, Arena& arena, const FunctionRe
     }
   }
   Value err = Value::error(ErrorCode::Value);
-  const ArrayValue* array =
-      dynamic_array::resolve_array_prelude(call, 2U, 3U, /*reject_empty=*/false, arena, registry, ctx, err);
+  const ArrayValue* array = dynamic_array::resolve_array_prelude(call, 2U, 3U, arena, registry, ctx, err);
   if (array == nullptr) {
     return err;
   }

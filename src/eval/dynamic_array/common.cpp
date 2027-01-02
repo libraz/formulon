@@ -14,7 +14,6 @@
 #include "eval/array_alloc.h"
 #include "eval/array_context.h"
 #include "eval/collation.h"
-#include "eval/error_origin.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/lazy_impls.h"
 #include "eval/omitted_arg.h"
@@ -35,8 +34,8 @@ namespace eval {
 namespace dynamic_array {
 
 const ArrayValue* resolve_array_prelude(const parser::AstNode& call, std::uint32_t min_arity, std::uint32_t max_arity,
-                                        bool reject_empty, Arena& arena, const FunctionRegistry& registry,
-                                        const EvalContext& ctx, Value& error_out, ArrayArgForm* form) {
+                                        Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+                                        Value& error_out, ArrayArgForm* form) {
   const std::uint32_t arity = call.as_call_arity();
   if (arity < min_arity || arity > max_arity) {
     error_out = Value::error(ErrorCode::Value);
@@ -44,11 +43,6 @@ const ArrayValue* resolve_array_prelude(const parser::AstNode& call, std::uint32
   }
   const ArrayValue* array = nullptr;
   if (!resolve_array_value(call.as_call_arg(0), arena, registry, ctx, &array, &error_out, form)) {
-    return nullptr;
-  }
-  if (reject_empty && (array->rows == 0U || array->cols == 0U)) {
-    note_unknown_error_origin();
-    error_out = Value::error(ErrorCode::Calc);
     return nullptr;
   }
   return array;

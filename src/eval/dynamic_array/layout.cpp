@@ -95,8 +95,7 @@ bool resolve_wrap_args(const parser::AstNode& call, Arena& arena, const Function
                        const EvalContext& ctx, const ArrayValue*& vector_arr, std::uint32_t& wrap_count, Value& pad,
                        Value& error_out) {
   ArrayArgForm form = ArrayArgForm::kScalar;
-  const ArrayValue* arr = dynamic_array::resolve_array_prelude(call, 2U, 3U, /*reject_empty=*/false, arena, registry,
-                                                               ctx, error_out, &form);
+  const ArrayValue* arr = dynamic_array::resolve_array_prelude(call, 2U, 3U, arena, registry, ctx, error_out, &form);
   if (arr == nullptr) {
     return false;
   }
@@ -120,6 +119,8 @@ bool resolve_wrap_args(const parser::AstNode& call, Arena& arena, const Function
     error_out = Value::error(ErrorCode::Num);
     return false;
   }
+  // Excel does not extend the final shape beyond the source length when the
+  // requested wrap count exceeds the vector length.
   const std::uint32_t max_wrap_count = std::max(arr->rows, arr->cols);
   wrap_count = static_cast<std::uint32_t>(std::min(wc_d, static_cast<double>(max_wrap_count)));
 
@@ -135,8 +136,7 @@ Value eval_to_vector(const parser::AstNode& call, Arena& arena, const FunctionRe
                      const EvalContext& ctx, bool as_column) {
   const std::uint32_t arity = call.as_call_arity();
   Value err = Value::error(ErrorCode::Value);
-  const ArrayValue* array =
-      dynamic_array::resolve_array_prelude(call, 1U, 3U, /*reject_empty=*/false, arena, registry, ctx, err);
+  const ArrayValue* array = dynamic_array::resolve_array_prelude(call, 1U, 3U, arena, registry, ctx, err);
   if (array == nullptr) {
     return err;
   }
@@ -183,18 +183,9 @@ Value eval_wrap(const parser::AstNode& call, Arena& arena, const FunctionRegistr
   // their cells already laid out left-to-right / top-to-bottom in
   // `cells` (since rows or cols == 1). Total cell count is rows * cols.
   const std::size_t count = static_cast<std::size_t>(vector_arr->rows) * static_cast<std::size_t>(vector_arr->cols);
-  if (count == 0U) {
-    note_unknown_error_origin();
-    return Value::error(ErrorCode::Calc);
-  }
-  // Excel does not extend the final shape beyond the source length when the
-  // requested wrap count exceeds the vector length.
-  const std::uint32_t effective_wrap =
-      static_cast<std::uint32_t>(std::min<std::size_t>(static_cast<std::size_t>(wrap_count), count));
-  const auto wrapped =
-      static_cast<std::uint32_t>((count + static_cast<std::size_t>(effective_wrap) - 1) / effective_wrap);
-  const std::uint32_t out_rows = by_row ? wrapped : effective_wrap;
-  const std::uint32_t out_cols = by_row ? effective_wrap : wrapped;
+  const auto wrapped = static_cast<std::uint32_t>((count + wrap_count - 1U) / wrap_count);
+  const std::uint32_t out_rows = by_row ? wrapped : wrap_count;
+  const std::uint32_t out_cols = by_row ? wrap_count : wrapped;
   return array_by_cell(out_rows, out_cols, arena, [&](std::uint32_t r, std::uint32_t c) {
     // WRAPCOLS fills down each column first, so the source index walks the
     // output in column-major order.

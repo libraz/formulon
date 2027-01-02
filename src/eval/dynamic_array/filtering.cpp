@@ -105,8 +105,7 @@ Value eval_filter_lazy(const parser::AstNode& call, Arena& arena, const Function
   // so range-shaped args (Ref / RangeOp / OFFSET / CHOOSE / IF / SpillRef)
   // keep their 2D shape. Errors short-circuit before we touch shape logic.
   Value err = Value::error(ErrorCode::Value);
-  const ArrayValue* array =
-      dynamic_array::resolve_array_prelude(call, 2U, 3U, /*reject_empty=*/false, arena, registry, ctx, err);
+  const ArrayValue* array = dynamic_array::resolve_array_prelude(call, 2U, 3U, arena, registry, ctx, err);
   const ArrayValue* include = nullptr;
   if (array == nullptr || !resolve_array_value(call.as_call_arg(1), arena, registry, ctx, &include, &err)) {
     return err;
@@ -168,7 +167,7 @@ Value eval_unique_lazy(const parser::AstNode& call, Arena& arena, const Function
   const ArrayValue* array = nullptr;
   if (!grid.is_ref()) {
     ArrayArgForm form = ArrayArgForm::kScalar;
-    array = dynamic_array::resolve_array_prelude(call, 1U, 3U, true, arena, registry, ctx, err, &form);
+    array = dynamic_array::resolve_array_prelude(call, 1U, 3U, arena, registry, ctx, err, &form);
     if (array == nullptr) {
       return err;
     }
@@ -276,9 +275,9 @@ Value eval_sort_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   Value err = Value::error(ErrorCode::Value);
   const Value grid = arity >= 1U ? passed_grid(call.as_call_arg(0)) : Value::blank();
   ArrayArgForm form = ArrayArgForm::kArray;
-  const ArrayValue* array =
-      grid.is_ref() ? grid_sort_keys(grid, arena)
-                    : dynamic_array::resolve_array_prelude(call, 1U, 4U, true, arena, registry, ctx, err, &form);
+  const ArrayValue* array = grid.is_ref()
+                                ? grid_sort_keys(grid, arena)
+                                : dynamic_array::resolve_array_prelude(call, 1U, 4U, arena, registry, ctx, err, &form);
   if (array == nullptr) {
     return grid.is_ref() ? Value::error(ErrorCode::Num) : err;
   }
@@ -380,7 +379,7 @@ Value eval_sortby_lazy(const parser::AstNode& call, Arena& arena, const Function
   Value err = Value::error(ErrorCode::Value);
   ArrayArgForm form = ArrayArgForm::kScalar;
   const ArrayValue* array =
-      dynamic_array::resolve_array_prelude(call, 2U, kMaxCallArguments, true, arena, registry, ctx, err, &form);
+      dynamic_array::resolve_array_prelude(call, 2U, kMaxCallArguments, arena, registry, ctx, err, &form);
   if (array == nullptr) {
     return err;
   }
