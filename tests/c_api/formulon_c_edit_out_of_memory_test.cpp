@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -13,6 +14,7 @@
 
 #include "c_api/formulon_c.h"
 #include "c_api/parts/common.h"
+#include "cf/cf_types.h"
 #include "drawing/slicer_edit.h"
 #include "formulon_c_test_helpers.h"
 #include "gtest/gtest.h"
@@ -459,6 +461,35 @@ TEST(EditOutOfMemoryCApi, ADeletedColumnKeepsSparklineGroupIdsInStep) {
       [](const formulon::Workbook& wb) {
         EXPECT_EQ(wb.sheet(0).sparkline_group_ids().size(),
                   formulon::io::read_sparkline_groups(wb.sheet(0).ext_lst_xml()).size());
+      });
+}
+
+// A rule gone from the list with its extension entry left behind would leave that entry without a rule.
+TEST(EditOutOfMemoryCApi, ARemovedRuleGoesWithItsExtensionEntryOrStays) {
+  constexpr std::string_view kIds[] = {"{00000000-0000-0000-0000-0000000000A1}",
+                                       "{00000000-0000-0000-0000-0000000000A2}"};
+  const auto make = [&](fm_workbook_t* wb) {
+    formulon::Sheet& sheet = wb->workbook().sheet(0);
+    std::string overlay =
+        "<extLst><ext uri=\"{78C0D931-6437-407d-A8EE-F0AAD7539E65}\" "
+        "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"><x14:conditionalFormattings>";
+    for (const std::string_view id : kIds) {
+      formulon::cf::ConditionalFormat block;
+      block.rules.emplace_back();
+      block.rules.back().id = std::string(id);
+      sheet.mutable_conditional_formats().push_back(std::move(block));
+      overlay += "<x14:conditionalFormatting><x14:cfRule type=\"dataBar\" id=\"" + std::string(id) +
+                 "\"/></x14:conditionalFormatting>";
+    }
+    sheet.set_ext_lst_xml(overlay + "</x14:conditionalFormattings></ext></extLst>");
+  };
+  WalkRefusals(
+      make, [](fm_workbook_t* wb) { return fm_sheet_remove_cf_rule_at(wb, 0, 0); },
+      [&](const formulon::Workbook& wb) {
+        const formulon::Sheet& sheet = wb.sheet(0);
+        const bool kept = sheet.conditional_formats().size() == std::size(kIds);
+        EXPECT_EQ(sheet.ext_lst_xml().find(kIds[0]) != std::string::npos, kept);
+        EXPECT_NE(sheet.ext_lst_xml().find(kIds[1]), std::string::npos);
       });
 }
 

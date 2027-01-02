@@ -509,15 +509,25 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
 // Removes the rule at (b, r) of the sheet and prunes what it leaves behind.
 fm_status_t remove_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::size_t b, std::size_t r) {
   auto& sheet = wb->workbook().sheet(sheet_index);
-  auto& blocks = sheet.mutable_conditional_formats();
-  blocks[b].rules.erase(blocks[b].rules.begin() + static_cast<std::ptrdiff_t>(r));
-  if (blocks[b].rules.empty()) {
-    blocks.erase(blocks.begin() + static_cast<std::ptrdiff_t>(b));
-  }
+  const auto without_rule = [b, r](std::vector<formulon::cf::ConditionalFormat>& blocks) {
+    auto& rules = blocks[b].rules;
+    rules.erase(rules.begin() + static_cast<std::ptrdiff_t>(r));
+    if (rules.empty()) {
+      blocks.erase(blocks.begin() + static_cast<std::ptrdiff_t>(b));
+    }
+  };
   // Keep the raw x14 overlay in step with the model so the writer's
   // verbatim re-emission cannot resurrect the removed rule.
-  sheet.set_ext_lst_xml(formulon::io::reconcile_x14_cf_overlay(sheet.ext_lst_xml(), sheet.conditional_formats()));
-  return finish_xml_edit();
+  auto kept = sheet.conditional_formats();
+  without_rule(kept);
+  std::string overlay = formulon::io::reconcile_x14_cf_overlay(sheet.ext_lst_xml(), kept);
+  if (auto rc = finish_xml_edit(); rc != 0) {
+    return rc;
+  }
+  // A copied rule has lost its session id, so the sheet's own list is edited.
+  without_rule(sheet.mutable_conditional_formats());
+  sheet.set_ext_lst_xml(std::move(overlay));
+  return 0;
 }
 
 }  // namespace
