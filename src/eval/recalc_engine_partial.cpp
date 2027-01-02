@@ -225,7 +225,7 @@ partial_recalc_next_wave:
   std::vector<CellNodeId> dirty_closure = dirty_cells_in_order_locked(&closure.seen);
   ComponentList sccs = condense_dirty_locked(dynamic, workbook, dirty_closure, &observed);
   stats.observed_cells += observed.size();
-  RETURN_IF_ERROR(evaluate_dirty_components_locked(pass, sccs, dirty_closure, &closure.seen, kArenaExhaustedPartial));
+  RETURN_IF_ERROR(evaluate_dirty_components_locked(pass, sccs, kArenaExhaustedPartial));
 
   // Reconcile globally after this partial wave. A newly discovered
   // watcher-to-producer edge is retried here only when that watcher belongs

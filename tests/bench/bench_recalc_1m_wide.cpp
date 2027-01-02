@@ -3,13 +3,8 @@
 // SCC scheduler.
 //
 // Builds a 1000 x 1000 grid where every cell carries the formula
-// `=ROW()*COLUMN()+$Z$1`. The shared `$Z$1` dependency exists so the
-// scheduler's "standalone-dirty" sweep does not pull every cell into
-// the serial fallback path: cells with no graph edges live outside any
-// SCC and never trigger the parallel layering, regardless of how many
-// of them are dirty. Routing the formulas through a single shared
-// literal puts all 999,999 dependents into one Kahn layer that the
-// worker pool drains concurrently.
+// `=ROW()*COLUMN()+$Z$1`. The shared `$Z$1` dependency puts all 999,999
+// dependents into one layer that the worker pool drains concurrently.
 //
 // The same grid is also recalculated serially on a second, identically
 // built workbook, so one run yields both times and the regression checker

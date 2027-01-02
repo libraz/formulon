@@ -398,8 +398,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       const RecalcEngine::SerialEvalPass eval_pass{
           wb,          registry, dynamic, release_callback, &release_queue, wave_stats, kArenaExhaustedParallel,
           *arenas[0U], observed};
-      RETURN_IF_ERROR(engine.evaluate_dirty_components_locked(eval_pass, dirty_sccs, dirty_nodes, nullptr,
-                                                              kArenaExhaustedParallel));
+      RETURN_IF_ERROR(engine.evaluate_dirty_components_locked(eval_pass, dirty_sccs, kArenaExhaustedParallel));
       cells_evaluated += wave_stats.cells_evaluated;
       sccs_processed += dirty_sccs.size();
       ++serial_fallback_steps;
@@ -661,53 +660,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       }
     }
 
-    // Phase 4b: standalone-dirty cells (no graph edges, e.g. `=NOW()`).
-    // These are not in any SCC; sweep them serially. The fast `cell_to_scc`
-    // map already covers every cell that landed in a dirty SCC.
-    std::vector<CellNodeId> standalone_dirty;
-    engine.dirty_.for_each([&](CellNodeId c) {
-      if (idx.cell_to_scc.find(c) == idx.cell_to_scc.end()) {
-        standalone_dirty.push_back(c);
-      }
-    });
-    sort_cell_ids(standalone_dirty);
-    if (!standalone_dirty.empty()) {
-      Arena& arena = *arenas[0U];
-      const std::size_t sheet_count = wb.sheet_count();
-      for (std::size_t position = 0U; position < standalone_dirty.size(); ++position) {
-        const CellNodeId c = standalone_dirty[position];
-        if (c.sheet_id >= sheet_count) {
-          continue;
-        }
-        Sheet& sheet = wb.sheet(c.sheet_id);
-        engine.capture_lent_prior_locked(wb, c);
-        ReadObservation obs = observation(position + 1U);
-        if (observed.count(c) != 0U) {
-          engine.unresolved_cycle_cells_.erase(c);
-          obs.cycle_hits = &engine;
-        }
-        std::optional<bool> reader_hit;
-        std::optional<bool> volatile_hit;
-        const CellEvalStatus status = evaluate_formula_cell(wb, sheet, c, registry, arena, release_callback,
-                                                            &release_queue, obs, &reader_hit, &volatile_hit);
-        if (status == CellEvalStatus::kSkipped) {
-          continue;
-        }
-        if (status == CellEvalStatus::kArenaExhausted) {
-          return make_error(FormulonErrorCode::kOutOfMemory, kArenaExhaustedParallel);
-        }
-        if (reader_hit.has_value()) {
-          engine.note_cycle_read_locked(c, *reader_hit, ReaderKind::kMarked);
-        }
-        if (volatile_hit.has_value()) {
-          engine.note_volatile_read_locked(c, *volatile_hit);
-        }
-        ++cells_evaluated;
-        ++sccs_processed;  // Treat a standalone formula as its own component.
-      }
-      ++serial_fallback_steps;
-    }
-
+    assert(engine.dirty_.size() == dirty_nodes.size() && "marks land at the wave boundary");
     ASSIGN_OR_RETURN(const bool another_wave, finish_wave());
     if (!another_wave) {
       break;

@@ -316,6 +316,7 @@ ComponentList RecalcEngine::condense_dirty_locked(DynamicReadPass& dynamic, cons
     }
     dynamic.log().capture_fed_by_readers(nodes);
   }
+  assert(sccs.member_count() == nodes.size() && "every dirty cell, with edges or without, is in one component");
   return sccs;
 }
 
@@ -439,13 +440,11 @@ void RecalcEngine::seed_dirty_locked(const std::unordered_set<CellNodeId, CellNo
   }
 }
 
-Expected<void, Error> RecalcEngine::evaluate_dirty_components_locked(
-    const SerialEvalPass& pass, const ComponentList& sccs, const std::vector<CellNodeId>& condensed,
-    const std::unordered_set<CellNodeId, CellNodeIdHash>* closure, const char* iterative_oom_message) {
+Expected<void, Error> RecalcEngine::evaluate_dirty_components_locked(const SerialEvalPass& pass,
+                                                                     const ComponentList& sccs,
+                                                                     const char* iterative_oom_message) {
   // Every dirty mark of a recalc lands at the wave boundary, after this walk.
   [[maybe_unused]] const std::size_t dirty_before = dirty_.size();
-  // Members of skipped components: the walk evaluates every other cell of `condensed`.
-  std::vector<CellNodeId> skipped;
   held_in_wave_.clear();
   const auto held = [&](CellNodeId c) { return held_in_wave_.count(c) != 0U; };
   for (const ComponentCells component : sccs) {
@@ -453,15 +452,7 @@ Expected<void, Error> RecalcEngine::evaluate_dirty_components_locked(
     if (std::any_of(component.begin(), component.end(), held)) {
       continue;
     }
-    // Skip components with no dirty member (inside the closure, when restricted): their cells are up to date or are
-    // left dirty for a later pass.
-    const bool any_dirty = std::any_of(component.begin(), component.end(), [&](CellNodeId c) {
-      return dirty_.contains(c) && (closure == nullptr || closure->count(c) != 0U);
-    });
-    if (!any_dirty) {
-      skipped.insert(skipped.end(), component.begin(), component.end());
-      continue;
-    }
+    assert(std::all_of(component.begin(), component.end(), [&](CellNodeId c) { return dirty_.contains(c); }));
     note_component_cycle_state_locked(component, {}, {});
 
     // A cycle the walk reaches is always surfaced as a cycle.
@@ -472,31 +463,6 @@ Expected<void, Error> RecalcEngine::evaluate_dirty_components_locked(
     RETURN_IF_ERROR(evaluate_formula_cell_locked(pass, component.front()));
   }
   assert(dirty_.size() == dirty_before);
-  // Outside a closure, `condensed` is the whole dirty set: only frozen-cell pruning changes either, and it changes
-  // both.
-  assert(closure != nullptr || condensed.size() == dirty_.size());
-
-  // `condensed` is drawn from the dirty set, so with nothing skipped and no closure, equal sizes mean equal sets.
-  if (closure == nullptr && skipped.empty() && dirty_.size() == condensed.size()) {
-    return Expected<void, Error>::Ok();
-  }
-  // Defensive pickup of dirty cells (inside the closure, when restricted) that no walked component covered.
-  sort_cell_ids(skipped);
-  const auto walked = [&](CellNodeId c) {
-    return sorted_cells_contain(condensed, c) && !sorted_cells_contain(skipped, c);
-  };
-  std::vector<CellNodeId> standalone_dirty;
-  dirty_.for_each([&](CellNodeId c) {
-    if ((closure == nullptr || closure->count(c) != 0U) && !walked(c) && !held(c)) {
-      standalone_dirty.push_back(c);
-    }
-  });
-  sort_cell_ids(standalone_dirty);
-  for (CellNodeId c : standalone_dirty) {
-    unresolved_cycle_cells_.erase(c);
-    capture_lent_prior_locked(pass.workbook, c);
-    RETURN_IF_ERROR(evaluate_formula_cell_locked(pass, c));
-  }
   return Expected<void, Error>::Ok();
 }
 
@@ -1097,7 +1063,7 @@ recalc_next_wave:
   stats.observed_cells += observed.size();
 
   // ---- Phase 4: evaluate every dirty SCC. ----
-  RETURN_IF_ERROR(evaluate_dirty_components_locked(eval_pass, sccs, dirty_nodes, nullptr, kArenaExhaustedIterative));
+  RETURN_IF_ERROR(evaluate_dirty_components_locked(eval_pass, sccs, kArenaExhaustedIterative));
 
   ASSIGN_OR_RETURN(const bool another_wave,
                    finish_wave_locked(workbook, dynamic, wave_budget, release_queue,
