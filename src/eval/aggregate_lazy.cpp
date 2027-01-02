@@ -19,6 +19,7 @@
 #include "eval/coerce.h"
 #include "eval/conditional_aggregates.h"
 #include "eval/declared_rect.h"
+#include "eval/error_origin.h"
 #include "eval/eval_context.h"
 #include "eval/external_ref.h"
 #include "eval/lazy_impls.h"
@@ -27,7 +28,6 @@
 #include "eval/range_resolvers.h"
 #include "eval/reference/deref.h"
 #include "eval/reference/ref_value.h"
-#include "eval/structured_ref_project.h"
 #include "eval/tail_array.h"
 #include "eval/tree_walker/dispatch.h"
 #include "numeric_aggregate_kernels.h"
@@ -122,48 +122,6 @@ enum class HiddenScope : std::uint8_t {
   kFiltered,  ///< Only filter-hidden rows (`SUBTOTAL(1..11)`).
 };
 
-// The endpoints of a static reference argument (a `Ref`, a `Ref:Ref` range or
-// a structured reference). False for any other node, including OFFSET /
-// INDIRECT endpoints, which carry no static provenance.
-bool static_ref_endpoints(const parser::AstNode& node, const EvalContext& ctx, parser::Reference* first,
-                          parser::Reference* second) {
-  return reference_endpoint_pair(node, first, second, ctx);
-}
-
-// Resolves the sheet a reference-shaped argument reads from, together with
-// the 0-based row its first (top-left) cell occupies. Returns nullptr when
-// the argument carries no row provenance.
-//
-// The top row mirrors `EvalContext::expand_range`: a whole-column reference
-// keeps its natural origin at row 0, every other shape starts at the
-// rectangle's smallest row index.
-const Sheet* reference_arg_origin(const parser::AstNode& node, const EvalContext& ctx, std::uint32_t* out_top_row) {
-  parser::Reference first{};
-  parser::Reference second{};
-  if (!static_ref_endpoints(node, ctx, &first, &second)) {
-    return nullptr;
-  }
-
-  const bool whole_column = first.is_full_col || second.is_full_col;
-  const std::uint32_t top = whole_column ? 0U : std::min(first.row, second.row);
-
-  // The parser keeps a `:` operator's qualifier on the left endpoint, so
-  // `Sheet2!A1:B2` arrives as RangeOp(Ref{sheet=Sheet2}, Ref{sheet=""}) and
-  // the right one inherits; `expand_range` also accepts the mirrored shape,
-  // so read whichever endpoint carries a name. A pair that names two
-  // different sheets is a `#REF!` the range resolver already rejected.
-  std::string_view sheet_name = first.sheet;
-  if (sheet_name.empty()) {
-    sheet_name = second.sheet;
-  }
-  const Sheet* sheet = ctx.sheet_for_qualifier(sheet_name);
-  if (sheet == nullptr) {
-    return nullptr;
-  }
-  *out_top_row = top;
-  return sheet;
-}
-
 // Appends one visibility flag per cell of a `rows` x `cols` block whose first
 // row is `top` on `sheet` (null: no row provenance, nothing flagged). Cells on
 // a hidden row within `scope` are marked true.
@@ -193,15 +151,6 @@ void append_row_visibility(const Sheet* sheet, std::uint32_t top, const EvalCont
   for (std::uint32_t r = 0; r < rows; ++r) {
     out_hidden->resize(out_hidden->size() + cols, hidden_row[r]);
   }
-}
-
-// Appends the visibility flags of a static reference argument, given its
-// resolved shape.
-void append_visibility(const parser::AstNode& node, const EvalContext& ctx, HiddenScope scope, std::uint32_t rows,
-                       std::uint32_t cols, std::vector<bool>* out_hidden) {
-  std::uint32_t top = 0;
-  const Sheet* sheet = reference_arg_origin(node, ctx, &top);
-  append_row_visibility(sheet, top, ctx, scope, rows, cols, out_hidden);
 }
 
 // --- Nested SUBTOTAL / AGGREGATE exclusion --------------------------------
@@ -291,32 +240,6 @@ void mark_nested_cells(const Sheet& sheet, const DeclaredRect& rect, std::size_t
   }
 }
 
-// Appends one flag per cell of the static reference argument `node`, true for
-// cells that must be excluded as nested subtotals. Arguments without sheet
-// provenance (literals, computed arrays, `A1#`) are never flagged.
-void append_nested_flags(const parser::AstNode& node, const EvalContext& ctx, std::uint32_t rows, std::uint32_t cols,
-                         std::vector<bool>* out_nested) {
-  const std::size_t count = static_cast<std::size_t>(rows) * static_cast<std::size_t>(cols);
-  const std::size_t base = out_nested->size();
-  out_nested->resize(base + count, false);
-
-  parser::Reference first{};
-  parser::Reference second{};
-  if (count == 0U || !static_ref_endpoints(node, ctx, &first, &second)) {
-    return;
-  }
-  const Sheet* sheet = nullptr;
-  const auto rect_or = ctx.walked_range_rect(first, second, &sheet);
-  if (!rect_or || !rect_or.value().has_value() || sheet == nullptr) {
-    return;
-  }
-  const DeclaredRect& rect = *rect_or.value();
-  if (rect.rows() != rows || rect.cols() != cols) {
-    return;  // Shape disagrees with the resolver: flag nothing.
-  }
-  mark_nested_cells(*sheet, rect, base, out_nested);
-}
-
 // Appends `n` unflagged (visible, not nested) entries to the flag vectors.
 void append_unflagged(std::vector<bool>* out_hidden, std::vector<bool>* out_nested, std::size_t n) {
   out_hidden->resize(out_hidden->size() + n, false);
@@ -341,56 +264,46 @@ void append_value_cells(const Value& v, std::vector<Value>* out_cells, std::vect
   append_unflagged(out_hidden, out_nested, 1U);
 }
 
-// Appends the cells of `ref`, the `Ref` a call or a `:` over one returned. A
-// one-area reference into this workbook keeps the rows its cells sit on, so its
-// hidden-row and nested-subtotal flags are those of the same typed range; any
-// other `Ref`, and a larger area that fails to read, reads as its value does.
-void append_ref_cells(const Value& ref, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+// Appends the cells of the one-area `ref`, a whole column or row as its filled
+// head: the blanks after it add nothing to any aggregate. An area of this
+// workbook keeps the rows its cells sit on, so its cells carry their hidden-row
+// and nested-subtotal flags, and a failed read of it fails the call with
+// `*out_err`. An area of another workbook is unflagged, and its failed read is
+// one error cell.
+bool append_ref_cells(const Value& ref, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                       HiddenScope scope, std::vector<Value>* out_cells, std::vector<bool>* out_hidden,
-                      std::vector<bool>* out_nested) {
-  // A whole column or row contributes its filled head: the blanks after it add nothing to any aggregate.
-  const Shaped read = deref_shaped(ref, arena, registry, ctx, ReadCount::kCounted);
-  const TailArray* const tail = read.tail_array;
-  const Value& v = read.value;
-  std::uint32_t rows = 1U;
-  std::uint32_t cols = 1U;
-  const Value* cells = &v;
-  if (tail != nullptr) {
-    rows = tail->axis == TailAxis::kRows ? tail->head : tail->rows;
-    cols = tail->axis == TailAxis::kRows ? tail->cols : tail->head;
-    cells = tail->cells;
-  } else if (v.is_array()) {
-    rows = v.as_array_rows();
-    cols = v.as_array_cols();
-    cells = v.as_array_cells();
-  }
-  const std::size_t count = static_cast<std::size_t>(rows) * cols;
-  if (count == 0U) {
-    return;
-  }
+                      std::vector<bool>* out_nested, Value* out_err) {
   const RefView view = ref.as_ref();
-  std::string_view sheet_name;
-  const Sheet* sheet = nullptr;
-  // An error read from a one-cell area is that cell's content; one in place of a larger area is a failed read.
-  if (view.form == RefForm::kArea && view.book == 0U &&
-      (tail != nullptr || !v.is_error() || ref_area_rect(view.areas[0]).single_cell()) &&
-      ref_sheet_name(ctx, view.areas[0].sheet_first, &sheet_name)) {
-    sheet = ctx.sheet_for_qualifier(sheet_name);
+  const bool own_book = view.book == 0U;
+  auto read = deref_cells(ref, /*allow_span3d=*/false, arena, registry, ctx, ReadCount::kCounted);
+  if (!read) {
+    *out_err = Value::error(read.error());
+    if (!own_book) {
+      append_value_cells(*out_err, out_cells, out_hidden, out_nested);
+    }
+    return !own_book;
   }
-  const std::size_t base = out_hidden->size();
-  out_cells->insert(out_cells->end(), cells, cells + count);
-  append_unflagged(out_hidden, out_nested, count);
-  if (sheet == nullptr) {
-    return;
+  const RefCells& cells = read.value();
+  if (cells.cells.empty()) {
+    return true;
   }
   const RefArea& area = view.areas[0];
-  out_hidden->resize(base);
-  append_row_visibility(sheet, area.row_first, ctx, scope, rows, cols, out_hidden);
+  std::string_view sheet_name;
+  const Sheet* const sheet =
+      own_book && ref_sheet_name(ctx, area.sheet_first, &sheet_name) ? ctx.sheet_for_qualifier(sheet_name) : nullptr;
+  out_cells->insert(out_cells->end(), cells.cells.begin(), cells.cells.end());
+  append_row_visibility(sheet, area.row_first, ctx, scope, cells.rows, cells.cols, out_hidden);
   if (out_nested != nullptr) {
-    mark_nested_cells(
-        *sheet, DeclaredRect{area.row_first, area.row_first + rows - 1U, area.col_first, area.col_first + cols - 1U},
-        base, out_nested);
+    const std::size_t base = out_nested->size();
+    out_nested->resize(base + cells.cells.size(), false);
+    if (sheet != nullptr) {
+      mark_nested_cells(*sheet,
+                        DeclaredRect{area.row_first, area.row_first + cells.rows - 1U, area.col_first,
+                                     area.col_first + cells.cols - 1U},
+                        base, out_nested);
+    }
   }
+  return true;
 }
 
 // Appends every scalar Value produced by `arg_node` to `out_cells`, mirroring
@@ -432,58 +345,41 @@ bool collect_arg(const parser::AstNode& node, Arena& arena, const FunctionRegist
     return true;
   }
 
-  // A spilled range, an intersection, a reference a call returns, a `:` over one (`A1:OFFSET(...)`), a name standing
-  // for one, or one already evaluated in place is read as that reference, so `SUBTOTAL(109, F11#)` skips hidden rows.
-  if (k == parser::NodeKind::SpillRef || k == parser::NodeKind::IntersectOp || is_returned_reference(node, ctx)) {
+  // Every reference, written or returned by a call, a name or a `:` over one, is read as the cells it names.
+  const bool written = k == parser::NodeKind::Ref || k == parser::NodeKind::StructuredRef ||
+                       (k == parser::NodeKind::RangeOp && !is_returned_reference(node, ctx));
+  const bool range = k == parser::NodeKind::RangeOp || k == parser::NodeKind::StructuredRef ||
+                     k == parser::NodeKind::SpillRef || k == parser::NodeKind::IntersectOp ||
+                     (k == parser::NodeKind::Ref && (node.as_ref().is_full_col || node.as_ref().is_full_row));
+  if (written || range || is_returned_reference(node, ctx)) {
+    const std::uint32_t mark = error_handle_mark();
+    const std::size_t before = out_cells->size();
     const Value ref = eval_node_ref(node, arena, registry, ctx);
     // Neither a grid of references read as a whole nor a 3-D reference is a range.
     if (ref.is_ref() && (ref.ref_form() == RefForm::kGrid || ref.ref_form() == RefForm::kSpan3D)) {
       *out_err = Value::error(ErrorCode::Value);
       return false;
     }
-    if (ref.is_ref() && ref.ref_form() == RefForm::kUnion) {
+    if (ref.is_ref()) {
       const RefView view = ref.as_ref();
       for (std::uint32_t i = 0; i < view.area_count; ++i) {
         const Value area = make_ref(arena, RefForm::kArea, view.book, &view.areas[i], 1U);
-        append_ref_cells(ref.ref_is_dynamic() ? area.with_ref_dynamic() : area, arena, registry, ctx, scope, out_cells,
-                         out_hidden, out_nested);
+        if (!append_ref_cells(ref.ref_is_dynamic() ? area.with_ref_dynamic() : area, arena, registry, ctx, scope,
+                              out_cells, out_hidden, out_nested, out_err)) {
+          return false;
+        }
       }
-    } else if (ref.is_ref()) {
-      append_ref_cells(ref, arena, registry, ctx, scope, out_cells, out_hidden, out_nested);
-    } else if ((k == parser::NodeKind::RangeOp || k == parser::NodeKind::SpillRef ||
-                k == parser::NodeKind::IntersectOp) &&
-               ref.is_error()) {
-      // A range that fails to resolve fails the aggregate, as a typed one does.
+    } else if (range && ref.is_error()) {
+      // A range that fails to resolve fails the aggregate; one cell that does is read as its error.
       *out_err = ref;
       return false;
     } else {
       append_value_cells(ref, out_cells, out_hidden, out_nested);
     }
-    return true;
-  }
-
-  // Range / Ref / RangeOp -> use the canonical resolver.
-  if (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp || k == parser::NodeKind::StructuredRef) {
-    auto resolved = resolve_range_arg(node, arena, registry, ctx);
-    if (!resolved) {
-      *out_err = Value::error(resolved.error());
-      return false;
+    // A cell error read here enters the formula at the argument, as one read through `eval_node` does.
+    if (written && error_handle_mark() > mark) {
+      note_argument_read(mark, &node, out_cells->size() - before);
     }
-    auto& rr = resolved.value();
-    // Trust the resolver's own shape report only when it accounts for every
-    // cell; anything else means the argument was reshaped on the way out and
-    // the row mapping would be a guess.
-    const std::size_t n = rr.cells.size();
-    if (static_cast<std::size_t>(rr.rows) * static_cast<std::size_t>(rr.cols) == n) {
-      append_visibility(node, ctx, scope, rr.rows, rr.cols, out_hidden);
-      if (out_nested != nullptr) {
-        append_nested_flags(node, ctx, rr.rows, rr.cols, out_nested);
-      }
-    } else {
-      append_unflagged(out_hidden, out_nested, n);
-    }
-    out_cells->insert(out_cells->end(), std::make_move_iterator(rr.cells.begin()),
-                      std::make_move_iterator(rr.cells.end()));
     return true;
   }
 

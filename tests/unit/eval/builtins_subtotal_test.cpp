@@ -715,6 +715,28 @@ TEST(SubtotalNested, ReturnedReferenceCountsAsTheCellsItNamesWhenTheSubtotalHold
   EXPECT_EQ(NumberAt(wb, 2U, 4U), 0.0);
 }
 
+// A range from inside the grid to its last row or column has more cells than one read takes, but all behind the last
+// filled one are blank: it is read as a whole column or row is, written out or returned by a call.
+TEST(SubtotalNested, RangeToTheGridEdgeReadsItsFilledPartHoweverItIsGiven) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(1U, 0U, Value::number(1.0));
+  wb.sheet(0).set_cell_value(4U, 10U, Value::number(2.0));
+  const char* const formulas[] = {
+      "=SUBTOTAL(9,A2:K1048576)",
+      "=SUBTOTAL(9,INDIRECT(\"A2:K1048576\"))",
+      "=AGGREGATE(9,6,A2:K1048576)",
+      "=AGGREGATE(9,6,INDIRECT(\"A2:K1048576\"))",
+  };
+  std::uint32_t col = 0U;
+  for (const char* formula : formulas) {
+    SetFormula(wb, 0U, col++, formula);
+  }
+  Recalc(wb);
+  for (std::uint32_t c = 0U; c < col; ++c) {
+    EXPECT_EQ(NumberAt(wb, 0U, c), 3.0) << formulas[c];
+  }
+}
+
 TEST(SubtotalNested, SpillCellsFollowTheAnchorFormula) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0, 25, Value::number(512.0));  // Z1
