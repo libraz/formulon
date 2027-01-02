@@ -56,7 +56,8 @@ namespace xlsb {
 ///
 /// The returned bytes are a complete XLSB part body ready to be
 /// stored as `xl/sharedStrings.bin`. Fails with `kIoFeatureNotWritable`
-/// when a run starts, or its font sits, past the u16 field of a StrRun.
+/// when a run starts, or its font sits, past the u16 field of a StrRun,
+/// and with `kOutOfMemory` when the heap cannot hold the body.
 Expected<std::vector<std::uint8_t>, Error> emit_sst(const SharedStrings& sst, const RunFonts& fonts);
 
 }  // namespace xlsb

@@ -686,8 +686,7 @@ extern "C" fm_status_t fm_sheet_snapshot_range_xfs(const fm_workbook_t* wb, size
     return rc;
   }
   ASSIGN_OR_RETURN_WITH(auto bytes, wb->workbook().snapshot_range_style(sheet_index, rect), set_last_error);
-  copy_owned_bytes(bytes, out_bytes, out_len);
-  return 0;
+  return copy_owned_bytes(bytes, out_bytes, out_len);
 }
 
 extern "C" fm_status_t fm_sheet_restore_range_xfs(fm_workbook_t* wb, size_t sheet_index, const uint8_t* bytes,

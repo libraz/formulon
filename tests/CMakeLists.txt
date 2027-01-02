@@ -122,6 +122,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/defined_names_test.cpp
   unit/io/loaded_builtin_name_fold_test.cpp
   unit/io/load_out_of_memory_test.cpp
+  unit/io/save_out_of_memory_test.cpp
   unit/io/xml_out_of_memory_test.cpp
   unit/io/loaded_name_reader_key_test.cpp
   unit/io/dxf_compaction_roundtrip_test.cpp

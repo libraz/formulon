@@ -66,6 +66,7 @@
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/heap_budget.h"
 #include "utils/index_sort.h"
 #include "utils/status_macros.h"
 #include "value.h"
@@ -359,12 +360,10 @@ constexpr std::uint64_t kSharedRecordRefCells = 6U;
 
 // The BrtShrFmla tokens of each shared group the save writes as one record, keyed by its master's cell key. A group
 // whose master does not encode is written cell by cell.
-std::unordered_map<std::uint64_t, EncodedFormula> SharedRecordTokens(const Sheet& sheet, const SharedRoles& roles,
-                                                                     const std::vector<std::string>& sheet_names,
-                                                                     const SheetRangeTable& sheet_ranges,
-                                                                     const NameTable& name_table, ExcelHost excel_host,
-                                                                     const NameShapes& name_shapes,
-                                                                     std::int32_t host_itab) {
+Expected<std::unordered_map<std::uint64_t, EncodedFormula>, Error> SharedRecordTokens(
+    const Sheet& sheet, const SharedRoles& roles, const std::vector<std::string>& sheet_names,
+    const SheetRangeTable& sheet_ranges, const NameTable& name_table, ExcelHost excel_host,
+    const NameShapes& name_shapes, std::int32_t host_itab) {
   std::unordered_map<std::uint64_t, EncodedFormula> tokens;
   Arena arena;
   for (const SharedRoles::Entry& entry : roles.entries()) {
@@ -374,6 +373,7 @@ std::unordered_map<std::uint64_t, EncodedFormula> SharedRecordTokens(const Sheet
     if (!role.master || ref_cells < kSharedRecordRefCells || role.members < ref_cells / 2U) {
       continue;
     }
+    RETURN_IF_ERROR(check_heap());
     const Cell* master = sheet.cell_at(role.master_row, role.master_col);
     arena.reset();
     const parser::AstNode* root = formula_root_for_save(*master, arena);
@@ -575,9 +575,9 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   EmitColumnInfos(body, sheet, style_plan, unsized_column_width);
   emit_empty_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginSheetData));
 
-  const SharedRoles shared_roles = CollectSharedRoles(sheet, name_shapes, host);
-  const std::unordered_map<std::uint64_t, EncodedFormula> shared_tokens = SharedRecordTokens(
-      sheet, shared_roles, sheet_names, sheet_ranges, name_table, excel_host, name_shapes, host_itab);
+  ASSIGN_OR_RETURN(const SharedRoles shared_roles, CollectSharedRoles(sheet, name_shapes, host));
+  ASSIGN_OR_RETURN(const auto shared_tokens, SharedRecordTokens(sheet, shared_roles, sheet_names, sheet_ranges,
+                                                                name_table, excel_host, name_shapes, host_itab));
 
   // Spilled dynamic-array formulas need special treatment: Excel stores
   // every cell of the spill footprint (the anchor and its phantoms) as a
@@ -604,6 +604,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
       if (region == nullptr || static_cast<std::uint64_t>(region->rows) * region->cols <= 1U) {
         continue;
       }
+      RETURN_IF_ERROR(check_heap({std::uint64_t{region->rows} * region->cols * kSpilledCellBytes}));
       // A spilled cell is marked as its anchor's cell record is.
       const bool calculate_on_open = formula_cell_recalc_flags(sheet, anchor_row, col, cell, name_shapes, host,
                                                                recalc_mark_at(recalc_marks, anchor_row, col))
@@ -738,6 +739,9 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
     const auto phantom_it = phantoms.find(row);
     const std::map<std::uint32_t, PhantomShell>* row_phantoms =
         phantom_it != phantoms.end() ? &phantom_it->second : nullptr;
+    RETURN_IF_ERROR(check_room_to_append(body));
+    RETURN_IF_ERROR(sst.check_room_for((row_cells != nullptr ? row_cells->stored_count() : 0U) +
+                                       (row_phantoms != nullptr ? row_phantoms->size() : 0U)));
 
     // Blank formatted columns, written as `BrtCellBlank` records, or the
     // row's explicit defaults written as its own xf-0 row format.

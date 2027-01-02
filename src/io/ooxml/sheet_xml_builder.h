@@ -27,6 +27,8 @@
 #include "phonetic.h"
 #include "row_cells.h"
 #include "styles.h"
+#include "utils/error.h"
+#include "utils/expected.h"
 
 namespace formulon {
 class CellStyleSavePlan;
@@ -64,8 +66,9 @@ class SharedStrings;
 /// sheet's `.xlsb` records, written where the element goes (empty for none).
 /// `unsized_column_width` is the width a `<col>` with none of its own is
 /// written at (`default_column_width_chars`); `unsized_row_height` is the
-/// `defaultRowHeight` a sheet without one is written at (`default_row_height_pt`).
-std::string BuildWorksheetXml(
+/// `defaultRowHeight` a sheet without one is written at (`default_row_height_pt`). Fails with `kOutOfMemory` when the
+/// heap cannot hold the part.
+Expected<std::string, Error> BuildWorksheetXml(
     const Sheet& sheet, xlsb::HostFunctionRecalc host, ExcelHost excel_host,
     const std::vector<EmissionPlan::PerSheetTable>& sheet_tables, const std::vector<std::string>& table_rids,
     const std::vector<std::string>& hyperlink_rids, std::string_view printer_settings_rid, std::string_view drawing_rid,

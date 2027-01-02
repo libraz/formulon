@@ -23,6 +23,8 @@
 #include "io/xlsb/ptg_writer.h"
 #include "row_cells.h"
 #include "sheet_layout.h"
+#include "utils/error.h"
+#include "utils/expected.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -180,8 +182,8 @@ class SharedRoles {
   const std::vector<Entry>& entries() const noexcept { return entries_; }
 
  private:
-  friend SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_shapes,
-                                        xlsb::HostFunctionRecalc host);
+  friend Expected<SharedRoles, Error> CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_shapes,
+                                                         xlsb::HostFunctionRecalc host);
   std::vector<Entry> entries_;
 };
 
@@ -191,10 +193,15 @@ class SharedRoles {
 /// formula is the master's moved to its cell, as text, and every cell that is
 /// no member is written on its own. The group keeps its `ref`. `si` counts
 /// from 0 over the groups written; a cell belongs to the first group whose `ref` covers it.
-SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_shapes, xlsb::HostFunctionRecalc host);
+Expected<SharedRoles, Error> CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_shapes,
+                                                xlsb::HostFunctionRecalc host);
+
+/// What a save holds per spilled cell outside the rows, at most.
+inline constexpr std::uint64_t kSpilledCellBytes = 80U;
 
 /// Appends the <sheetData>...</sheetData> markup for a single sheet to `out`.
-/// The caller wraps it in <worksheet>. Pure function: no I/O.
+/// The caller wraps it in <worksheet>. Pure function: no I/O. Fails with
+/// `kOutOfMemory` when the heap cannot hold the markup.
 ///
 /// `excel_host` is the host the save writes for: a call it binds to a built-in
 /// is stored as one inside a LET / LAMBDA scope of the same name.
@@ -211,12 +218,14 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
 /// writes model indices. `recalc_marks` (this sheet's
 /// `Workbook::saved_recalc_marks`, null for none) marks each formula it holds
 /// `ca="1"`, and a dynamic-array formula in its `cycle` set `aca="1"` too.
-void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunctionRecalc host, ExcelHost excel_host,
-                        const SharedStrings* shared_strings = nullptr, std::uint32_t dynamic_array_cm_index = 0U,
-                        const xlsb::NameShapes& name_shapes = xlsb::NameShapes(),
-                        const parser::ExternalBookIndexer* indexer = nullptr,
-                        const RichErrorVmMap* rich_error_vm = nullptr, const CellStyleSavePlan* style_plan = nullptr,
-                        const Workbook::SavedRecalcMarks* recalc_marks = nullptr);
+Expected<void, Error> AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunctionRecalc host,
+                                         ExcelHost excel_host, const SharedStrings* shared_strings = nullptr,
+                                         std::uint32_t dynamic_array_cm_index = 0U,
+                                         const xlsb::NameShapes& name_shapes = xlsb::NameShapes(),
+                                         const parser::ExternalBookIndexer* indexer = nullptr,
+                                         const RichErrorVmMap* rich_error_vm = nullptr,
+                                         const CellStyleSavePlan* style_plan = nullptr,
+                                         const Workbook::SavedRecalcMarks* recalc_marks = nullptr);
 
 }  // namespace io
 }  // namespace formulon

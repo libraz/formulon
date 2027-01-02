@@ -4,6 +4,7 @@
 #ifndef FORMULON_IO_OOXML_SHARED_STRINGS_WRITER_H_
 #define FORMULON_IO_OOXML_SHARED_STRINGS_WRITER_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <set>
 #include <string>
@@ -13,6 +14,8 @@
 
 #include "phonetic.h"
 #include "text_run.h"
+#include "utils/error.h"
+#include "utils/expected.h"
 
 namespace formulon {
 class Sheet;
@@ -48,6 +51,8 @@ class SharedStrings {
   /// Counts a `t="s"` reference a verbatim part holds past the source table, which read as blank. The slot stays
   /// empty: an append that would take it writes an empty entry there first. Called before any `intern`.
   void reserve(std::uint32_t index);
+  /// Refuses with `kOutOfMemory` when the heap cannot hold the lists at `more` further entries.
+  Expected<void, Error> check_room_for(std::size_t more) const;
 
   bool empty() const noexcept { return entries_.empty(); }
   std::uint32_t total_count() const noexcept { return total_count_; }
@@ -81,8 +86,9 @@ std::string SharedStringKey(std::string_view text, const std::vector<PhoneticRun
 void AppendStringItemBody(std::string& out, std::string_view text, const std::vector<PhoneticRun>& phonetic,
                           PhoneticProperties phonetic_props, bool phonetic_present, const std::vector<TextRun>& format);
 
-SharedStrings BuildSharedStrings(const Workbook& workbook);
-std::string WriteSharedStrings(const SharedStrings& strings);
+/// Both fail with `kOutOfMemory` when the heap cannot hold their result.
+Expected<SharedStrings, Error> BuildSharedStrings(const Workbook& workbook);
+Expected<std::string, Error> WriteSharedStrings(const SharedStrings& strings);
 
 }  // namespace io
 }  // namespace formulon

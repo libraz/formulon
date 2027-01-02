@@ -59,9 +59,10 @@
  *   * A `NULL` required pointer returns `FM_STATUS_BINDING_NULL_POINTER`
  *     (7001); malformed UTF-8 returns `FM_STATUS_BINDING_UTF8ENCODING_ERROR`
  *     (7002) (Text input, below).
- *   * An entry that parses or packs a package part returns
- *     `FM_STATUS_OUT_OF_MEMORY` (4) when memory runs out. So does an entry that
- *     calculates, such as a recalc or a value read in an automatic mode. A
+ *   * An entry that parses or packs a package part, or hands over a buffer the
+ *     caller destroys, returns `FM_STATUS_OUT_OF_MEMORY` (4) when memory runs
+ *     out. So does an entry that calculates, such as a recalc or a value read in
+ *     an automatic mode. A
  *     calculation refused for lack of heap has `part=heap` in the context and
  *     computes nothing: dirty cells stay dirty and a later calculation can
  *     succeed. What the same call calculated before it stays.

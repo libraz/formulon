@@ -17,6 +17,7 @@
 #include "miniz.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/heap_budget.h"
 #include "utils/resource_budget.h"
 #include "utils/status_macros.h"
 
@@ -156,6 +157,10 @@ Expected<std::vector<std::uint8_t>, Error> FinalizeArchive(ZipWriterGuard& write
   }
   writer.release();
 
+  if (auto room = check_heap({archive_size}); !room) {
+    mz_free(archive_ptr);
+    return std::move(room.error());
+  }
   // Copy into a std::vector so the caller owns the bytes through normal RAII.
   std::vector<std::uint8_t> bytes;
   bytes.resize(archive_size);

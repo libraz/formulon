@@ -52,8 +52,12 @@
 #include "style_resolve.h"
 #include "utils/a1_ref.h"
 #include "utils/arena.h"
+#include "utils/error.h"
+#include "utils/expected.h"
 #include "utils/formula_text.h"
+#include "utils/heap_budget.h"
 #include "utils/index_sort.h"
+#include "utils/status_macros.h"
 #include "utils/xsd_bool.h"
 #include "value.h"
 
@@ -676,11 +680,12 @@ bool CellIsEmitted(const Sheet& sheet, std::uint32_t row, std::uint32_t col, con
          !explicit_default_observable(sheet.layout(), row, col, static_cast<std::uint64_t>(col) + 1U).empty();
 }
 
-void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunctionRecalc host, ExcelHost excel_host,
-                        const SharedStrings* shared_strings, std::uint32_t dynamic_array_cm_index,
-                        const xlsb::NameShapes& name_shapes, const parser::ExternalBookIndexer* indexer,
-                        const RichErrorVmMap* rich_error_vm, const CellStyleSavePlan* style_plan,
-                        const Workbook::SavedRecalcMarks* recalc_marks) {
+Expected<void, Error> AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunctionRecalc host,
+                                         ExcelHost excel_host, const SharedStrings* shared_strings,
+                                         std::uint32_t dynamic_array_cm_index, const xlsb::NameShapes& name_shapes,
+                                         const parser::ExternalBookIndexer* indexer,
+                                         const RichErrorVmMap* rich_error_vm, const CellStyleSavePlan* style_plan,
+                                         const Workbook::SavedRecalcMarks* recalc_marks) {
   // Collect populated row indices and sort ascending so the output is
   // deterministic regardless of unordered_map iteration order.
   const auto& rows_map = sheet.rows();
@@ -688,6 +693,9 @@ void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunction
 
   // Spilled cells live in the spill table, not in the rows; gather their
   // columns per row so each is written where Excel writes it.
+  std::uint64_t phantom_count = 0;
+  sheet.for_each_spill_phantom([](CellAddress, void* ctx) { ++*static_cast<std::uint64_t*>(ctx); }, &phantom_count);
+  RETURN_IF_ERROR(check_heap({phantom_count * kSpilledCellBytes}));
   std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> phantom_cols;
   for (const CellAddress& phantom : sheet.spill_phantom_addresses()) {
     phantom_cols[phantom.row].push_back(phantom.col);
@@ -727,12 +735,13 @@ void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunction
   static const RowCells kEmptyRow;
   static const std::vector<std::uint32_t> kNoPhantoms;
   std::unordered_map<std::uint64_t, bool> calculate_on_open_by_anchor;
-  const SharedRoles shared_roles = CollectSharedRoles(sheet, name_shapes, host);
+  ASSIGN_OR_RETURN(const SharedRoles shared_roles, CollectSharedRoles(sheet, name_shapes, host));
   MergedCellIndex merged_cells(sheet.merges());
   const bool default_observable = StyledColumnCrossesEveryRow(sheet.layout(), style_plan);
   const SheetFormatDefaults& format_defaults = sheet.format_defaults();
   const bool zero_height = format_defaults.zero_height;
   for (std::optional<std::uint32_t> next = saved_rows.next(); next; next = saved_rows.next()) {
+    RETURN_IF_ERROR(check_room_to_append(out));
     const std::uint32_t row = *next;
     std::string override_attrs;
     const RowLayout* row_layout = find_row_override(sheet.layout(), row);
@@ -774,9 +783,10 @@ void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunction
     // pre-cell-writer skeleton, which downstream tests already pin.
     out.resize(sheet_data_start);
     out.append("<sheetData/>");
-    return;
+    return Expected<void, Error>::Ok();
   }
   out.append("</sheetData>");
+  return Expected<void, Error>::Ok();
 }
 
 }  // namespace io

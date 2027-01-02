@@ -760,8 +760,7 @@ extern "C" fm_status_t fm_sheet_snapshot_drawing(const fm_workbook_t* wb, size_t
   }
   ASSIGN_OR_RETURN_WITH(const std::vector<std::uint8_t> bytes,
                         formulon::snapshot_drawing(wb->workbook(), sheet_index, object_id), set_last_error);
-  copy_owned_bytes(bytes, out_bytes, out_len);
-  return 0;
+  return copy_owned_bytes(bytes, out_bytes, out_len);
 }
 
 extern "C" fm_status_t fm_sheet_restore_drawing(fm_workbook_t* wb, size_t sheet_index, const uint8_t* bytes, size_t len,

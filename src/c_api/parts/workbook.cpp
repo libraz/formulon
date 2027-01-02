@@ -276,7 +276,9 @@ fm_status_t write_workbook(const fm_workbook_t* wb, std::int32_t format, uint8_t
     diagnostics = to_c_save_diagnostics(result.diagnostics);
   }
 
-  copy_owned_bytes(bytes, out_bytes, out_len);
+  if (auto rc = copy_owned_bytes(bytes, out_bytes, out_len); rc != 0) {
+    return rc;
+  }
   diagnostics.struct_size = out_diagnostics->struct_size;
   *out_diagnostics = diagnostics;
   return 0;

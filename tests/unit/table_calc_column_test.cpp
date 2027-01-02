@@ -129,7 +129,7 @@ void ExpectCode(const Expected<void, Error>& result, FormulonErrorCode code) {
 
 std::string SheetXml(const Workbook& wb, std::size_t sheet = 0U) {
   std::string out;
-  io::AppendSheetDataXml(out, wb.sheet(sheet), {}, wb.excel_profile().host);
+  EXPECT_TRUE(static_cast<bool>(io::AppendSheetDataXml(out, wb.sheet(sheet), {}, wb.excel_profile().host)));
   return out;
 }
 

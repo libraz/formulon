@@ -18,7 +18,11 @@
 #include "sheet.h"
 #include "utils/arena.h"
 #include "utils/dense_key_index.h"
+#include "utils/error.h"
+#include "utils/expected.h"
+#include "utils/heap_budget.h"
 #include "utils/index_sort.h"
+#include "utils/status_macros.h"
 #include "utils/strings.h"
 
 namespace formulon {
@@ -135,7 +139,8 @@ bool SameFormulaText(const parser::AstNode& own, const parser::AstNode& moved) {
 
 }  // namespace
 
-SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_shapes, xlsb::HostFunctionRecalc host) {
+Expected<SharedRoles, Error> CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_shapes,
+                                                xlsb::HostFunctionRecalc host) {
   SharedRoles roles;
   std::vector<SharedRoles::Entry>& entries = roles.entries_;
   // One request of the most entries there can be: growing step by step holds the old and the new list at once.
@@ -145,7 +150,16 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
                (std::uint64_t{group.ref.last_col} - group.ref.first_col + 1U);
   }
   if (covered != 0U) {
-    entries.reserve(static_cast<std::size_t>(std::min<std::uint64_t>(covered, sheet.formula_cell_count())));
+    const auto most = static_cast<std::size_t>(std::min<std::uint64_t>(covered, sheet.formula_cell_count()));
+    // The list, the copy, packed keys and order that sort it, and the visited cells. A group's member lists are gone
+    // before the sort and smaller than its blocks.
+    HeapBlocks blocks = DenseKeyIndex::blocks_for(most);
+    for (const std::size_t size :
+         {sizeof(SharedRoles::Entry), sizeof(SharedRoles::Entry), sizeof(std::uint64_t), sizeof(std::uint32_t)}) {
+      blocks.add(std::uint64_t{most} * size);
+    }
+    RETURN_IF_ERROR(check_heap(blocks));
+    entries.reserve(most);
   }
   std::uint32_t next_si = 0;
   Arena master_arena;

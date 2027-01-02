@@ -77,6 +77,7 @@
 #include "table.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/heap_budget.h"
 #include "utils/status_macros.h"
 #include "utils/structured_log.h"
 #include "workbook.h"
@@ -153,6 +154,8 @@ Expected<std::string, Error> SavedDxfPart(std::string xml, std::size_t from, con
   if (dxf_plan.identity()) {
     return xml;
   }
+  // The rewritten tail, held beside the old one while it grows.
+  RETURN_IF_ERROR(check_heap({std::uint64_t{2U} * (xml.size() - from)}));
   DxfPartCursor cursor(dxf_plan, part);
   ASSIGN_OR_RETURN(std::string tail, rewrite_dxf_xml_ids(std::string_view(xml).substr(from), cursor));
   xml.resize(from);
@@ -312,9 +315,9 @@ Expected<OoxmlWriteResult, Error> WriteOoxmlPackage(const Workbook& wb) {
     }
   }
 
+  ASSIGN_OR_RETURN(const SharedStrings shared_strings, BuildSharedStrings(wb));
   ASSIGN_OR_RETURN(VerbatimMetadataConversion metadata_conversion,
                    convert_verbatim_metadata(wb, WorkbookFormat::Ooxml));
-  const SharedStrings shared_strings = BuildSharedStrings(wb);
   const EmissionPlan plan =
       BuildEmissionPlan(wb, !shared_strings.empty(), &diagnostics, std::move(metadata_conversion));
   // One dxf plan for every part: the records `<dxfs>` writes, and each
@@ -386,15 +389,17 @@ Expected<OoxmlWriteResult, Error> WriteOoxmlPackage(const Workbook& wb) {
     const SheetRelsResult& rels_result = plan.sheet_rels[i];
     const HiddenBuiltinScope hidden_scope{&wb.defined_name_table(), static_cast<std::int32_t>(i)};
     const parser::ExternalBookIndexer sheet_indexer = WithBareHiddenBuiltins(external_book_indexer, hidden_scope);
-    std::string sheet_xml = BuildWorksheetXml(
-        wb.sheet(i), workbook_host_recalc(wb), wb.excel_profile().host, sheet_tables, rels_result.table_rids,
-        rels_result.hyperlink_rids, rels_result.printer_settings_rid, rels_result.drawing_rid,
-        rels_result.legacy_drawing_rid, &shared_strings, wb.styles().dxfs, i, dynamic_array_cm_index,
-        name_shapes(wb, i, defined_shapes), &sheet_indexer, default_column_width_chars(wb.sheet(i), column_width_model),
-        default_row_height_pt(wb.sheet(i), column_width_model), &sheet_names,
-        plan.rich_errors.vm_by_sheet.empty() ? nullptr : &plan.rich_errors.vm_by_sheet[i], plan.book_directory,
-        font_plan.absent_sheet_phonetic(), &style_plan, &plan.recalc_marks[i], plan.custom_views.sheet_xml[i],
-        tab_selected_by_save(wb, i));
+    ASSIGN_OR_RETURN(
+        std::string sheet_xml,
+        BuildWorksheetXml(wb.sheet(i), workbook_host_recalc(wb), wb.excel_profile().host, sheet_tables,
+                          rels_result.table_rids, rels_result.hyperlink_rids, rels_result.printer_settings_rid,
+                          rels_result.drawing_rid, rels_result.legacy_drawing_rid, &shared_strings, wb.styles().dxfs, i,
+                          dynamic_array_cm_index, name_shapes(wb, i, defined_shapes), &sheet_indexer,
+                          default_column_width_chars(wb.sheet(i), column_width_model),
+                          default_row_height_pt(wb.sheet(i), column_width_model), &sheet_names,
+                          plan.rich_errors.vm_by_sheet.empty() ? nullptr : &plan.rich_errors.vm_by_sheet[i],
+                          plan.book_directory, font_plan.absent_sheet_phonetic(), &style_plan, &plan.recalc_marks[i],
+                          plan.custom_views.sheet_xml[i], tab_selected_by_save(wb, i)));
     // No dxf reference precedes `</sheetData>`.
     const std::size_t sheet_data_end = sheet_xml.find("</sheetData>");
     ASSIGN_OR_RETURN(sheet_xml,
@@ -446,7 +451,8 @@ Expected<OoxmlWriteResult, Error> WriteOoxmlPackage(const Workbook& wb) {
   // present. The matching relationship and content-type Override are
   // generated from the same plan flag above.
   if (!shared_strings.empty()) {
-    RETURN_IF_ERROR(AddPart(writer.get(), kSharedStringsPartPath, WriteSharedStrings(shared_strings), &written_paths));
+    ASSIGN_OR_RETURN(const std::string strings_xml, WriteSharedStrings(shared_strings));
+    RETURN_IF_ERROR(AddPart(writer.get(), kSharedStringsPartPath, strings_xml, &written_paths));
   }
 
   // xl/tables/tableN.xml — one per planned table.

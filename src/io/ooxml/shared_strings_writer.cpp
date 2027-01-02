@@ -3,6 +3,8 @@
 
 #include "io/ooxml/shared_strings_writer.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -19,7 +21,11 @@
 #include "passthrough_part.h"
 #include "phonetic.h"
 #include "sheet.h"
+#include "utils/error.h"
+#include "utils/expected.h"
+#include "utils/heap_budget.h"
 #include "utils/index_sort.h"
+#include "utils/status_macros.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -113,6 +119,18 @@ void SharedStrings::reserve(std::uint32_t index) {
   reserved_.insert(index);
 }
 
+Expected<void, Error> SharedStrings::check_room_for(std::size_t more) const {
+  const std::uint64_t wanted = std::uint64_t{entries_.size()} + more;
+  HeapBlocks blocks;
+  if (wanted > entries_.capacity()) {
+    blocks.add(std::max(std::uint64_t{2U} * entries_.capacity(), wanted) * sizeof(SharedStringEntry));
+  }
+  if (wanted > index_.bucket_count()) {
+    blocks.add(std::max(std::uint64_t{2U} * index_.bucket_count(), wanted) * sizeof(void*));
+  }
+  return check_heap(blocks);
+}
+
 void SharedStrings::pin(std::uint32_t index, std::string_view text, const std::vector<PhoneticRun>& phonetic,
                         PhoneticProperties phonetic_props, bool phonetic_present, const std::vector<TextRun>& format) {
   ++total_count_;
@@ -142,7 +160,7 @@ void PinOpaqueSheetStrings(const Workbook& workbook, const Sheet& sheet, SharedS
   }
 }
 
-SharedStrings BuildSharedStrings(const Workbook& workbook) {
+Expected<SharedStrings, Error> BuildSharedStrings(const Workbook& workbook) {
   SharedStrings strings;
   for (std::size_t i = 0; i < workbook.sheet_count(); ++i) {
     if (IsKeptOpaqueSheet(workbook.sheet(i))) {
@@ -167,6 +185,7 @@ SharedStrings BuildSharedStrings(const Workbook& workbook) {
         continue;
       }
       const RowCells& cells = row_it->second;
+      RETURN_IF_ERROR(strings.check_room_for(cells.stored_count()));
       for (const auto& [col, cell] : cells) {
         (void)col;
         if (cell.formula_text.empty() && cell.cached_value.is_text()) {
@@ -179,9 +198,11 @@ SharedStrings BuildSharedStrings(const Workbook& workbook) {
   return strings;
 }
 
-std::string WriteSharedStrings(const SharedStrings& strings) {
+Expected<std::string, Error> WriteSharedStrings(const SharedStrings& strings) {
   std::string out;
-  out.reserve(128U + strings.entries().size() * 32U);
+  const std::size_t framing = 128U + strings.entries().size() * 32U;
+  RETURN_IF_ERROR(check_heap({framing}));
+  out.reserve(framing);
   out.append(kXmlDecl);
   out.append("<sst");
   append_xml_ns_decl(out, "", kNsSpreadsheetMl);
@@ -191,6 +212,7 @@ std::string WriteSharedStrings(const SharedStrings& strings) {
   out.append(std::to_string(strings.entries().size()));
   out.append("\">");
   for (const SharedStringEntry& entry : strings.entries()) {
+    RETURN_IF_ERROR(check_room_to_append(out));
     out.append("<si>");
     AppendStringItemBody(out, entry.text, entry.phonetic, entry.phonetic_props, entry.phonetic_present, entry.format);
     out.append("</si>");

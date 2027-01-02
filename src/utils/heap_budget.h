@@ -70,6 +70,15 @@ std::uint64_t next_list_bytes(const List& list) {
   return list.size() == list.capacity() ? std::uint64_t{2U} * list.size() * sizeof(typename List::value_type) : 0U;
 }
 
+/// Asks for the next size of a growing text or byte buffer once it holds less than `more` bytes and 4 MiB free, so a
+/// row of a sheet or an entry of a table is appended without a question of its own.
+template <typename Buffer>
+Expected<void, Error> check_room_to_append(const Buffer& buffer, std::uint64_t more = 0U) {
+  const std::uint64_t wanted = more + 4ULL * 1024ULL * 1024ULL;
+  return buffer.capacity() - buffer.size() >= wanted ? Expected<void, Error>::Ok()
+                                                     : check_heap({std::uint64_t{2U} * buffer.capacity() + wanted});
+}
+
 /// Test-only: a native build answers as a heap with `free_bytes` left would. With `only_question` not negative, only
 /// the question of that index, counted from this call, is asked of that heap and the others pass.
 void set_heap_for_testing(std::uint64_t free_bytes, std::int64_t only_question = -1);

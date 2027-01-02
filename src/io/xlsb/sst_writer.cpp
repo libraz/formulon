@@ -3,6 +3,7 @@
 
 #include "io/xlsb/sst_writer.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -16,6 +17,8 @@
 #include "phonetic.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/heap_budget.h"
+#include "utils/status_macros.h"
 
 namespace formulon {
 namespace io {
@@ -28,7 +31,9 @@ Expected<std::vector<std::uint8_t>, Error> emit_sst(const SharedStrings& sst, co
   // per-item average of ~8 bytes of framing on top of the string
   // body. Resizing is amortised; this just prevents pathological
   // small reallocations on workbooks with many strings.
-  body.reserve(32U + sst.entries().size() * 16U);
+  const std::size_t framing = 32U + sst.entries().size() * 16U;
+  RETURN_IF_ERROR(check_heap({framing}));
+  body.reserve(framing);
 
   // BrtBeginSst payload: (u32 cstTotal, u32 cstUnique), cell references then distinct strings.
   {
@@ -41,6 +46,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sst(const SharedStrings& sst, co
   // One BrtSSTItem per entry: (u8 flags, XLWideString[, runs][, phonetic tail]).
   std::vector<std::uint8_t> p;
   for (const SharedStringEntry& entry : sst.entries()) {
+    RETURN_IF_ERROR(check_room_to_append(body));
     std::optional<std::vector<StrRun>> runs = fonts.entries_of(entry.format);
     if (!runs) {
       return not_writable("cell_rich_text", 0U);

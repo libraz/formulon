@@ -59,8 +59,9 @@ const char* store_cstr_or_null(TextStore& store, std::string_view text);
 // Allocates an owned copy of `bytes` for a C-ABI out parameter. The caller
 // remains responsible for validating the out pointers before calling this;
 // zero-length input intentionally still uses `new[]` so `fm_buffer_destroy` can
-// release the returned pointer exactly like a non-empty buffer.
-void copy_owned_bytes(const std::vector<std::uint8_t>& bytes, std::uint8_t** out_bytes, std::size_t* out_len);
+// release the returned pointer exactly like a non-empty buffer. Returns `FM_STATUS_OUT_OF_MEMORY` with both out
+// parameters unchanged when the heap cannot hold the copy.
+fm_status_t copy_owned_bytes(const std::vector<std::uint8_t>& bytes, std::uint8_t** out_bytes, std::size_t* out_len);
 
 // Resets the thread-local diagnostics, the parse-error record included.
 // Called at the start of every fallible entry point so a successful return

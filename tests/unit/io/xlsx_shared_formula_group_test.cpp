@@ -423,8 +423,13 @@ using RoleRow = std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, bool, st
 
 std::vector<RoleRow> SavedRoles(const Workbook& wb) {
   const io::xlsb::NameShapes names = [](const parser::AstNode&) { return io::xlsb::NameShape{}; };
-  const io::SharedRoles roles = io::CollectSharedRoles(wb.sheet(0), names, io::xlsb::HostFunctionRecalc{});
+  const auto collected = io::CollectSharedRoles(wb.sheet(0), names, io::xlsb::HostFunctionRecalc{});
   std::vector<RoleRow> out;
+  EXPECT_TRUE(static_cast<bool>(collected));
+  if (!collected) {
+    return out;
+  }
+  const io::SharedRoles& roles = collected.value();
   for (const io::SharedRoles::Entry& entry : roles.entries()) {
     out.emplace_back(static_cast<std::uint32_t>(entry.key >> 32U), static_cast<std::uint32_t>(entry.key & 0xFFFFFFFFU),
                      entry.role.si, entry.role.master, entry.role.members);
@@ -476,7 +481,9 @@ TEST(XlsxSharedFormulaGroup, TheRoleListIsReservedForTheCoveredCells) {
     SCOPED_TRACE(threshold);
     const Workbook wb = Load(GroupSheet(rows), threshold);
     const io::xlsb::NameShapes names = [](const parser::AstNode&) { return io::xlsb::NameShape{}; };
-    const io::SharedRoles roles = io::CollectSharedRoles(wb.sheet(0), names, io::xlsb::HostFunctionRecalc{});
+    const auto collected = io::CollectSharedRoles(wb.sheet(0), names, io::xlsb::HostFunctionRecalc{});
+    ASSERT_TRUE(static_cast<bool>(collected));
+    const io::SharedRoles& roles = collected.value();
     EXPECT_EQ(roles.entries().size(), 300U);
     EXPECT_EQ(roles.entries().capacity(), 300U);
   }

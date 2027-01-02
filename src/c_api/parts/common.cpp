@@ -37,8 +37,10 @@
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/formula_text.h"
+#include "utils/heap_budget.h"
 #include "utils/number_text.h"
 #include "utils/resource_budget.h"
+#include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "utils/text_ops.h"
 #include "utils/utf8_length.h"
@@ -106,13 +108,15 @@ const char* store_cstr_or_null(TextStore& store, std::string_view text) {
   return text.empty() ? nullptr : store_cstr(store, text);
 }
 
-void copy_owned_bytes(const std::vector<std::uint8_t>& bytes, std::uint8_t** out_bytes, std::size_t* out_len) {
+fm_status_t copy_owned_bytes(const std::vector<std::uint8_t>& bytes, std::uint8_t** out_bytes, std::size_t* out_len) {
+  RETURN_IF_ERROR_WITH(formulon::check_heap({bytes.size()}), set_last_error);
   auto* buffer = new std::uint8_t[bytes.size()];
   if (!bytes.empty()) {
     std::memcpy(buffer, bytes.data(), bytes.size());
   }
   *out_bytes = buffer;
   *out_len = bytes.size();
+  return 0;
 }
 
 void clear_last_error() {
