@@ -52,7 +52,7 @@ std::vector<std::uint8_t> BuildZip(const std::vector<PartFile>& parts) {
 }
 
 // Minimal package whose workbook.xml carries workbookPr (date1904 +
-// codeName), workbookProtection, and bookViews (activeTab).
+// codeName), workbookProtection, and bookViews (tabRatio).
 std::vector<std::uint8_t> BuildPackage(std::string_view workbook_body) {
   const std::string_view content_types =
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
@@ -111,7 +111,7 @@ constexpr std::string_view kWorkbookWithAll =
     "  <workbookPr date1904=\"1\" codeName=\"ThisWorkbook\"/>\n"
     "  <workbookProtection lockStructure=\"1\" lockWindows=\"0\"/>\n"
     "  <bookViews>\n"
-    "    <workbookView xWindow=\"0\" yWindow=\"0\" activeTab=\"2\"/>\n"
+    "    <workbookView xWindow=\"0\" yWindow=\"0\" tabRatio=\"500\"/>\n"
     "  </bookViews>\n"
     "  <sheets>\n"
     "    <sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/>\n"
@@ -130,7 +130,7 @@ TEST(OoxmlWorkbookPrRoundTrip, Date1904FlagAndRawElementsSurvive) {
   // Raw captures populated.
   EXPECT_NE(wb.workbook_pr_xml().find("codeName=\"ThisWorkbook\""), std::string::npos);
   EXPECT_NE(wb.workbook_protection_xml().find("lockStructure=\"1\""), std::string::npos);
-  EXPECT_NE(wb.book_views_xml().find("activeTab=\"2\""), std::string::npos);
+  EXPECT_NE(wb.book_views_xml().find("tabRatio=\"500\""), std::string::npos);
   EXPECT_NE(wb.file_version_xml().find("lastEdited=\"8\""), std::string::npos);
   EXPECT_NE(wb.file_sharing_xml().find("readOnlyRecommended=\"1\""), std::string::npos);
   EXPECT_NE(wb.workbook_ext_lst_xml().find("urn:test:workbook-extension"), std::string::npos);
@@ -158,10 +158,10 @@ TEST(OoxmlWorkbookPrRoundTrip, Date1904FlagAndRawElementsSurvive) {
   EXPECT_STREQ(wp.attribute("lockStructure").value(), "1");
   EXPECT_STREQ(wp.attribute("lockWindows").value(), "0");
 
-  // bookViews / activeTab preserved.
+  // bookViews / tabRatio preserved.
   pugi::xml_node bv = root.child("bookViews");
   ASSERT_TRUE(bv) << "bookViews dropped on save";
-  EXPECT_STREQ(bv.child("workbookView").attribute("activeTab").value(), "2");
+  EXPECT_STREQ(bv.child("workbookView").attribute("tabRatio").value(), "500");
 
   // ECMA-376 element order: workbookPr, workbookProtection, bookViews all
   // precede <sheets>.

@@ -91,13 +91,11 @@ bool emit_wb_prop(std::vector<std::uint8_t>& dst, const std::string& workbook_pr
 /// to `xml`. Returns false on a truncated payload.
 bool decode_book_view(ByteSpan payload, std::string& xml);
 
-/// Emits the BOOKVIEWS block: one BrtBookView per `<workbookView>`, or the
-/// default window when there is none. The first window's itabCur is
-/// `active_sheet`; a sheet index past `sheet_count` writes 0. Returns false
+/// Emits the BOOKVIEWS block of `Workbook::book_views_for_save`: one
+/// BrtBookView per `<workbookView>`, or the default window when there is none. Returns false
 /// when a view carries something BrtBookView has no field for (`<extLst>`,
 /// an unknown attribute); the revision `xr2:uid` is not counted.
-bool emit_book_views(std::vector<std::uint8_t>& dst, const std::string& book_views_xml, std::uint32_t active_sheet,
-                     std::size_t sheet_count);
+bool emit_book_views(std::vector<std::uint8_t>& dst, const std::string& book_views_xml);
 
 }  // namespace xlsb
 }  // namespace io

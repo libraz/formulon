@@ -734,8 +734,8 @@ std::string BuildWorkbookXml(const Workbook& wb, const EmissionPlan& plan, Write
     emit_line(saved_protection_xml(wb.workbook_protection_xml()));
   }
   flush_raw_before("bookViews");
-  if (!wb.book_views_xml().empty()) {
-    emit_line(wb.book_views_xml());
+  if (const std::string book_views = wb.book_views_for_save(); !book_views.empty()) {
+    emit_line(book_views);
   }
   flush_raw_before("sheets");
   out.append("  <sheets>\n");

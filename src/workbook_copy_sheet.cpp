@@ -213,6 +213,7 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
   if (insert_before != n) {
     move_sheet_locked(static_cast<std::uint32_t>(n), static_cast<std::uint32_t>(insert_before), std::move(book_views));
   } else {
+    book_views_xml_ = std::move(book_views);
     reindex_all_formulas(sheets_, engine_->locked_mutator(), *this, nullptr);
   }
   // A cloned sheet starts with no spills; until the next recalculation the copy shows the spills its source kept

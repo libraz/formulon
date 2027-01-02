@@ -257,6 +257,17 @@ void remove_and_reindex_tables(std::vector<TableMetadata>& tables, std::size_t r
   tables = std::move(retained);
 }
 
+/// `book_views` of a workbook of `count` sheets after the sheet at `from` is reinserted at `to`; `from` is `count` for
+/// a sheet about to be appended, which no view names yet.
+std::string moved_book_views(std::string book_views, std::size_t count, std::uint32_t from, std::uint32_t to) {
+  std::vector<std::uint32_t> old_to_new(count);
+  for (std::uint32_t old_index = 0; old_index < old_to_new.size(); ++old_index) {
+    old_to_new[old_index] = moved_index(old_index, from, to);
+  }
+  remap_book_views_xml(book_views, old_to_new);
+  return book_views;
+}
+
 void move_table_sheet_indices(std::vector<TableMetadata>& tables, std::size_t from_index, std::size_t to_index) {
   for (TableMetadata& table : tables) {
     table.sheet_index = moved_index(table.sheet_index, from_index, to_index);
@@ -581,20 +592,17 @@ Expected<void, Error> Workbook::move_sheet(std::uint32_t from_index, std::uint32
 }
 
 Expected<std::string, Error> Workbook::book_views_after_move(std::uint32_t from_index, std::uint32_t to_index) const {
-  std::string book_views = book_views_xml_;
-  if (from_index == to_index) {
-    return book_views;
-  }
-  std::vector<std::uint32_t> old_to_new(std::max<std::size_t>(sheets_.size(), from_index + std::size_t{1}));
-  for (std::uint32_t old_index = 0; old_index < old_to_new.size(); ++old_index) {
-    old_to_new[old_index] = moved_index(old_index, from_index, to_index);
-  }
-  remap_book_views_xml(book_views, old_to_new);
+  std::string book_views = moved_book_views(book_views_xml_, sheets_.size(), from_index, to_index);
   RETURN_IF_ERROR(io::check_xml_memory());
   return book_views;
 }
 
+std::string Workbook::book_views_for_save() const {
+  return moved_book_views(book_views_xml_, sheets_.size(), 0U, 0U);
+}
+
 void Workbook::move_sheet_locked(std::uint32_t from_index, std::uint32_t to_index, std::string book_views) {
+  book_views_xml_ = std::move(book_views);
   if (from_index == to_index) {
     return;
   }
@@ -603,7 +611,6 @@ void Workbook::move_sheet_locked(std::uint32_t from_index, std::uint32_t to_inde
   for (std::uint32_t old_index = 0; old_index < old_to_new.size(); ++old_index) {
     old_to_new[old_index] = moved_index(old_index, from_index, to_index);
   }
-  book_views_xml_ = std::move(book_views);
   for (PassthroughPart& part : passthrough_parts_) {
     if (part.retained_origin == PassthroughPart::RetainedOrigin::kPivotTable &&
         part.origin_sheet_index < old_to_new.size()) {

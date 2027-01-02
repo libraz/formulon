@@ -158,20 +158,17 @@ void AppendViewBool(std::string& xml, const char* attr, std::uint8_t flags) {
 
 /// Emits one BrtBookView for `node` (null: the default window). False when
 /// `node` carries something the record cannot hold.
-bool EmitBookView(std::vector<std::uint8_t>& dst, const pugi::xml_node& node, std::uint32_t itab_cur,
-                  std::size_t sheet_count) {
-  const auto sheet_index = [&](std::uint32_t index) { return index < sheet_count ? index : 0U; };
+bool EmitBookView(std::vector<std::uint8_t>& dst, const pugi::xml_node& node) {
   std::vector<std::uint8_t> p;
   emit_u32(p, static_cast<std::uint32_t>(node ? attr_i32(node, "xWindow", kDefaultXWindow) : kDefaultXWindow));
   emit_u32(p, static_cast<std::uint32_t>(node ? attr_i32(node, "yWindow", kDefaultYWindow) : kDefaultYWindow));
   emit_u32(p, node ? attr_u32(node, "windowWidth", kDefaultWindowWidth) : kDefaultWindowWidth);
   emit_u32(p, node ? attr_u32(node, "windowHeight", kDefaultWindowHeight) : kDefaultWindowHeight);
   emit_u32(p, node ? attr_u32(node, "tabRatio", kDefaultTabRatio) : kDefaultTabRatio);
-  emit_u32(p, sheet_index(node ? attr_u32(node, "firstSheet", 0U) : 0U));
-  emit_u32(p, sheet_index(itab_cur));
+  emit_u32(p, attr_u32(node, "firstSheet", 0U));
+  emit_u32(p, attr_u32(node, "activeTab", 0U));
   std::uint8_t flags = 0U;
-  // A first or active tab past the last sheet is written as the first sheet.
-  bool carried = !node || (attr_u32(node, "firstSheet", 0U) < sheet_count && itab_cur < sheet_count);
+  bool carried = true;
   for (const ViewBool& field : kViewBools) {
     if (node ? read_xsd_bool(node, field.attr, field.attr_default) : field.attr_default) {
       flags |= field.bit;
@@ -546,8 +543,7 @@ bool decode_book_view(ByteSpan payload, std::string& xml) {
   return true;
 }
 
-bool emit_book_views(std::vector<std::uint8_t>& dst, const std::string& book_views_xml, std::uint32_t active_sheet,
-                     std::size_t sheet_count) {
+bool emit_book_views(std::vector<std::uint8_t>& dst, const std::string& book_views_xml) {
   emit_empty_record(dst, kBrtBeginBookViews);
   bool carried = true;
   pugi::xml_document doc;
@@ -560,11 +556,10 @@ bool emit_book_views(std::vector<std::uint8_t>& dst, const std::string& book_vie
     }
   }
   if (!first) {
-    EmitBookView(dst, pugi::xml_node(), active_sheet, sheet_count);
+    EmitBookView(dst, pugi::xml_node());
   }
   for (pugi::xml_node node = first; node; node = node.next_sibling("workbookView")) {
-    const std::uint32_t itab_cur = node == first ? active_sheet : attr_u32(node, "activeTab", 0U);
-    carried = EmitBookView(dst, node, itab_cur, sheet_count) && carried;
+    carried = EmitBookView(dst, node) && carried;
   }
   emit_empty_record(dst, kBrtEndBookViews);
   return carried;

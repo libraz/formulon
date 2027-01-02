@@ -135,12 +135,13 @@ bool rewrite_workbook_formulas(Workbook& owner, std::vector<Sheet>& sheets, Defi
                                std::string_view direct_sheet_old, std::string_view direct_sheet_new,
                                std::string_view removed_sheet_name, FormulaRebind rebind);
 
-/// Remaps valid `<workbookView>` `activeTab` / `firstSheet` indices in the raw
+/// Remaps the `<workbookView>` `activeTab` / `firstSheet` indices in the raw
 /// `<bookViews>` fragment. Each entry in `old_to_new` maps one pre-mutation
 /// sheet index to its post-mutation index. Missing index attributes use the
 /// OOXML default of zero and are materialized only when that default changes.
-/// Invalid/out-of-range attributes remain untouched. Malformed fragments,
-/// wrong roots, and fragments that need no valid change remain byte-identical.
+/// An index past the last sheet stands for the first one, as Excel opens it.
+/// Attributes that are no index, malformed fragments, wrong roots, and
+/// fragments that need no change remain byte-identical.
 bool remap_book_views_xml(std::string& book_views_xml, const std::vector<std::uint32_t>& old_to_new);
 
 /// Reads the first `<workbookView>`'s `activeTab` from the raw `<bookViews>`

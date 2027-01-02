@@ -181,8 +181,7 @@ std::uint32_t ReportDeferredSheetFeatures(const Workbook& workbook, const XmlCus
       workbook.calc_features().empty() ? workbook.workbook_ext_lst_xml().find(kCalcFeaturesExtUri) != std::string::npos
                                        : calc_props_are_default(calc_props_for_save(workbook));
   ReportDeferred(&count, "calc_features", calc_features_deferred ? 1U : 0U, 0U);
-  const bool book_views_carried =
-      emit_book_views(scratch, workbook.book_views_xml(), workbook.active_sheet(), workbook.sheet_count());
+  const bool book_views_carried = emit_book_views(scratch, workbook.book_views_for_save());
   ReportDeferred(&count, "book_views", book_views_carried ? 0U : 1U, 0U);
   // An .xlsx slicer part has no binary form here and is left out.
   std::size_t xml_slicers = 0U;

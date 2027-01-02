@@ -94,8 +94,8 @@ TEST(WorkbookSheetOps, UnaffectedBookViewsRemainByteIdentical) {
   EXPECT_EQ(wb.book_views_xml(), xml);
 }
 
-TEST(WorkbookSheetOps, UnparseableAndUnresolvedBookViewsRemainUnchanged) {
-  for (const std::string xml : {"<bookViews><workbookView activeTab=\"999\" firstSheet=\"bad\"/></bookViews>",
+TEST(WorkbookSheetOps, UnparseableBookViewsRemainUnchanged) {
+  for (const std::string xml : {"<bookViews><workbookView activeTab=\"1.5\" firstSheet=\"bad\"/></bookViews>",
                                 "<bookViews><workbookView activeTab=\"-1\" firstSheet=\"4294967296\"/></bookViews>",
                                 "<bookViews><workbookView", "<extLst><workbookView activeTab=\"0\"/></extLst>", ""}) {
     SCOPED_TRACE(xml);

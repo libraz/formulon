@@ -72,10 +72,10 @@ bool remap_book_views_xml(std::string& book_views_xml, const std::vector<std::ui
     }
 
     std::uint32_t old_index = 0;
-    if (!io::parse_xsd_nonneg_int(attribute.value(), &old_index) || old_index >= old_to_new.size()) {
+    if (!io::parse_xsd_nonneg_int(attribute.value(), &old_index)) {
       return;
     }
-    const std::uint32_t new_index = old_to_new[old_index];
+    const std::uint32_t new_index = old_index < old_to_new.size() ? old_to_new[old_index] : default_new_index;
     if (new_index == old_index) {
       return;
     }

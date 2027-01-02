@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -15,6 +16,7 @@
 #include "io/xlsb/reader.h"
 #include "io/xlsb/writer.h"
 #include "miniz.h"
+#include "pugixml.hpp"
 #include "sheet.h"
 #include "sheet_view.h"
 #include "workbook.h"
@@ -147,6 +149,17 @@ std::vector<std::size_t> Selected(const Workbook& wb) {
   return out;
 }
 
+/// The active and the first tab each window of `wb` stores.
+std::vector<std::pair<unsigned, unsigned>> StoredTabs(const Workbook& wb) {
+  pugi::xml_document doc;
+  EXPECT_TRUE(doc.load_string(wb.book_views_xml().c_str())) << wb.book_views_xml();
+  std::vector<std::pair<unsigned, unsigned>> out;
+  for (const pugi::xml_node view : doc.child("bookViews").children("workbookView")) {
+    out.emplace_back(view.attribute("activeTab").as_uint(), view.attribute("firstSheet").as_uint());
+  }
+  return out;
+}
+
 constexpr std::string_view kActiveTab2 = "<bookViews><workbookView activeTab=\"2\"/></bookViews>";
 
 TEST(ActiveSheetOpenRule, WithoutBookViewsTheFirstSheetIsActiveWhateverIsSelected) {
@@ -200,6 +213,64 @@ TEST(ActiveSheetOpenRule, TheSettledSheetSurvivesAnXlsxSave) {
   const Workbook wb = ThroughXlsx(Load(BuildPackage({{"veryHidden", false}, {"", false}, {"", true}}, {})));
   EXPECT_EQ(wb.active_sheet(), 1U);
   EXPECT_EQ(Selected(wb), (std::vector<std::size_t>{1U}));
+}
+
+// Excel opens the book on its first sheet and saves no tab past the last; the load keeps what the file stores.
+TEST(ActiveSheetOpenRule, ATabPastTheLastSheetIsSavedAsTheSheetTheBookOpensOn) {
+  struct Case {
+    std::string_view book_views;
+    std::uint32_t active;
+    std::vector<std::pair<unsigned, unsigned>> loaded;
+    std::vector<std::pair<unsigned, unsigned>> saved;
+  };
+  const std::vector<Case> cases = {
+      {"<bookViews><workbookView activeTab=\"5\"/></bookViews>", 0U, {{5U, 0U}}, {{0U, 0U}}},
+      {"<bookViews><workbookView activeTab=\"3\"/></bookViews>", 0U, {{3U, 0U}}, {{0U, 0U}}},
+      {"<bookViews><workbookView firstSheet=\"5\" activeTab=\"1\"/></bookViews>", 1U, {{1U, 5U}}, {{1U, 0U}}},
+      {"<bookViews><workbookView activeTab=\"1\"/><workbookView activeTab=\"5\"/></bookViews>",
+       1U,
+       {{1U, 0U}, {5U, 0U}},
+       {{1U, 0U}, {0U, 0U}}},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.book_views);
+    const Workbook wb = Load(BuildPackage({{"", false}, {"", false}, {"", false}}, c.book_views));
+    EXPECT_EQ(wb.active_sheet(), c.active);
+    EXPECT_EQ(StoredTabs(wb), c.loaded);
+    for (const Workbook& saved : {ThroughXlsx(wb), ThroughXlsb(wb)}) {
+      EXPECT_EQ(StoredTabs(saved), c.saved);
+      EXPECT_EQ(saved.active_sheet(), c.active);
+      EXPECT_EQ(Selected(saved), (std::vector<std::size_t>{c.active}));
+    }
+  }
+}
+
+// The index would otherwise name a sheet once the list holds enough of them, or stay past the end of a shorter one.
+TEST(ActiveSheetOpenRule, AListEditKeepsTheSheetATabPastTheLastOneStandsFor) {
+  struct Case {
+    const char* what;
+    void (*edit)(Workbook& wb);
+    std::uint32_t active;
+  };
+  const Case cases[] = {
+      {"append", [](Workbook& wb) { EXPECT_TRUE(static_cast<bool>(wb.add_sheet_entered("New"))); }, 0U},
+      {"insert", [](Workbook& wb) { EXPECT_TRUE(static_cast<bool>(wb.add_sheet_entered("New", 0U))); }, 1U},
+      {"copy to the end", [](Workbook& wb) { EXPECT_TRUE(static_cast<bool>(wb.copy_sheet(1U, 3U, "Copy"))); }, 0U},
+      {"copy to the front", [](Workbook& wb) { EXPECT_TRUE(static_cast<bool>(wb.copy_sheet(1U, 0U, "Copy"))); }, 1U},
+      {"move", [](Workbook& wb) { EXPECT_TRUE(static_cast<bool>(wb.move_sheet(0U, 2U))); }, 2U},
+      {"remove", [](Workbook& wb) { EXPECT_TRUE(static_cast<bool>(wb.remove_sheet(2U))); }, 0U},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.what);
+    Workbook wb = Load(BuildPackage({{"", false}, {"", false}, {"", false}},
+                                    "<bookViews><workbookView firstSheet=\"3\" activeTab=\"3\"/></bookViews>"));
+    c.edit(wb);
+    EXPECT_EQ(StoredTabs(wb), (std::vector<std::pair<unsigned, unsigned>>{{c.active, c.active}}));
+    for (const Workbook& saved : {ThroughXlsx(wb), ThroughXlsb(wb)}) {
+      EXPECT_EQ(saved.active_sheet(), c.active);
+      EXPECT_EQ(Selected(saved), (std::vector<std::size_t>{c.active}));
+    }
+  }
 }
 
 TEST(ActiveSheetOpenRule, AnXlsbLoadAppliesTheSameRule) {

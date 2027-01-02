@@ -2420,6 +2420,11 @@ class Workbook {
   const std::string& book_views_xml() const noexcept { return book_views_xml_; }
   void set_book_views_xml(std::string xml) { book_views_xml_ = std::move(xml); }
 
+  /// The `<bookViews>` text a save writes: an active or first tab past the
+  /// last sheet names the first one. Excel opens a book on that sheet but
+  /// refuses one that stores such an active tab beside a selected sheet.
+  std::string book_views_for_save() const;
+
   /// Index of the sheet the first `<workbookView>` marks active (`activeTab`).
   /// Without `<bookViews>`, or with a missing or out-of-range value, the first
   /// sheet; `tabSelected` is not consulted, as in Excel.

@@ -347,7 +347,7 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
   RETURN_IF_ERROR(emit_book_protection(body, wb.workbook_protection_xml()));
   // The first window's itabCur is the active sheet, which must be a
   // tab-selected one; a mismatch made Excel show every tab selected.
-  emit_book_views(body, wb.book_views_xml(), wb.active_sheet(), wb.sheet_count());
+  emit_book_views(body, wb.book_views_for_save());
 
   emit_empty_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginBundleShs));
   const std::vector<std::uint32_t> sheet_ids = assign_sheet_ids(wb);

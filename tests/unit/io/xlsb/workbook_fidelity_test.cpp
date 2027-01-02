@@ -526,8 +526,8 @@ TEST(XlsbWorkbookFidelity, WorkbookWindowsSurviveXlsxToXlsbAndXlsbResave) {
 }
 
 // A window whose first or active tab names no sheet is written showing the first
-// sheet, which the save reports as deferred; an in-range window is not reported.
-TEST(XlsbWorkbookFidelity, ATabIndexPastTheLastSheetIsCountedAsDeferred) {
+// sheet, the one Excel opens it on, so the save reports nothing left out.
+TEST(XlsbWorkbookFidelity, ATabIndexPastTheLastSheetIsNotCountedAsDeferred) {
   for (const char* second_view : {"firstSheet=\"7\"", "activeTab=\"7\""}) {
     Workbook wb = Workbook::create();
     wb.add_sheet("Second");
@@ -535,7 +535,7 @@ TEST(XlsbWorkbookFidelity, ATabIndexPastTheLastSheetIsCountedAsDeferred) {
                           "/></bookViews>");
     std::uint32_t deferred = 99U;
     ToXlsb(wb, &deferred);
-    EXPECT_EQ(deferred, 1U) << second_view;
+    EXPECT_EQ(deferred, 0U) << second_view;
   }
   Workbook in_range = Workbook::create();
   in_range.add_sheet("Second");
