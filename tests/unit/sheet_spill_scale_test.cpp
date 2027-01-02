@@ -29,7 +29,9 @@ double FastestRunNanos(Fn&& work) {
       best = elapsed;
     }
   }
-  return best;
+  // A coarse clock reads a short run as 0 ns, which no ratio can be taken of.
+  constexpr double kClockTickNanos = 1000.0;
+  return std::max(best, kClockTickNanos);
 }
 
 /// How much slower the loaded shape may be before the cost is following the
