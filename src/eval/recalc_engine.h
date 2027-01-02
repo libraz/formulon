@@ -304,6 +304,11 @@ class RecalcEngine {
     /// the physical row/column move.
     std::vector<CellNodeId> three_d_span_owners_covering_sheet(std::uint16_t edited_sheet) const;
     const DepGraph& dep_graph() const noexcept;
+    /// Refuses with `kOutOfMemory` when the heap cannot hold the lists of a recalc pass. `formulas` is the workbook's
+    /// formula count. `whole` says that the pass may visit all of them; otherwise, where there is no room for that
+    /// many, the cells the pending changes reach are counted and decide. `parallel` adds what the scheduler keeps per
+    /// cell. Changes nothing.
+    Expected<void, Error> check_room_for_pass(std::size_t formulas, bool whole, bool parallel) const;
     /// True after any formula has been registered, including a formula whose
     /// current AST has no static dependency edges. This sticky bit lets
     /// workbook topology edits skip scans on genuinely formula-free sheets
@@ -754,6 +759,11 @@ class RecalcEngine {
   Expected<RecalcStats, Error> recalc_locked(Workbook& workbook, const FunctionRegistry& registry, CyclePass pass);
   Expected<RecalcStats, Error> partial_recalc_locked(Workbook& workbook, const FunctionRegistry& registry,
                                                      const SheetCellRange& viewport);
+
+  /// `LockedMutator::check_room_for_pass` while the engine lock is held.
+  Expected<void, Error> check_room_for_pass_locked(std::size_t formulas, bool whole, bool parallel) const;
+  /// The same question for `partial_recalc` over `viewport`, a valid rectangle.
+  Expected<void, Error> check_room_for_viewport_locked(const SheetCellRange& viewport) const;
 
   /// Rebuilds the spill-footprint-derived portion of the graph from one
   /// snapshot of every sheet's committed spill rectangles. The caller holds

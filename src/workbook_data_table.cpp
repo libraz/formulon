@@ -556,6 +556,7 @@ Expected<void, Error> Workbook::recalc_data_tables(const eval::FunctionRegistry&
   if (auto batch = edit_batch_error("recalc_data_tables")) {
     return *batch;
   }
+  RETURN_IF_ERROR(check_room_for_calculation({"recalc_data_tables", false, CyclePass::kSkip}));
   const eval::RecalcEngine::HostFailureLog::Scope failures(this);
   const HostRecalcExit exit{*this};
   drain_host_results();

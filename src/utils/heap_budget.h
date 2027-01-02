@@ -23,6 +23,8 @@ inline constexpr std::uint64_t kHeapReserveBytes = 32ULL * 1024ULL * 1024ULL;
 /// The sizes of allocations held at the same time.
 class HeapBlocks {
  public:
+  static constexpr std::size_t kCapacity = 20U;
+
   HeapBlocks() = default;
   HeapBlocks(std::initializer_list<std::uint64_t> sizes) {
     for (const std::uint64_t size : sizes) {
@@ -36,13 +38,17 @@ class HeapBlocks {
       total_ += size;
     }
   }
+  void add(const HeapBlocks& more) {
+    for (const std::uint64_t size : more) {
+      add(size);
+    }
+  }
   const std::uint64_t* begin() const noexcept { return sizes_.data(); }
   const std::uint64_t* end() const noexcept { return sizes_.data() + count_; }
   bool empty() const noexcept { return count_ == 0U; }
   std::uint64_t total() const noexcept { return total_; }
 
  private:
-  static constexpr std::size_t kCapacity = 16U;
   std::array<std::uint64_t, kCapacity> sizes_{};
   std::size_t count_ = 0U;
   std::uint64_t total_ = 0U;

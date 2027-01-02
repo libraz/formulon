@@ -216,6 +216,10 @@ export interface Workbook {
    *  keeps its value until a change reaches it or `recalcFull()` runs, as in Excel.
    *  See `recalcFull()` to recompute every formula.
    *
+   *  Any calculation, one that a value read starts included, fails with `StatusCode.OutOfMemory` when memory runs
+   *  out. A calculation refused for lack of heap has `part=heap` in the error's `context` and computes nothing:
+   *  dirty cells stay dirty, and a later calculation can succeed. What the same call calculated before it stays.
+   *
    *  When an installed `IterativeProgressCallback` throws, the pass stops and this call rethrows
    *  that same exception.
    *
@@ -232,7 +236,8 @@ export interface Workbook {
    *  cells. A workbook saved under the current Excel calculation engine opens with its stored values. Use
    *  this to compute all of them afresh. Data tables follow the calc mode as in `recalc()`: under `CalcMode.AutoNoTable` call
    *  `recalcDataTables()` for them. If settling pending work fails, the call stops before marking every
-   *  formula dirty for the full calculation. When an installed `IterativeProgressCallback` throws, the
+   *  formula dirty for the full calculation, and so does a call refused for lack of heap (`StatusCode.OutOfMemory`
+   *  with `part=heap` in the `context`). When an installed `IterativeProgressCallback` throws, the
    *  calculation stops and this call rethrows that same exception. */
   recalcFull(): void;
   /**
@@ -258,7 +263,8 @@ export interface Workbook {
   /**
    * As `recalcFull()`, scheduled as `recalcParallel`: recalculates every formula whether or not it is dirty and
    * returns per-call telemetry. If settling pending work fails, the call stops before marking every formula
-   * dirty for the full calculation. This call is synchronous: it returns after all workers have joined.
+   * dirty for the full calculation, and so does a call refused for lack of heap (`StatusCode.OutOfMemory` with
+   * `part=heap` in the `context`). This call is synchronous: it returns after all workers have joined.
    * `threadCount` is optional (0 = automatic, capped at 8); a non-number is `TypeError`, a fractional or
    * non-finite number `RangeError`, a negative number `StatusCode.InvalidArgument`, one above 8
    * `StatusCode.SecurityResourceLimit`; a call refused for its `threadCount` marks nothing dirty.

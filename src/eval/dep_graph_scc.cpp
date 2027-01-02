@@ -128,7 +128,7 @@ Expected<void, Error> DepGraph::check_room_for_cycle_walk() const {
   return check_heap(blocks);
 }
 
-Expected<void, Error> DepGraph::check_room_for_components(std::size_t nodes) {
+HeapBlocks DepGraph::blocks_for_components(std::size_t nodes) {
   // Per node, what `tarjan_scc_subset` and `canonical_component_order` hold at once beside the index: the visits; the
   // node list and both component lists; the frames and two lists of fronts; nine lists of ids and offsets. One stored
   // edge per node is counted.
@@ -141,7 +141,7 @@ Expected<void, Error> DepGraph::check_room_for_components(std::size_t nodes) {
     blocks.add(n * 3U * sizeof(std::size_t));
   }
   blocks.add(n * (sizeof(CellNodeId) + 5U * sizeof(void*)));  // the set: a chained entry and its bucket
-  return check_heap(blocks);
+  return blocks;
 }
 
 bool DepGraph::has_cycle(std::uint64_t* visited) const {

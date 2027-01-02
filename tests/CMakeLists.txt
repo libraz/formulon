@@ -449,6 +449,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/eval/loaded_spill_recalc_test.cpp
   unit/eval/partial_recalc_spill_shrink_test.cpp
   unit/eval/recalc_engine_test.cpp
+  unit/eval/recalc_out_of_memory_test.cpp
   unit/eval/recalc_volatile_reads_test.cpp
   unit/eval/structural_rekey_test.cpp
   unit/eval/structural_edit_shape_test.cpp

@@ -46,6 +46,16 @@ class DirtySet {
     return blocks.empty() ? Expected<void, Error>::Ok() : check_heap(blocks);
   }
 
+  /// What the set requests until it holds `cells` marks: nothing when its table has room for them.
+  HeapBlocks blocks_for_marks(std::size_t cells) const {
+    if (2U * cells <= index_.slot_count() && cells <= state_.capacity()) {
+      return {};
+    }
+    HeapBlocks blocks = DenseKeyIndex::blocks_for(cells);
+    blocks.add(std::uint64_t{cells} * (sizeof(std::uint64_t) + 2U * sizeof(State)));  // both lists double as they fill
+    return blocks;
+  }
+
   /// Marks `cell` as changed. Returns whether it was newly added or was a seed-only mark until now.
   bool mark(CellNodeId cell) {
     State& state = state_of(intern(cell));

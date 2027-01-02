@@ -2799,6 +2799,12 @@ class Workbook(_NoCopy):
         pass for clean cycles. See :meth:`recalc_full` to recompute every
         formula. The wheel always recalculates serially.
 
+        Raises:
+          FormulonError: if calculation fails, with ``StatusCode.OUT_OF_MEMORY`` when memory runs out. Any
+            calculation can raise it, one that a value read starts included. A calculation refused for lack of
+            heap has ``part=heap`` in the error's ``context`` and computes nothing: dirty cells stay dirty, and
+            a later calculation can succeed. What the same call calculated before it stays.
+
         Example::
 
             wb.set_calc_mode(CalcMode.MANUAL)
@@ -2820,7 +2826,9 @@ class Workbook(_NoCopy):
         follow the calc mode as in :meth:`recalc`: under
         ``CalcMode.AUTO_NO_TABLE`` call :meth:`recalc_data_tables` for them.
         If settling pending work fails, the call stops before marking every
-        formula dirty for the full calculation.
+        formula dirty for the full calculation, and so does a call refused
+        for lack of heap (``StatusCode.OUT_OF_MEMORY`` with ``part=heap`` in
+        the error's ``context``).
 
         Example::
 

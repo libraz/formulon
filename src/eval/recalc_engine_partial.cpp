@@ -80,6 +80,7 @@ Expected<RecalcStats, Error> RecalcEngine::partial_recalc_locked(Workbook& workb
   if (seed_budget.would_exceed(viewport_rect.size())) {
     return stats;
   }
+  RETURN_IF_ERROR(check_room_for_viewport_locked(viewport));
 
   // As in the full pass, this label keeps the release-wave loop iterative;
   // locals in each wave's body leave scope before the backward jump.

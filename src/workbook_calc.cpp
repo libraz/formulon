@@ -23,6 +23,7 @@
 #include "utils/date_time.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/heap_budget.h"
 #include "utils/status_macros.h"
 #include "utils/text_ops.h"
 #include "workbook.h"
@@ -236,9 +237,22 @@ Expected<void, Error> Workbook::finish_formula_entry(const eval::FunctionRegistr
 
 Expected<void, Error> Workbook::evaluate_formula_entry(const eval::FunctionRegistry& registry, std::size_t sheet_index,
                                                        std::uint32_t row, std::uint32_t col) {
+  RETURN_IF_ERROR(check_heap());
   const eval::RecalcEngine::UncountedDirtyMarks marks(*engine_);
   const HostRecalcExit exit{*this};
   return engine_->evaluate_entered_cell(*this, registry, make_node(sheet_index, row, col));
+}
+
+Expected<void, Error> Workbook::check_room_for_calculation(const CalcRequest& request) const {
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  std::size_t formulas = 0;
+  for (const Sheet& sheet : sheets_) {
+    formulas += sheet.formula_cell_count();
+  }
+  // An explicit pass searches the whole graph for the cycles it iterates.
+  const bool whole =
+      request.full || (request.cycle_pass == CyclePass::kRun && engine_->iterative_options().runs_passes());
+  return engine_->locked_mutator().check_room_for_pass(formulas, whole, request.parallel != nullptr);
 }
 
 Expected<void, Error> Workbook::calculate(const eval::FunctionRegistry& registry, const CalcRequest& request) {
@@ -247,6 +261,9 @@ Expected<void, Error> Workbook::calculate(const eval::FunctionRegistry& registry
   }
   if (auto batch = edit_batch_error(request.entry)) {
     return *batch;
+  }
+  if (!request.room_checked) {
+    RETURN_IF_ERROR(check_room_for_calculation(request));
   }
   calculate_now_ = request.calculate_now;
   const CalculationEndScope end{calculate_now_, edit_uncalculated_};
@@ -293,11 +310,13 @@ Expected<void, Error> Workbook::calculate_explicit(const eval::FunctionRegistry&
   if (auto batch = edit_batch_error(request.entry)) {
     return *batch;
   }
+  RETURN_IF_ERROR(check_room_for_calculation(request));
   calc_aborted_ = false;
   if (request.cycle_pass == CyclePass::kRun && calc_mode_ != CalcMode::kManual && counts_edits() && has_dirty_cells()) {
     CalcRequest settle = request;
     settle.full = false;
     settle.cycle_pass = CyclePass::kSkip;
+    settle.room_checked = true;
     ++edit_settles_;
     RETURN_IF_ERROR(calculate(registry, settle));
     // An aborted settle ends the call: the explicit pass does not run.
@@ -306,6 +325,7 @@ Expected<void, Error> Workbook::calculate_explicit(const eval::FunctionRegistry&
     }
   }
   CalcRequest pass = request;
+  pass.room_checked = true;
   pass.calculate_now = !request.full && (calc_mode_ == CalcMode::kManual || !edit_uncalculated_);
   return calculate(registry, pass);
 }

@@ -586,8 +586,8 @@ Expected<void, Error> Workbook::apply_loaded_recalc_marks(const std::vector<std:
   const eval::DepGraph& graph = mutator.dep_graph();
   if (!marked_formulas.empty()) {
     // The search adds every range node the marked formulas read.
-    RETURN_IF_ERROR(
-        eval::DepGraph::check_room_for_components(marked_formulas.size() + graph.record_count() - graph.node_count()));
+    RETURN_IF_ERROR(check_heap(
+        eval::DepGraph::blocks_for_components(marked_formulas.size() + graph.record_count() - graph.node_count())));
   }
   mutator.install_loaded_cycle_state(marked_formulas);
   mutator.discard_closure_candidates();
@@ -600,7 +600,7 @@ Expected<void, Error> Workbook::apply_loaded_recalc_marks(const std::vector<std:
   mutator.seed_volatile_marks(marked_formulas);
   // An automatic book trusted at open leaves its cycles alone until something calculates them.
   if (calc_mode_ != CalcMode::kManual) {
-    RETURN_IF_ERROR(eval::DepGraph::check_room_for_components(graph.record_count()));
+    RETURN_IF_ERROR(check_heap(eval::DepGraph::blocks_for_components(graph.record_count())));
     mutator.hold_kept_cycles();
   }
   mutator.link_loaded_spills(*this);

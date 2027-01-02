@@ -60,7 +60,11 @@
  *     (7001); malformed UTF-8 returns `FM_STATUS_BINDING_UTF8ENCODING_ERROR`
  *     (7002) (Text input, below).
  *   * An entry that parses or packs a package part returns
- *     `FM_STATUS_OUT_OF_MEMORY` (4) when memory runs out.
+ *     `FM_STATUS_OUT_OF_MEMORY` (4) when memory runs out. So does an entry that
+ *     calculates, such as a recalc or a value read in an automatic mode. A
+ *     calculation refused for lack of heap has `part=heap` in the context and
+ *     computes nothing: dirty cells stay dirty and a later calculation can
+ *     succeed. What the same call calculated before it stays.
  *
  * Counted edits: an entry whose documentation says `Counted edit` and that
  * changes a workbook with circular-reference state calculates after applying
@@ -5493,6 +5497,7 @@ FM_API fm_status_t fm_workbook_has_pending_host_calls(const fm_workbook_t* wb, i
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called from inside a
  *         recalc on the same thread (an iterative-progress callback);
+ *         `FM_STATUS_OUT_OF_MEMORY` (4) when memory runs out;
  *         an `FM_STATUS_EVAL_*` or `FM_STATUS_GRAPH_*` code on engine failure.
  */
 FM_API fm_status_t fm_workbook_recalc(fm_workbook_t* wb);
@@ -5518,6 +5523,8 @@ FM_API fm_status_t fm_workbook_recalc(fm_workbook_t* wb);
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called from inside a
  *         recalc on the same thread (an iterative-progress callback);
+ *         `FM_STATUS_OUT_OF_MEMORY` (4) when memory runs out; with `part=heap` in the context no formula was marked
+ *         dirty;
  *         an `FM_STATUS_EVAL_*` or `FM_STATUS_GRAPH_*` code on engine failure.
  */
 FM_API fm_status_t fm_workbook_recalc_full(fm_workbook_t* wb);
@@ -5674,6 +5681,7 @@ typedef struct {
  *           `part=threads requested=<n> limit=8`);
  *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called recursively from a recalc
  *         callback (including a scheduler worker);
+ *         `FM_STATUS_OUT_OF_MEMORY` (4) when memory runs out;
  *         an `FM_STATUS_EVAL_*` or `FM_STATUS_GRAPH_*` code on engine failure.
  */
 FM_API fm_status_t fm_workbook_recalc_parallel(fm_workbook_t* wb, uint32_t thread_count,
@@ -5711,6 +5719,8 @@ FM_API fm_status_t fm_workbook_recalc_parallel(fm_workbook_t* wb, uint32_t threa
  *           `part=threads requested=<n> limit=8`);
  *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called recursively from a recalc
  *         callback (including a scheduler worker);
+ *         `FM_STATUS_OUT_OF_MEMORY` (4) when memory runs out; with `part=heap` in the context no formula was marked
+ *         dirty;
  *         an `FM_STATUS_EVAL_*` or `FM_STATUS_GRAPH_*` code on engine failure.
  *         Every refusal before the engine runs marks nothing dirty.
  */
@@ -6557,6 +6567,7 @@ typedef int32_t (*fm_iterative_progress_cb)(uint32_t iteration, double max_resid
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is past the last sheet;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `viewport` is inverted or outside the grid, or
  *         `sheet_index` is above 65535;
+ *         `FM_STATUS_OUT_OF_MEMORY` (4) when memory runs out;
  *         an `FM_STATUS_EVAL_*` or `FM_STATUS_GRAPH_*` code on engine failure.
  */
 FM_API fm_status_t fm_sheet_recalc_viewport(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* viewport,
@@ -19962,6 +19973,7 @@ FM_API fm_status_t fm_sheet_remove_data_table(fm_workbook_t* wb, size_t sheet_in
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
+ *         `FM_STATUS_OUT_OF_MEMORY` (4) when memory runs out;
  *         an `FM_STATUS_EVAL_*` or `FM_STATUS_GRAPH_*` code on engine failure.
  */
 FM_API fm_status_t fm_workbook_recalc_data_tables(fm_workbook_t* wb);

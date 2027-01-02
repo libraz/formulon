@@ -191,6 +191,11 @@ const DepGraph& RecalcEngine::LockedMutator::dep_graph() const noexcept {
   return engine_.graph_;
 }
 
+Expected<void, Error> RecalcEngine::LockedMutator::check_room_for_pass(std::size_t formulas, bool whole,
+                                                                       bool parallel) const {
+  return engine_.check_room_for_pass_locked(formulas, whole, parallel);
+}
+
 bool RecalcEngine::LockedMutator::has_ever_registered_formula() const noexcept {
   return engine_.has_ever_registered_formula_;
 }

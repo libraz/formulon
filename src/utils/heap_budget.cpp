@@ -24,7 +24,7 @@ bool HeapHolds(const HeapBlocks& blocks) {
   }
   // Freed blocks inside the heap are not in that figure, so try. Calls by the allocator's own name: the compiler may
   // drop a `malloc` that is only freed again.
-  std::array<void*, 17> held{};
+  std::array<void*, HeapBlocks::kCapacity + 1U> held{};
   std::size_t count = 0;
   held[count++] = emmalloc_malloc(static_cast<std::size_t>(kHeapReserveBytes));
   bool holds = held[0] != nullptr;

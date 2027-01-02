@@ -2975,6 +2975,7 @@ class Workbook {
     eval::RecalcStats* recalc_stats = nullptr;
     eval::SchedulerStats* stats = nullptr;
     bool calculate_now = false;
+    bool room_checked = false;  ///< The heap question of this call was asked.
   };
   // Ends a calculation, failed or not: it is no longer an application Calculate, and no edit waits for it.
   struct CalculationEndScope {
@@ -2987,6 +2988,8 @@ class Workbook {
   };
   Expected<void, Error> calculate(const eval::FunctionRegistry& registry, const CalcRequest& request);
   Expected<void, Error> calculate_explicit(const eval::FunctionRegistry& registry, const CalcRequest& request);
+  /// Refuses with `kOutOfMemory`, nothing changed, when the heap cannot hold the lists of the calculation.
+  Expected<void, Error> check_room_for_calculation(const CalcRequest& request) const;
   bool cycle_close_pending_ = false;
   // Set when the progress callback aborted a calculation of the current public call; no further one runs.
   bool calc_aborted_ = false;

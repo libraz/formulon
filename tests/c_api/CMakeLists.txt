@@ -19,6 +19,7 @@ set(FORMULON_C_API_TEST_SOURCES
   formulon_c_calc_mode_test.cpp
   formulon_c_cell_stale_test.cpp
   formulon_c_circular_reference_test.cpp
+  formulon_c_recalc_out_of_memory_test.cpp
   formulon_c_compatibility_version_test.cpp
   formulon_c_edit_batch_test.cpp
   formulon_c_theme_package_test.cpp

@@ -545,9 +545,8 @@ class DepGraph {
   /// Refuses with `kOutOfMemory` when the heap cannot hold `has_cycle`'s walk of the whole graph.
   Expected<void, Error> check_room_for_cycle_walk() const;
 
-  /// Refuses with `kOutOfMemory` when the heap cannot hold `tarjan_scc_subset` over `nodes` nodes, and
-  /// the set they were collected in beside it.
-  static Expected<void, Error> check_room_for_components(std::size_t nodes);
+  /// What `tarjan_scc_subset` over `nodes` nodes requests, with the set they were collected in beside it.
+  static HeapBlocks blocks_for_components(std::size_t nodes);
 
   /// Nodes with at least one edge, range nodes included.
   std::size_t record_count() const noexcept { return nodes_.size(); }
