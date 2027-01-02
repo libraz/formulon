@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
-#include <type_traits>
 #include <vector>
 
 #include "c_api/formulon_c.h"
@@ -24,6 +23,7 @@
 #include "pivot/pivot_formula_host.h"
 #include "utils/arena.h"
 #include "utils/formula_text.h"
+#include "utils/function_ref.h"
 #include "utils/utf8_length.h"
 #include "value.h"
 #include "workbook.h"
@@ -131,13 +131,13 @@ using CalculatedTables = std::vector<formulon::pivot::PivotTable*>;
 
 using EditResult = formulon::Expected<void, formulon::Error>;
 
-/// A calculated edit's check, `check(ctx, book, host)`.
-using CalculatedCheck = EditResult (*)(void* ctx, const formulon::Workbook& book,
-                                       formulon::pivot::PivotFormulaHost& host);
+/// A calculated edit's check against the book, before anything changes.
+using CalculatedCheck =
+    formulon::FunctionRef<EditResult(const formulon::Workbook& book, formulon::pivot::PivotFormulaHost& host)>;
 
-/// A calculated edit, `edit(ctx, cache, tables, host)`.
-using CalculatedEdit = EditResult (*)(void* ctx, formulon::pivot::PivotCache& cache, const CalculatedTables& tables,
-                                      formulon::pivot::PivotFormulaHost& host);
+/// A calculated edit of a cache and the tables drawing from it.
+using CalculatedEdit = formulon::FunctionRef<EditResult(
+    formulon::pivot::PivotCache& cache, const CalculatedTables& tables, formulon::pivot::PivotFormulaHost& host)>;
 
 // Reports a refused calculated edit; a malformed `entered` formula reports as the parser's failure.
 fm_status_t calculated_edit_failed(const EntryHost& host, const char* entered, const formulon::Error& error) {
@@ -149,16 +149,14 @@ fm_status_t calculated_edit_failed(const EntryHost& host, const char* entered, c
   return set_last_error(error);
 }
 
-// Runs one calculated-field / -item model edit on cache `cache_id` and every
-// table drawing from it, formulas compiled and names collated under the
-// workbook's profile. The edit changes the cache, so the tables are left
-// pending rather than projected. When the edit refuses `entered` (non-NULL
-// for the edits taking a formula) and the text is malformed as a plain
-// formula too, or holds whitespace entry refuses, the failure is the
-// parser's. Pivot names the plain parser cannot read are left to the host,
-// which accepts them.
+// Checks one calculated-field / -item model edit on cache `cache_id`,
+// formulas compiled and names collated under the workbook's profile. When
+// the check refuses `entered` (non-NULL for the edits taking a formula) and
+// the text is malformed as a plain formula too, or holds whitespace entry
+// refuses, the failure is the parser's. Pivot names the plain parser cannot
+// read are left to the host, which accepts them.
 fm_status_t check_calculated_edit(const fm_workbook_t* wb, std::uint32_t cache_id, const char* entered,
-                                  CalculatedCheck check, void* ctx) {
+                                  CalculatedCheck check) {
   if (wb == nullptr) {
     return null_argument("wb");
   }
@@ -174,15 +172,15 @@ fm_status_t check_calculated_edit(const fm_workbook_t* wb, std::uint32_t cache_i
   const formulon::eval::ScopedEvalProfile profile_scope(wb->workbook().excel_profile(),
                                                         wb->workbook().text_index_unit());
   EntryHost host;
-  const EditResult done = check(ctx, wb->workbook(), host);
+  const EditResult done = check(wb->workbook(), host);
   if (!done) {
     return calculated_edit_failed(host, entered, done.error());
   }
   return 0;
 }
 
-fm_status_t apply_calculated_edit(fm_workbook_t* wb, std::uint32_t cache_id, const char* entered, CalculatedEdit edit,
-                                  void* ctx) {
+// Applies a checked edit. It changes the cache, so the tables drawing from it are left pending rather than projected.
+fm_status_t apply_calculated_edit(fm_workbook_t* wb, std::uint32_t cache_id, const char* entered, CalculatedEdit edit) {
   formulon::pivot::PivotCache* cache = nullptr;
   if (fm_status_t rc = resolve_cache_mut(wb, cache_id, &cache); rc != 0) {
     return rc;
@@ -190,7 +188,7 @@ fm_status_t apply_calculated_edit(fm_workbook_t* wb, std::uint32_t cache_id, con
   const formulon::eval::ScopedEvalProfile profile_scope(wb->workbook().excel_profile(),
                                                         wb->workbook().text_index_unit());
   EntryHost host;
-  const EditResult done = edit(ctx, *cache, cache_tables(wb->workbook(), cache_id), host);
+  const EditResult done = edit(*cache, cache_tables(wb->workbook(), cache_id), host);
   if (!done) {
     return calculated_edit_failed(host, entered, done.error());
   }
@@ -198,48 +196,26 @@ fm_status_t apply_calculated_edit(fm_workbook_t* wb, std::uint32_t cache_id, con
   return 0;
 }
 
-template <typename Check>
-EditResult CallCalculatedCheck(void* ctx, const formulon::Workbook& book, formulon::pivot::PivotFormulaHost& host) {
-  return (*static_cast<Check*>(ctx))(book, host);
-}
-
-template <typename Edit>
-EditResult CallCalculatedEdit(void* ctx, formulon::pivot::PivotCache& cache, const CalculatedTables& tables,
-                              formulon::pivot::PivotFormulaHost& host) {
-  return (*static_cast<Edit*>(ctx))(cache, tables, host);
-}
-
-template <typename Check>
-fm_status_t check_calculated_edit(const fm_workbook_t* wb, std::uint32_t cache_id, const char* entered, Check&& check) {
-  return check_calculated_edit(wb, cache_id, entered, &CallCalculatedCheck<std::remove_reference_t<Check>>, &check);
-}
-
-template <typename Edit>
-fm_status_t apply_calculated_edit(fm_workbook_t* wb, std::uint32_t cache_id, const char* entered, Edit&& edit) {
-  return apply_calculated_edit(wb, cache_id, entered, &CallCalculatedEdit<std::remove_reference_t<Edit>>, &edit);
-}
-
-// `edit_calculated` of an add entering `formula`: `add(cache, tables, host)`
-// returns the new index, which lands in `*out_index` on success.
-template <typename Add>
-fm_status_t add_calculated(fm_workbook_t* wb, std::uint32_t cache_id, const char* formula, std::size_t* out_index,
-                           Add&& add) {
-  std::size_t added = 0;
-  const fm_status_t status =
-      apply_calculated_edit(wb, cache_id, formula,
-                            [&](formulon::pivot::PivotCache& cache, const CalculatedTables& tables,
-                                formulon::pivot::PivotFormulaHost& host) -> formulon::Expected<void, formulon::Error> {
-                              formulon::Expected<std::size_t, formulon::Error> index = add(cache, tables, host);
-                              if (!index) {
-                                return index.error();
-                              }
-                              added = index.value();
-                              return formulon::Expected<void, formulon::Error>::Ok();
-                            });
-  if (status == 0) {
-    *out_index = added;
+// The counted edit behind every calculated-field / -item entry: nothing is
+// settled or changed unless `check` passes.
+fm_status_t calculated_edit(fm_workbook_t* wb, std::uint32_t cache_id, const char* entered, CalculatedCheck check,
+                            CalculatedEdit edit) {
+  if (fm_status_t rc = check_calculated_edit(wb, cache_id, entered, check); rc != 0) {
+    return rc;
   }
-  return status;
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  return finish_counted_edit(wb, apply_calculated_edit(wb, cache_id, entered, edit), {1U, true});
+}
+
+// The result of an add, its new index stored in `*out_index` on success.
+EditResult store_added(const formulon::Expected<std::size_t, formulon::Error>& index, std::size_t* out_index) {
+  if (!index) {
+    return index.error();
+  }
+  *out_index = index.value();
+  return EditResult::Ok();
 }
 
 }  // namespace
@@ -257,23 +233,14 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_calculated_field(fm_workbook_
   if (auto rc = check_calculated_text(formula, "formula", kMaxFormulaUnits); rc != 0) {
     return rc;
   }
-  if (fm_status_t rc =
-          check_calculated_edit(wb, cache_id, formula,
-                                [&](const formulon::Workbook& book, formulon::pivot::PivotFormulaHost& host) {
-                                  return book.check_add_calculated_field(cache_id, name, formula, host);
-                                });
-      rc != 0) {
-    return rc;
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = add_calculated(
-      wb, cache_id, formula, out_field_index,
-      [&](formulon::pivot::PivotCache& cache, const CalculatedTables& tables, formulon::pivot::PivotFormulaHost& host) {
-        return formulon::pivot::add_calculated_field(cache, tables, name, formula, host);
-      });
-  return finish_counted_edit(wb, applied, {1U, true});
+  const auto check = [&](const formulon::Workbook& book, formulon::pivot::PivotFormulaHost& host) {
+    return book.check_add_calculated_field(cache_id, name, formula, host);
+  };
+  const auto edit = [&](formulon::pivot::PivotCache& cache, const CalculatedTables& tables,
+                        formulon::pivot::PivotFormulaHost& host) {
+    return store_added(formulon::pivot::add_calculated_field(cache, tables, name, formula, host), out_field_index);
+  };
+  return calculated_edit(wb, cache_id, formula, check, edit);
 }
 
 extern "C" fm_status_t fm_workbook_set_pivot_cache_calculated_field_formula(fm_workbook_t* wb, std::uint32_t cache_id,
@@ -286,45 +253,27 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_calculated_field_formula(fm_w
   if (auto rc = check_calculated_text(formula, "formula", kMaxFormulaUnits); rc != 0) {
     return rc;
   }
-  if (fm_status_t rc =
-          check_calculated_edit(wb, cache_id, formula,
-                                [&](const formulon::Workbook& book, formulon::pivot::PivotFormulaHost& host) {
-                                  return book.check_set_calculated_field_formula(cache_id, field_index, formula, host);
-                                });
-      rc != 0) {
-    return rc;
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_calculated_edit(
-      wb, cache_id, formula,
-      [&](formulon::pivot::PivotCache& cache, const CalculatedTables&, formulon::pivot::PivotFormulaHost& host) {
-        return formulon::pivot::set_calculated_field_formula(cache, field_index, formula, host);
-      });
-  return finish_counted_edit(wb, applied, {1U, true});
+  const auto check = [&](const formulon::Workbook& book, formulon::pivot::PivotFormulaHost& host) {
+    return book.check_set_calculated_field_formula(cache_id, field_index, formula, host);
+  };
+  const auto edit = [&](formulon::pivot::PivotCache& cache, const CalculatedTables&,
+                        formulon::pivot::PivotFormulaHost& host) {
+    return formulon::pivot::set_calculated_field_formula(cache, field_index, formula, host);
+  };
+  return calculated_edit(wb, cache_id, formula, check, edit);
 }
 
 extern "C" fm_status_t fm_workbook_remove_pivot_cache_calculated_field(fm_workbook_t* wb, std::uint32_t cache_id,
                                                                        std::size_t field_index) {
   clear_last_error();
-  if (fm_status_t rc =
-          check_calculated_edit(wb, cache_id, nullptr,
-                                [&](const formulon::Workbook& book, formulon::pivot::PivotFormulaHost& host) {
-                                  return book.check_remove_calculated_field(cache_id, field_index, host);
-                                });
-      rc != 0) {
-    return rc;
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_calculated_edit(
-      wb, cache_id, nullptr,
-      [&](formulon::pivot::PivotCache& cache, const CalculatedTables& tables, formulon::pivot::PivotFormulaHost& host) {
-        return formulon::pivot::remove_calculated_field(cache, tables, field_index, host);
-      });
-  return finish_counted_edit(wb, applied, {1U, true});
+  const auto check = [&](const formulon::Workbook& book, formulon::pivot::PivotFormulaHost& host) {
+    return book.check_remove_calculated_field(cache_id, field_index, host);
+  };
+  const auto edit = [&](formulon::pivot::PivotCache& cache, const CalculatedTables& tables,
+                        formulon::pivot::PivotFormulaHost& host) {
+    return formulon::pivot::remove_calculated_field(cache, tables, field_index, host);
+  };
+  return calculated_edit(wb, cache_id, nullptr, check, edit);
 }
 
 extern "C" fm_status_t fm_workbook_add_pivot_cache_calculated_item(fm_workbook_t* wb, std::uint32_t cache_id,
@@ -340,23 +289,15 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_calculated_item(fm_workbook_t
   if (auto rc = check_calculated_text(formula, "formula", kMaxFormulaUnits); rc != 0) {
     return rc;
   }
-  if (fm_status_t rc =
-          check_calculated_edit(wb, cache_id, formula,
-                                [&](const formulon::Workbook& book, formulon::pivot::PivotFormulaHost& host) {
-                                  return book.check_add_calculated_item(cache_id, field_index, name, formula, host);
-                                });
-      rc != 0) {
-    return rc;
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = add_calculated(
-      wb, cache_id, formula, out_index,
-      [&](formulon::pivot::PivotCache& cache, const CalculatedTables& tables, formulon::pivot::PivotFormulaHost& host) {
-        return formulon::pivot::add_calculated_item(cache, tables, field_index, name, formula, host);
-      });
-  return finish_counted_edit(wb, applied, {1U, true});
+  const auto check = [&](const formulon::Workbook& book, formulon::pivot::PivotFormulaHost& host) {
+    return book.check_add_calculated_item(cache_id, field_index, name, formula, host);
+  };
+  const auto edit = [&](formulon::pivot::PivotCache& cache, const CalculatedTables& tables,
+                        formulon::pivot::PivotFormulaHost& host) {
+    return store_added(formulon::pivot::add_calculated_item(cache, tables, field_index, name, formula, host),
+                       out_index);
+  };
+  return calculated_edit(wb, cache_id, formula, check, edit);
 }
 
 extern "C" fm_status_t fm_workbook_get_pivot_cache_calculated_item_count(const fm_workbook_t* wb,
@@ -430,64 +371,38 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_calculated_item_formula(fm_wo
   if (auto rc = check_calculated_text(formula, "formula", kMaxFormulaUnits); rc != 0) {
     return rc;
   }
-  if (fm_status_t rc =
-          check_calculated_edit(wb, cache_id, formula,
-                                [&](const formulon::Workbook& book, formulon::pivot::PivotFormulaHost& host) {
-                                  return book.check_set_calculated_item_formula(cache_id, idx, formula, host);
-                                });
-      rc != 0) {
-    return rc;
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_calculated_edit(
-      wb, cache_id, formula,
-      [&](formulon::pivot::PivotCache& cache, const CalculatedTables&, formulon::pivot::PivotFormulaHost& host) {
-        return formulon::pivot::set_calculated_item_formula(cache, idx, formula, host);
-      });
-  return finish_counted_edit(wb, applied, {1U, true});
+  const auto check = [&](const formulon::Workbook& book, formulon::pivot::PivotFormulaHost& host) {
+    return book.check_set_calculated_item_formula(cache_id, idx, formula, host);
+  };
+  const auto edit = [&](formulon::pivot::PivotCache& cache, const CalculatedTables&,
+                        formulon::pivot::PivotFormulaHost& host) {
+    return formulon::pivot::set_calculated_item_formula(cache, idx, formula, host);
+  };
+  return calculated_edit(wb, cache_id, formula, check, edit);
 }
 
 extern "C" fm_status_t fm_workbook_move_pivot_cache_calculated_item(fm_workbook_t* wb, std::uint32_t cache_id,
                                                                     std::size_t idx, std::size_t new_index) {
   clear_last_error();
-  if (fm_status_t rc = check_calculated_edit(wb, cache_id, nullptr,
-                                             [&](const formulon::Workbook& book, formulon::pivot::PivotFormulaHost&) {
-                                               return book.check_move_calculated_item(cache_id, idx, new_index);
-                                             });
-      rc != 0) {
-    return rc;
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_calculated_edit(
-      wb, cache_id, nullptr,
-      [&](formulon::pivot::PivotCache& cache, const CalculatedTables&, formulon::pivot::PivotFormulaHost&) {
-        return formulon::pivot::move_calculated_item(cache, idx, new_index);
-      });
-  return finish_counted_edit(wb, applied, {1U, true});
+  const auto check = [&](const formulon::Workbook& book, formulon::pivot::PivotFormulaHost&) {
+    return book.check_move_calculated_item(cache_id, idx, new_index);
+  };
+  const auto edit = [&](formulon::pivot::PivotCache& cache, const CalculatedTables&,
+                        formulon::pivot::PivotFormulaHost&) {
+    return formulon::pivot::move_calculated_item(cache, idx, new_index);
+  };
+  return calculated_edit(wb, cache_id, nullptr, check, edit);
 }
 
 extern "C" fm_status_t fm_workbook_remove_pivot_cache_calculated_item(fm_workbook_t* wb, std::uint32_t cache_id,
                                                                       std::size_t idx) {
   clear_last_error();
-  if (fm_status_t rc =
-          check_calculated_edit(wb, cache_id, nullptr,
-                                [&](const formulon::Workbook& book, formulon::pivot::PivotFormulaHost& host) {
-                                  return book.check_remove_calculated_item(cache_id, idx, host);
-                                });
-      rc != 0) {
-    return rc;
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_calculated_edit(
-      wb, cache_id, nullptr,
-      [&](formulon::pivot::PivotCache& cache, const CalculatedTables& tables, formulon::pivot::PivotFormulaHost& host) {
-        return formulon::pivot::remove_calculated_item(cache, tables, idx, host);
-      });
-  return finish_counted_edit(wb, applied, {1U, true});
+  const auto check = [&](const formulon::Workbook& book, formulon::pivot::PivotFormulaHost& host) {
+    return book.check_remove_calculated_item(cache_id, idx, host);
+  };
+  const auto edit = [&](formulon::pivot::PivotCache& cache, const CalculatedTables& tables,
+                        formulon::pivot::PivotFormulaHost& host) {
+    return formulon::pivot::remove_calculated_item(cache, tables, idx, host);
+  };
+  return calculated_edit(wb, cache_id, nullptr, check, edit);
 }
