@@ -441,7 +441,9 @@ TEST(FormulonCApiDrawing, PictureTransformRefusals) {
   ASSERT_EQ(fm_sheet_get_picture_info(wb.handle, 0, 99, &present, &info), 0);
   EXPECT_EQ(present, 0);
   EXPECT_EQ(fm_sheet_get_picture_info(wb.handle, 0, id, nullptr, &info), kBindingNullPointer);
+  EXPECT_STREQ(fm_get_last_error_message(), "out_present must not be NULL");
   EXPECT_EQ(fm_sheet_get_picture_info(wb.handle, 0, id, &present, nullptr), kBindingNullPointer);
+  EXPECT_STREQ(fm_get_last_error_message(), "out must not be NULL");
   EXPECT_EQ(fm_sheet_get_picture_info(wb.handle, 5, id, &present, &info), FM_STATUS_SHEET_INDEX_OUT_OF_RANGE);
 
   fm_picture_patch_t patch = FM_STRUCT_INIT(fm_picture_patch_t);

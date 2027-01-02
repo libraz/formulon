@@ -163,12 +163,13 @@ void AppendText(std::string& out, std::string_view name, const std::string& valu
   }
 }
 
-/// Splits a ListParsedFormula off `payload` (after its flag byte) as bytes.
-Expected<std::vector<std::uint8_t>, Error> ReadFormulaBytes(ByteSpan payload) {
+/// Splits a ListParsedFormula off the payload of `rec` (after its flag byte) as bytes.
+Expected<std::vector<std::uint8_t>, Error> ReadFormulaBytes(const XlsbRecord& rec) {
+  ByteSpan payload = rec.payload;
   ASSIGN_OR_RETURN(const std::uint8_t flags, read_u8(payload));
   if ((flags & kFmlaArray) != 0U) {
-    // An array calculated column has no model spelling.
-    return Unsupported(kBrtListCCFmla);
+    // An array formula of a column has no model spelling.
+    return Unsupported(rec.type);
   }
   return std::vector<std::uint8_t>(payload.data, payload.data + payload.size);
 }
@@ -831,7 +832,7 @@ Expected<TableMetadata, Error> read_table_bin(ByteSpan part, std::size_t sheet_i
         if (!in_column || !formulas->calculated.back().empty()) {
           return Corrupt("xlsb calculated column formula outside a column");
         }
-        ASSIGN_OR_RETURN(auto bytes, ReadFormulaBytes(rec.payload));
+        ASSIGN_OR_RETURN(auto bytes, ReadFormulaBytes(rec));
         formulas->calculated.back() = std::move(bytes);
         break;
       }
@@ -839,7 +840,7 @@ Expected<TableMetadata, Error> read_table_bin(ByteSpan part, std::size_t sheet_i
         if (!in_column || !formulas->totals.back().empty()) {
           return Corrupt("xlsb totals row formula outside a column");
         }
-        ASSIGN_OR_RETURN(auto bytes, ReadFormulaBytes(rec.payload));
+        ASSIGN_OR_RETURN(auto bytes, ReadFormulaBytes(rec));
         formulas->totals.back() = std::move(bytes);
         break;
       }

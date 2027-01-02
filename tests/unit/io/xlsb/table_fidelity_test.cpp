@@ -1700,6 +1700,28 @@ std::vector<std::string> PayloadsOf(const std::string& part, std::uint16_t type)
   return out;
 }
 
+// A column formula flagged as an array is refused with the id of the record that carries it.
+TEST(XlsbTableFidelity, AnArrayTotalsFormulaIsRefusedByItsOwnRecord) {
+  constexpr std::uint16_t kBrtListTrFmla = 352;
+  const std::string text = EntryText(SaveXlsb(LoadExternalTableBook()), "xl/tables/table1.bin");
+  std::vector<std::uint8_t> part(text.begin(), text.end());
+  ByteSpan cursor = SpanOf(part);
+  bool flagged = false;
+  while (cursor.size > 0U && !flagged) {
+    auto record = read_record(cursor);
+    ASSERT_TRUE(static_cast<bool>(record)) << record.error().message();
+    if (record.value().type == kBrtListTrFmla) {
+      part[static_cast<std::size_t>(record.value().payload.data - part.data())] |= 0x02U;
+      flagged = true;
+    }
+  }
+  ASSERT_TRUE(flagged);
+  TableFormulaBytes formulas;
+  auto table = read_table_bin(SpanOf(part), 0, &formulas);
+  ASSERT_FALSE(static_cast<bool>(table));
+  EXPECT_EQ(table.error().context(), "context=xlsb_table record_id=352");
+}
+
 // The .xlsb save of LB2 stores the totals formula `SUM(Gone!A1)` as Excel's save of it (`LB2_saved.xlsb`) does: a
 // reference-class PtgRef3d through Gone's XTI, then the SUM attribute token.
 TEST(XlsbTableFidelity, AnExternalTotalsFormulaSavesExcelsTokens) {
