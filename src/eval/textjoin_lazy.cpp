@@ -167,41 +167,28 @@ bool flatten_text_arg(const parser::AstNode& node, Arena& arena, const FunctionR
                       const EvalContext& ctx, TextRuns* out, Value* out_err) {
   // A whole column / row, a reference a call returns and an operator over one are joined at their declared size, the
   // way SUMPRODUCT reads them: `A:A&""` keeps every row past the used range, and an empty `Z:Z` is all empty texts.
-  const parser::AstNode& target = node;
-  const parser::NodeKind k = target.kind();
+  const parser::NodeKind k = node.kind();
   // A multi-area reference is refused, a union of one area with itself included.
   if (k == parser::NodeKind::UnionOp) {
     *out_err = Value::error(ErrorCode::Value);
     return false;
   }
-  if (k == parser::NodeKind::BinaryOp || k == parser::NodeKind::UnaryOp || k == parser::NodeKind::NameRef ||
-      k == parser::NodeKind::ExternalRef || is_returned_reference(target, ctx) || spans_whole_axis(target, ctx)) {
-    const Shaped shaped = eval_node_shaped(target, arena, registry, ctx);
-    if (shaped.tail_array != nullptr) {
-      return flatten_tail_array(*shaped.tail_array, out, out_err);
-    }
-    if (shaped.value.is_error()) {
-      *out_err = shaped.value;
-      return false;
-    }
-    if (!shaped.value.is_array()) {
-      return push_cell(shaped.value, out, out_err);
-    }
-    const ArrayValue* arr = shaped.value.as_array();
-    const std::size_t n = static_cast<std::size_t>(arr->rows) * static_cast<std::size_t>(arr->cols);
-    for (std::size_t i = 0; i < n; ++i) {
-      if (!push_cell(arr->cells[i], out, out_err)) {
-        return false;
-      }
-    }
-    return true;
+  const bool declared_size = k == parser::NodeKind::BinaryOp || k == parser::NodeKind::UnaryOp ||
+                             k == parser::NodeKind::NameRef || k == parser::NodeKind::ExternalRef ||
+                             is_returned_reference(node, ctx) || spans_whole_axis(node, ctx);
+  const Shaped shaped = declared_size ? eval_node_shaped(node, arena, registry, ctx)
+                                      : Shaped{eval_node_as_array(node, arena, registry, ctx), nullptr};
+  if (shaped.tail_array != nullptr) {
+    return flatten_tail_array(*shaped.tail_array, out, out_err);
   }
-  const Value v = eval_node_as_array(node, arena, registry, ctx);
-  if (v.is_error()) {
-    *out_err = v;
+  if (shaped.value.is_error()) {
+    *out_err = shaped.value;
     return false;
   }
-  const ArrayValue* arr = v.as_array();
+  if (!shaped.value.is_array()) {
+    return push_cell(shaped.value, out, out_err);
+  }
+  const ArrayValue* arr = shaped.value.as_array();
   const std::size_t n = static_cast<std::size_t>(arr->rows) * static_cast<std::size_t>(arr->cols);
   out->texts.reserve(out->texts.size() + n);
   out->runs.reserve(out->runs.size() + n);
