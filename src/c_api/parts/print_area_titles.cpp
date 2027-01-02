@@ -24,7 +24,6 @@
 #include "sheet.h"
 #include "utils/a1_column.h"
 #include "utils/error.h"
-#include "utils/status_macros.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_counted_edit;
@@ -118,9 +117,8 @@ extern "C" fm_status_t fm_sheet_get_print_area(const fm_workbook_t* wb, size_t s
     *out_count = 0U;
     return 0;
   }
-  ASSIGN_OR_RETURN_WITH(const std::vector<formulon::print::CellRange> ranges,
-                        formulon::print::resolve_print_area(wb->workbook(), static_cast<std::uint32_t>(sheet_index)),
-                        set_last_error);
+  const std::vector<formulon::print::CellRange> ranges =
+      formulon::print::resolve_print_area(wb->workbook(), static_cast<std::uint32_t>(sheet_index));
   const std::size_t written = ranges.size() < capacity ? ranges.size() : capacity;
   for (std::size_t i = 0; i < written; ++i) {
     out[i] = fm_cell_rect_t{ranges[i].first_row, ranges[i].first_col, ranges[i].last_row, ranges[i].last_col};
@@ -204,9 +202,8 @@ extern "C" fm_status_t fm_sheet_get_print_titles(const fm_workbook_t* wb, size_t
     reset_record(out);
     return 0;
   }
-  ASSIGN_OR_RETURN_WITH(auto titles,
-                        formulon::print::resolve_print_titles(wb->workbook(), static_cast<std::uint32_t>(sheet_index)),
-                        set_last_error);
+  const formulon::print::PrintTitles titles =
+      formulon::print::resolve_print_titles(wb->workbook(), static_cast<std::uint32_t>(sheet_index));
   reset_record(out);
   if (titles.repeat_rows.has_value()) {
     out->has_rows = 1;

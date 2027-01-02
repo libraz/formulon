@@ -17,8 +17,6 @@
 #include <vector>
 
 #include "merge_range.h"
-#include "utils/error.h"
-#include "utils/expected.h"
 
 namespace formulon {
 
@@ -53,8 +51,8 @@ struct PrintTitles {
 /// one rectangle per area. Empty when the name is absent or its body does not
 /// yield areas all on this sheet (another sheet in any area, 3-D, `#REF!`, an
 /// undefined name, an empty range, a body that does not parse or spans past
-/// the grid), as Excel then has no print area. Never fails.
-Expected<std::vector<CellRange>, Error> resolve_print_area(const Workbook& wb, std::uint32_t sheet_index);
+/// the grid), as Excel then has no print area.
+std::vector<CellRange> resolve_print_area(const Workbook& wb, std::uint32_t sheet_index);
 
 /// Resolves the repeat-rows / repeat-columns for sheet `sheet_index`.
 ///
@@ -63,8 +61,7 @@ Expected<std::vector<CellRange>, Error> resolve_print_area(const Workbook& wb, s
 /// columns, and a repeated span keeps the later one. Empty when the name is
 /// absent, its body does not yield areas all on this sheet, or it yields more
 /// than two areas or one that is neither whole rows nor whole columns.
-/// Never fails.
-Expected<PrintTitles, Error> resolve_print_titles(const Workbook& wb, std::uint32_t sheet_index);
+PrintTitles resolve_print_titles(const Workbook& wb, std::uint32_t sheet_index);
 
 }  // namespace print
 }  // namespace formulon

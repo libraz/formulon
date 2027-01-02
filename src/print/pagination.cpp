@@ -14,7 +14,6 @@
 #include "sheet_index_error.h"
 #include "utils/index_sort.h"
 #include "utils/resource_budget.h"
-#include "utils/status_macros.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -438,9 +437,8 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   // used-range fallback is a *pagination* concern only, not a reporting
   // one, so it lives in a separate `effective_area` used solely to size
   // and walk the page grid below.
-  ASSIGN_OR_RETURN(auto area_or, resolve_print_area(wb, sheet_index));
   PaginationResult result;
-  result.print_area = area_or;
+  result.print_area = resolve_print_area(wb, sheet_index);
 
   // Page description that depends only on the page setup, so it is reported
   // even for a sheet with nothing to print.
@@ -483,8 +481,7 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   // page, so they steal body extent that is otherwise available for
   // data rows / columns. Their sizes are summed here in model points and
   // converted below, once the scale is known.
-  ASSIGN_OR_RETURN(auto titles_or, resolve_print_titles(wb, sheet_index));
-  const PrintTitles& titles = titles_or;
+  const PrintTitles titles = resolve_print_titles(wb, sheet_index);
   const TitleExtent title_extent = MeasureTitles(sheet, titles, column_geometry, default_row_h, printed_rows);
   const double title_height = title_extent.height;
   const double title_width = title_extent.width;

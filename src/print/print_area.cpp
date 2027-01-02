@@ -49,7 +49,7 @@ std::vector<SheetRect> HostAreas(const Workbook& wb, std::uint32_t sheet_index, 
 
 }  // namespace
 
-Expected<std::vector<CellRange>, Error> resolve_print_area(const Workbook& wb, std::uint32_t sheet_index) {
+std::vector<CellRange> resolve_print_area(const Workbook& wb, std::uint32_t sheet_index) {
   // An absent print area is not an error (empty result): callers fall back to
   // the sheet's used range.
   const std::vector<SheetRect> areas = HostAreas(wb, sheet_index, kPrintAreaName);
@@ -61,7 +61,7 @@ Expected<std::vector<CellRange>, Error> resolve_print_area(const Workbook& wb, s
   return ranges;
 }
 
-Expected<PrintTitles, Error> resolve_print_titles(const Workbook& wb, std::uint32_t sheet_index) {
+PrintTitles resolve_print_titles(const Workbook& wb, std::uint32_t sheet_index) {
   const std::vector<SheetRect> areas = HostAreas(wb, sheet_index, kPrintTitlesName);
   // Measured on Excel: more than two areas, or an area that is neither whole rows nor whole columns, sets no
   // titles; a repeated span keeps the later one.
