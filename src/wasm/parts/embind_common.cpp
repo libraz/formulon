@@ -233,10 +233,13 @@ void record_invalid_handle() {
   record_binding_failure(kBindingInvalidHandle, "the workbook is disposed");
 }
 
+fm_status_t unless_disposed(const fm_workbook_t* handle, fm_status_t rc) {
+  return handle != nullptr ? rc : kBindingInvalidHandle;
+}
+
 void record_failure(fm_status_t rc) {
   if (rc == kBindingInvalidHandle) {
-    // No C-ABI call ran, so the thread-local diagnostics still describe
-    // whatever call came before.
+    // The thread-local diagnostics describe a NULL argument or an earlier call, not the disposed workbook.
     record_invalid_handle();
     return;
   }

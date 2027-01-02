@@ -155,7 +155,7 @@ void JsWorkbook::setSheetSheetPrXml(uint32_t sheet, const emscripten::val& xml) 
 // `null` when the sheet has no `<tabColor>` (the C ABI reports kind None).
 emscripten::val JsWorkbook::getSheetTabColor(uint32_t sheet) const {
   fm_color_t color{};
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_tab_color(handle_, sheet, &color) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_tab_color(handle_, sheet, &color)))) {
     return emscripten::val::undefined();
   }
   return js_color_spec_or_null(color);
@@ -210,7 +210,7 @@ void JsWorkbook::setSheetPrintArea(uint32_t sheet, emscripten::val ranges) {
 
 emscripten::val JsWorkbook::getSheetPrintTitles(uint32_t sheet) const {
   fm_print_titles_t titles = FM_STRUCT_INIT(fm_print_titles_t);
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_print_titles(handle_, sheet, &titles) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_print_titles(handle_, sheet, &titles)))) {
     return emscripten::val::undefined();
   }
   return print_titles_to_val(titles);
@@ -297,7 +297,7 @@ void JsWorkbook::setSheetColBreak(uint32_t sheet, uint32_t col, emscripten::val 
 }
 
 void JsWorkbook::clearSheetBreaks(uint32_t sheet) {
-  succeeded(handle_ != nullptr ? fm_sheet_clear_breaks(handle_, sheet) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_clear_breaks(handle_, sheet)));
 }
 
 emscripten::val JsWorkbook::getSheetRowBreaks(uint32_t sheet) const {
@@ -401,7 +401,7 @@ void JsWorkbook::setSheetHeaderFooter(uint32_t sheet, emscripten::val headerFoot
 
 emscripten::val JsWorkbook::getSheetPageSetup(uint32_t sheet) const {
   fm_page_setup_t setup = FM_STRUCT_INIT(fm_page_setup_t);
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_page_setup(handle_, sheet, &setup) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_page_setup(handle_, sheet, &setup)))) {
     return emscripten::val::undefined();
   }
   emscripten::val out = emscripten::val::object();
@@ -423,7 +423,7 @@ emscripten::val JsWorkbook::getSheetPageSetup(uint32_t sheet) const {
 
 emscripten::val JsWorkbook::getSheetPageMargins(uint32_t sheet) const {
   fm_page_margins_t margins = FM_STRUCT_INIT(fm_page_margins_t);
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_page_margins(handle_, sheet, &margins) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_page_margins(handle_, sheet, &margins)))) {
     return emscripten::val::undefined();
   }
   emscripten::val out = emscripten::val::object();
@@ -444,7 +444,7 @@ emscripten::val JsWorkbook::getSheetPageMargins(uint32_t sheet) const {
 
 emscripten::val JsWorkbook::getSheetPrintOptions(uint32_t sheet) const {
   fm_print_options_t options = FM_STRUCT_INIT(fm_print_options_t);
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_print_options(handle_, sheet, &options) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_print_options(handle_, sheet, &options)))) {
     return emscripten::val::undefined();
   }
   emscripten::val out = emscripten::val::object();
@@ -461,7 +461,7 @@ emscripten::val JsWorkbook::getSheetPrintOptions(uint32_t sheet) const {
 
 emscripten::val JsWorkbook::getSheetHeaderFooter(uint32_t sheet) const {
   fm_header_footer_t hf = FM_STRUCT_INIT(fm_header_footer_t);
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_header_footer(handle_, sheet, &hf) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_header_footer(handle_, sheet, &hf)))) {
     return emscripten::val::undefined();
   }
   emscripten::val out = emscripten::val::object();

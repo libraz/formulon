@@ -427,16 +427,15 @@ void JsWorkbook::updatePicture(uint32_t sheet, uint32_t objectId, emscripten::va
 emscripten::val JsWorkbook::getShape(uint32_t sheet, uint32_t objectId) const {
   fm_shape_info_t s = FM_STRUCT_INIT(fm_shape_info_t);
   int32_t present = 0;
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_sheet_get_shape(handle_, sheet, objectId, &present, &s) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_sheet_get_shape(handle_, sheet, objectId, &present, &s));
   return optional_or_null(rc, present, [&] { return shape_to_val(s); });
 }
 
 emscripten::val JsWorkbook::getShapeEffectiveStyle(uint32_t sheet, uint32_t objectId) const {
   fm_shape_effective_style_info_t s = FM_STRUCT_INIT(fm_shape_effective_style_info_t);
   int32_t present = 0;
-  const fm_status_t rc = handle_ != nullptr ? fm_sheet_get_shape_effective_style(handle_, sheet, objectId, &present, &s)
-                                            : kBindingInvalidHandle;
+  const fm_status_t rc =
+      unless_disposed(handle_, fm_sheet_get_shape_effective_style(handle_, sheet, objectId, &present, &s));
   emscripten::val o = emscripten::val::null();
   if (rc == 0 && present != 0) {
     o = emscripten::val::object();
@@ -588,8 +587,7 @@ void JsWorkbook::updateSparklineGroup(uint32_t sheet, const std::string& groupId
 }
 
 void JsWorkbook::removeSparklineGroup(uint32_t sheet, const std::string& groupId) {
-  succeeded(handle_ != nullptr ? fm_sheet_remove_sparkline_group(handle_, sheet, groupId.c_str())
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_remove_sparkline_group(handle_, sheet, groupId.c_str())));
 }
 
 }  // namespace parts

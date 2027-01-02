@@ -61,11 +61,11 @@ void JsWorkbook::removeMerge(uint32_t sheet, emscripten::val range) {
 }
 
 void JsWorkbook::removeMergeAt(uint32_t sheet, uint32_t index) {
-  succeeded(handle_ != nullptr ? fm_sheet_remove_merge_at(handle_, sheet, index) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_remove_merge_at(handle_, sheet, index)));
 }
 
 void JsWorkbook::clearMerges(uint32_t sheet) {
-  succeeded(handle_ != nullptr ? fm_sheet_clear_merges(handle_, sheet) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_clear_merges(handle_, sheet)));
 }
 
 namespace {
@@ -159,8 +159,7 @@ emscripten::val JsWorkbook::getMergesInRange(uint32_t sheet, emscripten::val ran
 emscripten::val JsWorkbook::getComment(uint32_t sheet, uint32_t row, uint32_t col) const {
   int32_t present = 0;
   fm_comment_t c = FM_STRUCT_INIT(fm_comment_t);
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_sheet_get_comment(handle_, sheet, row, col, &present, &c) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_sheet_get_comment(handle_, sheet, row, col, &present, &c));
   if (rc != 0 || present == 0) {
     return optional_or_null(rc, present, emscripten::val::null());
   }
@@ -221,14 +220,13 @@ void JsWorkbook::setComment(uint32_t sheet, uint32_t row, uint32_t col, emscript
 emscripten::val JsWorkbook::getCommentVisible(uint32_t sheet, uint32_t row, uint32_t col) const {
   int32_t present = 0;
   int32_t visible = 0;
-  const fm_status_t rc = handle_ != nullptr ? fm_sheet_get_comment_visible(handle_, sheet, row, col, &present, &visible)
-                                            : kBindingInvalidHandle;
+  const fm_status_t rc =
+      unless_disposed(handle_, fm_sheet_get_comment_visible(handle_, sheet, row, col, &present, &visible));
   return optional_or_null(rc, present, rc == 0 ? emscripten::val(visible != 0) : emscripten::val::null());
 }
 
 void JsWorkbook::setCommentVisible(uint32_t sheet, uint32_t row, uint32_t col, bool visible) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_comment_visible(handle_, sheet, row, col, visible ? 1 : 0)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_comment_visible(handle_, sheet, row, col, visible ? 1 : 0)));
 }
 
 // ---- Protection records ------------------------------------------------
@@ -236,8 +234,7 @@ void JsWorkbook::setCommentVisible(uint32_t sheet, uint32_t row, uint32_t col, b
 emscripten::val JsWorkbook::getWorkbookProtection() const {
   fm_workbook_protection_t p = FM_STRUCT_INIT(fm_workbook_protection_t);
   int32_t present = 0;
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_workbook_protection(handle_, &present, &p)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_workbook_protection(handle_, &present, &p)))) {
     return emscripten::val::undefined();
   }
   if (present == 0) {
@@ -522,11 +519,11 @@ void JsWorkbook::removeHyperlink(uint32_t sheet, emscripten::val range) {
 }
 
 void JsWorkbook::removeHyperlinkAt(uint32_t sheet, uint32_t index) {
-  succeeded(handle_ != nullptr ? fm_sheet_remove_hyperlink_at(handle_, sheet, index) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_remove_hyperlink_at(handle_, sheet, index)));
 }
 
 void JsWorkbook::clearHyperlinks(uint32_t sheet) {
-  succeeded(handle_ != nullptr ? fm_sheet_clear_hyperlinks(handle_, sheet) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_clear_hyperlinks(handle_, sheet)));
 }
 
 namespace {
@@ -558,8 +555,7 @@ emscripten::val JsWorkbook::getHyperlinks(uint32_t sheet) const {
 emscripten::val JsWorkbook::getHyperlink(uint32_t sheet, uint32_t row, uint32_t col) const {
   fm_hyperlink_t h = FM_STRUCT_INIT(fm_hyperlink_t);
   int32_t present = 0;
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_sheet_get_hyperlink(handle_, sheet, row, col, &present, &h) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_sheet_get_hyperlink(handle_, sheet, row, col, &present, &h));
   return optional_or_null(rc, present, [&] { return hyperlink_to_val(h); });
 }
 
@@ -719,12 +715,11 @@ void JsWorkbook::updateValidation(uint32_t sheet, const std::string& validationI
 }
 
 void JsWorkbook::removeValidationAt(uint32_t sheet, const std::string& validationId) {
-  succeeded(handle_ != nullptr ? fm_sheet_remove_validation(handle_, sheet, validationId.c_str())
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_remove_validation(handle_, sheet, validationId.c_str())));
 }
 
 void JsWorkbook::clearValidations(uint32_t sheet) {
-  succeeded(handle_ != nullptr ? fm_sheet_clear_validations(handle_, sheet) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_clear_validations(handle_, sheet)));
 }
 
 // ---- Threaded comments and persons -------------------------------------
@@ -903,7 +898,7 @@ void JsWorkbook::editThreadedComment(uint32_t sheet, const std::string& id, emsc
 }
 
 void JsWorkbook::removeThreadedComment(uint32_t sheet, const std::string& id) {
-  succeeded(handle_ != nullptr ? fm_sheet_remove_threaded_comment(handle_, sheet, id.c_str()) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_remove_threaded_comment(handle_, sheet, id.c_str())));
 }
 
 emscripten::val JsWorkbook::getPersons() const {
@@ -938,22 +933,21 @@ emscripten::val JsWorkbook::addPerson(emscripten::val person) {
 }
 
 void JsWorkbook::removePerson(const std::string& id) {
-  succeeded(handle_ != nullptr ? fm_workbook_remove_person(handle_, id.c_str()) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_remove_person(handle_, id.c_str())));
 }
 
 emscripten::val JsWorkbook::getPerson(const std::string& id) const {
   fm_person_t p = FM_STRUCT_INIT(fm_person_t);
   int32_t present = 0;
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_workbook_get_person(handle_, id.c_str(), &present, &p) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_workbook_get_person(handle_, id.c_str(), &present, &p));
   return optional_or_null(rc, present, [&] { return person_to_val(p); });
 }
 
 emscripten::val JsWorkbook::getThreadedComment(uint32_t sheet, const std::string& id) const {
   fm_threaded_comment_t c = FM_STRUCT_INIT(fm_threaded_comment_t);
   int32_t present = 0;
-  const fm_status_t rc = handle_ != nullptr ? fm_sheet_get_threaded_comment(handle_, sheet, id.c_str(), &present, &c)
-                                            : kBindingInvalidHandle;
+  const fm_status_t rc =
+      unless_disposed(handle_, fm_sheet_get_threaded_comment(handle_, sheet, id.c_str(), &present, &c));
   return optional_or_null(rc, present, [&] { return threaded_comment_to_val(c); });
 }
 

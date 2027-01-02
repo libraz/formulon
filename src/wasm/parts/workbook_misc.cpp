@@ -236,8 +236,7 @@ emscripten::val list_profile_ids() {
 emscripten::val JsWorkbook::getSpill(uint32_t sheet, uint32_t row, uint32_t col) const {
   fm_spill_info_t info = FM_STRUCT_INIT(fm_spill_info_t);
   int32_t present = 0;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_spill(handle_, sheet, row, col, &present, &info)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_spill(handle_, sheet, row, col, &present, &info)))) {
     return emscripten::val::undefined();
   }
   if (present == 0) {
@@ -251,8 +250,7 @@ emscripten::val JsWorkbook::getSpill(uint32_t sheet, uint32_t row, uint32_t col)
 emscripten::val JsWorkbook::getArrayFormula(uint32_t sheet, uint32_t row, uint32_t col) const {
   fm_array_formula_info_t info = FM_STRUCT_INIT(fm_array_formula_info_t);
   int32_t present = 0;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_array_formula(handle_, sheet, row, col, &present, &info)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_array_formula(handle_, sheet, row, col, &present, &info)))) {
     return emscripten::val::undefined();
   }
   if (present == 0) {

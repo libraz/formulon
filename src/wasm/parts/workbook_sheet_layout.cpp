@@ -160,7 +160,7 @@ emscripten::val JsWorkbook::paginate(uint32_t sheet) const {
   emscripten::val result = emscripten::val::object();
   emscripten::val print_area = emscripten::val::array();
   fm_pagination_t* raw = nullptr;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_paginate(handle_, sheet, &raw) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_paginate(handle_, sheet, &raw)))) {
     return emscripten::val::undefined();
   }
   const std::unique_ptr<fm_pagination_t, PaginationDeleter> owner(raw);
@@ -194,19 +194,19 @@ emscripten::val JsWorkbook::paginate(uint32_t sheet) const {
 
 int32_t JsWorkbook::getVisibility(uint32_t sheet) const {
   int32_t visibility = 0;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_visibility(handle_, sheet, &visibility) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_visibility(handle_, sheet, &visibility)))) {
     return 0;
   }
   return visibility;
 }
 
 void JsWorkbook::setVisibility(uint32_t sheet, int32_t visibility) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_visibility(handle_, sheet, visibility) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_visibility(handle_, sheet, visibility)));
 }
 
 int32_t JsWorkbook::getKind(uint32_t sheet) const {
   int32_t kind = 0;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_kind(handle_, sheet, &kind) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_kind(handle_, sheet, &kind)))) {
     return 0;
   }
   return kind;
@@ -215,15 +215,14 @@ int32_t JsWorkbook::getKind(uint32_t sheet) const {
 emscripten::val JsWorkbook::getChartsheetChart(uint32_t sheet) const {
   int32_t present = 0;
   uint32_t objectId = 0;
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_sheet_get_chartsheet_chart(handle_, sheet, &present, &objectId) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_sheet_get_chartsheet_chart(handle_, sheet, &present, &objectId));
   return optional_or_null(rc, present, emscripten::val(objectId));
 }
 
 JsSheetView JsWorkbook::getSheetView(uint32_t sheet) const {
   JsSheetView r;
   fm_sheet_view_info_t v = FM_STRUCT_INIT(fm_sheet_view_info_t);
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_view(handle_, sheet, &v) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_view(handle_, sheet, &v)))) {
     return r;
   }
   r.zoomPct = v.zoom_pct;
@@ -300,8 +299,7 @@ void set_field_at(void* base, std::size_t offset, T value) {
 emscripten::val JsWorkbook::getSheetProtection(uint32_t sheet) const {
   int32_t present = 0;
   fm_sheet_protection_t p = FM_STRUCT_INIT(fm_sheet_protection_t);
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_sheet_protection(handle_, sheet, &present, &p)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_sheet_protection(handle_, sheet, &present, &p)))) {
     return emscripten::val::undefined();
   }
   if (present == 0) {
@@ -323,8 +321,7 @@ emscripten::val JsWorkbook::getSheetProtection(uint32_t sheet) const {
 emscripten::val JsWorkbook::getChartsheetProtection(uint32_t sheet) const {
   int32_t present = 0;
   fm_chartsheet_protection_t p = FM_STRUCT_INIT(fm_chartsheet_protection_t);
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_chartsheet_protection(handle_, sheet, &present, &p)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_chartsheet_protection(handle_, sheet, &present, &p)))) {
     return emscripten::val::undefined();
   }
   if (present == 0) {
@@ -472,8 +469,7 @@ emscripten::val JsWorkbook::getSheetSelection(uint32_t sheet) const {
   uint32_t row = 0;
   uint32_t col = 0;
   size_t total = 0;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_selection(handle_, sheet, &row, &col, nullptr, 0, &total)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_selection(handle_, sheet, &row, &col, nullptr, 0, &total)))) {
     return emscripten::val::undefined();
   }
   std::vector<fm_cell_rect_t> found(total);
@@ -519,31 +515,27 @@ emscripten::val JsWorkbook::getSheetColumns(uint32_t sheet) const {
 }
 
 void JsWorkbook::setColumnWidth(uint32_t sheet, uint32_t first, uint32_t last, double width) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_column_width(handle_, sheet, first, last, width) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_column_width(handle_, sheet, first, last, width)));
 }
 
 void JsWorkbook::setColumnHidden(uint32_t sheet, uint32_t first, uint32_t last, bool hidden) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_column_hidden(handle_, sheet, first, last, hidden ? 1 : 0)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_column_hidden(handle_, sheet, first, last, hidden ? 1 : 0)));
 }
 
 void JsWorkbook::setColumnOutline(uint32_t sheet, uint32_t first, uint32_t last, int32_t level) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_column_outline(handle_, sheet, first, last, level)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_column_outline(handle_, sheet, first, last, level)));
 }
 
 void JsWorkbook::setColumnCollapsed(uint32_t sheet, uint32_t first, uint32_t last, bool collapsed) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_column_collapsed(handle_, sheet, first, last, collapsed ? 1 : 0)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_column_collapsed(handle_, sheet, first, last, collapsed ? 1 : 0)));
 }
 
 void JsWorkbook::setColumnStyle(uint32_t sheet, uint32_t first, uint32_t last, uint32_t xfIndex) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_column_xf_index(handle_, sheet, first, last, xfIndex)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_column_xf_index(handle_, sheet, first, last, xfIndex)));
 }
 
 void JsWorkbook::clearColumnStyle(uint32_t sheet, uint32_t first, uint32_t last) {
-  succeeded(handle_ != nullptr ? fm_sheet_reset_column_xf_index(handle_, sheet, first, last) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_reset_column_xf_index(handle_, sheet, first, last)));
 }
 
 // ---- Row layout overrides ----------------------------------------------
@@ -553,35 +545,31 @@ emscripten::val JsWorkbook::getSheetRowOverrides(uint32_t sheet) const {
 }
 
 void JsWorkbook::setRowHeight(uint32_t sheet, uint32_t first, uint32_t last, double height) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_row_height(handle_, sheet, first, last, height) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_row_height(handle_, sheet, first, last, height)));
 }
 
 void JsWorkbook::setRowAutoHeight(uint32_t sheet, uint32_t first, uint32_t last, double height) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_row_auto_height(handle_, sheet, first, last, height)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_row_auto_height(handle_, sheet, first, last, height)));
 }
 
 void JsWorkbook::setRowHidden(uint32_t sheet, uint32_t first, uint32_t last, bool hidden) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_row_hidden(handle_, sheet, first, last, hidden ? 1 : 0)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_row_hidden(handle_, sheet, first, last, hidden ? 1 : 0)));
 }
 
 void JsWorkbook::setRowOutline(uint32_t sheet, uint32_t first, uint32_t last, int32_t level) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_row_outline(handle_, sheet, first, last, level) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_row_outline(handle_, sheet, first, last, level)));
 }
 
 void JsWorkbook::setRowCollapsed(uint32_t sheet, uint32_t first, uint32_t last, bool collapsed) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_row_collapsed(handle_, sheet, first, last, collapsed ? 1 : 0)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_row_collapsed(handle_, sheet, first, last, collapsed ? 1 : 0)));
 }
 
 void JsWorkbook::setRowStyle(uint32_t sheet, uint32_t first, uint32_t last, uint32_t xfIndex) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_row_xf_index(handle_, sheet, first, last, xfIndex)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_row_xf_index(handle_, sheet, first, last, xfIndex)));
 }
 
 void JsWorkbook::clearRowStyle(uint32_t sheet, uint32_t first, uint32_t last) {
-  succeeded(handle_ != nullptr ? fm_sheet_reset_row_xf_index(handle_, sheet, first, last) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_reset_row_xf_index(handle_, sheet, first, last)));
 }
 
 namespace {
@@ -763,18 +751,18 @@ void JsWorkbook::restoreRangeStyle(uint32_t sheet, emscripten::val bytes) {
 }
 
 void JsWorkbook::clearRowHeight(uint32_t sheet, uint32_t first, uint32_t last) {
-  succeeded(handle_ != nullptr ? fm_sheet_reset_row_height(handle_, sheet, first, last) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_reset_row_height(handle_, sheet, first, last)));
 }
 
 void JsWorkbook::clearColumnWidth(uint32_t sheet, uint32_t first, uint32_t last) {
-  succeeded(handle_ != nullptr ? fm_sheet_reset_column_width(handle_, sheet, first, last) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_reset_column_width(handle_, sheet, first, last)));
 }
 
 // ---- Sheet format defaults and point geometry ---------------------------
 
 emscripten::val JsWorkbook::getSheetFormatDefaults(uint32_t sheet) const {
   fm_sheet_format_defaults_t d = FM_STRUCT_INIT(fm_sheet_format_defaults_t);
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_format_defaults(handle_, sheet, &d) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_format_defaults(handle_, sheet, &d)))) {
     return emscripten::val::undefined();
   }
   emscripten::val o = emscripten::val::object();
@@ -831,8 +819,7 @@ emscripten::val JsWorkbook::getCellRectPt(uint32_t sheet, emscripten::val range,
 
 double JsWorkbook::getColumnWidthPt(uint32_t sheet, uint32_t col, int32_t mode) const {
   double pt = 0.0;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_column_width_pt(handle_, sheet, col, mode, &pt)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_column_width_pt(handle_, sheet, col, mode, &pt)))) {
     return 0.0;
   }
   return pt;
@@ -840,7 +827,7 @@ double JsWorkbook::getColumnWidthPt(uint32_t sheet, uint32_t col, int32_t mode) 
 
 double JsWorkbook::getRowHeightPt(uint32_t sheet, uint32_t row) const {
   double pt = 0.0;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_row_height_pt(handle_, sheet, row, &pt) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_row_height_pt(handle_, sheet, row, &pt)))) {
     return 0.0;
   }
   return pt;
@@ -848,7 +835,7 @@ double JsWorkbook::getRowHeightPt(uint32_t sheet, uint32_t row) const {
 
 emscripten::val JsWorkbook::getWidthModel(uint32_t sheet, int32_t mode) const {
   fm_width_model_info_t m = FM_STRUCT_INIT(fm_width_model_info_t);
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_width_model(handle_, sheet, mode, &m) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_width_model(handle_, sheet, mode, &m)))) {
     return emscripten::val::undefined();
   }
   emscripten::val o = emscripten::val::object();
@@ -863,8 +850,7 @@ emscripten::val JsWorkbook::getWidthModel(uint32_t sheet, int32_t mode) const {
 
 double JsWorkbook::columnCharsToPt(uint32_t sheet, int32_t mode, double chars) const {
   double pt = 0.0;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_convert_column_chars_to_pt(handle_, sheet, chars, mode, &pt)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_convert_column_chars_to_pt(handle_, sheet, chars, mode, &pt)))) {
     return 0.0;
   }
   return pt;
@@ -872,8 +858,7 @@ double JsWorkbook::columnCharsToPt(uint32_t sheet, int32_t mode, double chars) c
 
 double JsWorkbook::columnPtToChars(uint32_t sheet, int32_t mode, double pt) const {
   double chars = 0.0;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_convert_column_pt_to_chars(handle_, sheet, pt, mode, &chars)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_convert_column_pt_to_chars(handle_, sheet, pt, mode, &chars)))) {
     return 0.0;
   }
   return chars;

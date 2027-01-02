@@ -90,8 +90,7 @@ uint32_t JsWorkbook::addSlicer(uint32_t sheet, uint32_t tableSheet, uint32_t tab
 emscripten::val JsWorkbook::getSlicer(uint32_t sheet, uint32_t objectId) const {
   fm_slicer_info_t s = FM_STRUCT_INIT(fm_slicer_info_t);
   int32_t present = 0;
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_sheet_get_slicer(handle_, sheet, objectId, &present, &s) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_sheet_get_slicer(handle_, sheet, objectId, &present, &s));
   return optional_or_null(rc, present, [&] { return slicer_to_val(s); });
 }
 

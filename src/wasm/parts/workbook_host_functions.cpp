@@ -708,7 +708,7 @@ void JsWorkbook::removeHostFunction(val name) {
 }
 
 void JsWorkbook::clearHostFunctions() {
-  succeeded(handle_ != nullptr ? fm_workbook_clear_host_functions(handle_) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_clear_host_functions(handle_)));
 }
 
 val JsWorkbook::getHostFunction(val name) const {

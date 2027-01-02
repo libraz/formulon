@@ -660,8 +660,7 @@ val chart_line_to_val(const fm_chart_line_t& line) {
 val JsWorkbook::getChartProperties(uint32_t sheet, uint32_t objectId) const {
   int32_t present = 0;
   fm_chart_t* raw = nullptr;
-  fm_status_t rc =
-      handle_ != nullptr ? fm_sheet_get_chart(handle_, sheet, objectId, &present, &raw) : kBindingInvalidHandle;
+  fm_status_t rc = unless_disposed(handle_, fm_sheet_get_chart(handle_, sheet, objectId, &present, &raw));
   const std::unique_ptr<fm_chart_t, ChartDeleter> chart(raw);
   if (rc != 0 || present == 0) {
     return optional_or_null(rc, present, val::null());

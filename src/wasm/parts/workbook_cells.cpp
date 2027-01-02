@@ -23,11 +23,11 @@ namespace parts {
 // ---- Cell value / formula setters ---------------------------------------
 
 void JsWorkbook::setNumber(uint32_t sheet, uint32_t row, uint32_t col, double value) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_number(handle_, sheet, row, col, value) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_number(handle_, sheet, row, col, value)));
 }
 
 void JsWorkbook::setBool(uint32_t sheet, uint32_t row, uint32_t col, bool value) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_bool(handle_, sheet, row, col, value ? 1 : 0) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_bool(handle_, sheet, row, col, value ? 1 : 0)));
 }
 
 void JsWorkbook::setError(uint32_t sheet, uint32_t row, uint32_t col, emscripten::val errorCode) {
@@ -52,12 +52,11 @@ void JsWorkbook::setError(uint32_t sheet, uint32_t row, uint32_t col, emscripten
 }
 
 void JsWorkbook::setText(uint32_t sheet, uint32_t row, uint32_t col, const std::string& text) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_text(handle_, sheet, row, col, text.c_str()) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_text(handle_, sheet, row, col, text.c_str())));
 }
 
 void JsWorkbook::setCellPhonetic(uint32_t sheet, uint32_t row, uint32_t col, const std::string& phonetic) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_cell_phonetic(handle_, sheet, row, col, phonetic.c_str())
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_cell_phonetic(handle_, sheet, row, col, phonetic.c_str())));
 }
 
 void JsWorkbook::setCellPhoneticRuns(uint32_t sheet, uint32_t row, uint32_t col, emscripten::val runs) {
@@ -124,12 +123,11 @@ void JsWorkbook::setCellPhoneticProperties(uint32_t sheet, uint32_t row, uint32_
 }
 
 void JsWorkbook::setBlank(uint32_t sheet, uint32_t row, uint32_t col) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_blank(handle_, sheet, row, col) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_blank(handle_, sheet, row, col)));
 }
 
 void JsWorkbook::setFormula(uint32_t sheet, uint32_t row, uint32_t col, const std::string& formula) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_formula(handle_, sheet, row, col, formula.c_str())
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_formula(handle_, sheet, row, col, formula.c_str())));
 }
 
 void JsWorkbook::setCellBlock(uint32_t sheet, emscripten::val range, emscripten::val cells) {
@@ -181,7 +179,7 @@ void JsWorkbook::setCellBlock(uint32_t sheet, emscripten::val range, emscripten:
 
 emscripten::val JsWorkbook::getValue(uint32_t sheet, uint32_t row, uint32_t col) const {
   fm_value_t v{};
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_value(handle_, sheet, row, col, &v) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_value(handle_, sheet, row, col, &v)))) {
     return emscripten::val::undefined();
   }
   return value_to_val(v);
@@ -190,24 +188,22 @@ emscripten::val JsWorkbook::getValue(uint32_t sheet, uint32_t row, uint32_t col)
 emscripten::val JsWorkbook::getCellPhonetic(uint32_t sheet, uint32_t row, uint32_t col) const {
   const char* text = nullptr;
   int32_t present = 0;
-  const fm_status_t rc = handle_ != nullptr ? fm_sheet_get_cell_phonetic(handle_, sheet, row, col, &present, &text)
-                                            : kBindingInvalidHandle;
+  const fm_status_t rc =
+      unless_disposed(handle_, fm_sheet_get_cell_phonetic(handle_, sheet, row, col, &present, &text));
   return optional_or_null(rc, present, [&] { return js_cstr_nullable(text); });
 }
 
 double JsWorkbook::getCellPhoneticRunCount(uint32_t sheet, uint32_t row, uint32_t col) const {
   std::size_t count = 0;
-  return count_or_zero(handle_ != nullptr ? fm_sheet_get_cell_phonetic_run_count(handle_, sheet, row, col, &count)
-                                          : kBindingInvalidHandle,
+  return count_or_zero(unless_disposed(handle_, fm_sheet_get_cell_phonetic_run_count(handle_, sheet, row, col, &count)),
                        count);
 }
 
 emscripten::val JsWorkbook::getCellPhoneticRun(uint32_t sheet, uint32_t row, uint32_t col,
                                                uint32_t phoneticRunIndex) const {
   fm_phonetic_run_t run{};
-  if (!succeeded(handle_ != nullptr
-                     ? fm_sheet_get_cell_phonetic_run_at(handle_, sheet, row, col, phoneticRunIndex, &run)
-                     : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(
+          handle_, fm_sheet_get_cell_phonetic_run_at(handle_, sheet, row, col, phoneticRunIndex, &run)))) {
     return emscripten::val::undefined();
   }
   emscripten::val o = emscripten::val::object();
@@ -219,8 +215,7 @@ emscripten::val JsWorkbook::getCellPhoneticRun(uint32_t sheet, uint32_t row, uin
 
 emscripten::val JsWorkbook::getCellPhoneticProperties(uint32_t sheet, uint32_t row, uint32_t col) const {
   fm_phonetic_properties_t record = FM_STRUCT_INIT(fm_phonetic_properties_t);
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_cell_phonetic_properties(handle_, sheet, row, col, &record)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_cell_phonetic_properties(handle_, sheet, row, col, &record)))) {
     return emscripten::val::undefined();
   }
   emscripten::val o = emscripten::val::object();
@@ -233,8 +228,7 @@ emscripten::val JsWorkbook::getCellPhoneticProperties(uint32_t sheet, uint32_t r
 
 bool JsWorkbook::getCellShowPhonetic(uint32_t sheet, uint32_t row, uint32_t col) const {
   int32_t show = 0;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_cell_show_phonetic(handle_, sheet, row, col, &show)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_cell_show_phonetic(handle_, sheet, row, col, &show)))) {
     return false;
   }
   return show != 0;
@@ -242,24 +236,21 @@ bool JsWorkbook::getCellShowPhonetic(uint32_t sheet, uint32_t row, uint32_t col)
 
 bool JsWorkbook::isCellStale(uint32_t sheet, uint32_t row, uint32_t col) const {
   int32_t stale = 0;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_is_cell_stale(handle_, sheet, row, col, &stale)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_is_cell_stale(handle_, sheet, row, col, &stale)))) {
     return false;
   }
   return stale != 0;
 }
 
 void JsWorkbook::setCellShowPhonetic(uint32_t sheet, uint32_t row, uint32_t col, bool show) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_cell_show_phonetic(handle_, sheet, row, col, show ? 1 : 0)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_cell_show_phonetic(handle_, sheet, row, col, show ? 1 : 0)));
 }
 
 emscripten::val JsWorkbook::evaluateConditionalFormula(uint32_t sheet, uint32_t row, uint32_t col, uint32_t anchorRow,
                                                        uint32_t anchorCol, const std::string& formula) const {
   fm_value_t v{};
-  if (!succeeded(handle_ != nullptr
-                     ? fm_sheet_evaluate_cf_formula(handle_, sheet, row, col, anchorRow, anchorCol, formula.c_str(), &v)
-                     : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_evaluate_cf_formula(handle_, sheet, row, col, anchorRow, anchorCol,
+                                                                       formula.c_str(), &v)))) {
     return emscripten::val::undefined();
   }
   return emscripten::val(v.u.boolean != 0);
@@ -268,8 +259,8 @@ emscripten::val JsWorkbook::evaluateConditionalFormula(uint32_t sheet, uint32_t 
 emscripten::val JsWorkbook::evaluateFormulaArray(uint32_t sheet, uint32_t row, uint32_t col,
                                                  const std::string& formula) const {
   fm_value_array_t* array = nullptr;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_evaluate_formula_array(handle_, sheet, row, col, formula.c_str(), &array)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_,
+                                 fm_sheet_evaluate_formula_array(handle_, sheet, row, col, formula.c_str(), &array)))) {
     return emscripten::val::undefined();
   }
   emscripten::val out = value_array_to_val(array);
@@ -280,8 +271,7 @@ emscripten::val JsWorkbook::evaluateFormulaArray(uint32_t sheet, uint32_t row, u
 emscripten::val JsWorkbook::getLambdaText(uint32_t sheet, uint32_t row, uint32_t col) const {
   int32_t present = 0;
   const char* text = nullptr;
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_sheet_get_lambda_text(handle_, sheet, row, col, &present, &text) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_sheet_get_lambda_text(handle_, sheet, row, col, &present, &text));
   return optional_or_null(rc, present, [&] { return js_cstr_nullable(text); });
 }
 
@@ -346,15 +336,15 @@ double JsWorkbook::tableCount(uint32_t sheet) const {
 
 uint32_t JsWorkbook::tableRuntimeId(uint32_t sheet, uint32_t idx) const {
   uint32_t out = 0;
-  succeeded(handle_ != nullptr ? fm_sheet_get_table_runtime_id(handle_, sheet, idx, &out) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_get_table_runtime_id(handle_, sheet, idx, &out)));
   return out;
 }
 
 emscripten::val JsWorkbook::resolveTableRuntimeId(uint32_t id) const {
   std::size_t sheet_index = 0;
   std::size_t table_index = 0;
-  if (!succeeded(handle_ != nullptr ? fm_workbook_resolve_table_runtime_id(handle_, id, &sheet_index, &table_index)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(
+          unless_disposed(handle_, fm_workbook_resolve_table_runtime_id(handle_, id, &sheet_index, &table_index)))) {
     return emscripten::val::undefined();
   }
   emscripten::val o = emscripten::val::object();
@@ -377,9 +367,8 @@ emscripten::val JsWorkbook::getTableIndex(const std::string& name) const {
   std::size_t sheet_index = 0;
   std::size_t table_index = 0;
   int32_t present = 0;
-  if (!succeeded(handle_ != nullptr
-                     ? fm_workbook_get_table_index(handle_, name.c_str(), &present, &sheet_index, &table_index)
-                     : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(
+          handle_, fm_workbook_get_table_index(handle_, name.c_str(), &present, &sheet_index, &table_index)))) {
     return emscripten::val::undefined();
   }
   if (present == 0) {
@@ -393,7 +382,7 @@ emscripten::val JsWorkbook::getTableIndex(const std::string& name) const {
 
 emscripten::val JsWorkbook::tableAt(uint32_t sheet, uint32_t idx) const {
   fm_table_info_t info = FM_STRUCT_INIT(fm_table_info_t);
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_table_at(handle_, sheet, idx, &info) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_table_at(handle_, sheet, idx, &info)))) {
     return emscripten::val::undefined();
   }
   fm_status_t rc = 0;
@@ -426,8 +415,7 @@ emscripten::val JsWorkbook::tableAt(uint32_t sheet, uint32_t idx) const {
 emscripten::val JsWorkbook::getTableStyleOptions(uint32_t sheet, uint32_t idx) const {
   fm_table_style_options_t info = FM_STRUCT_INIT(fm_table_style_options_t);
   int32_t present = 0;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_table_style_options(handle_, sheet, idx, &present, &info)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_table_style_options(handle_, sheet, idx, &present, &info)))) {
     return emscripten::val::undefined();
   }
   if (present == 0) {
@@ -589,50 +577,46 @@ void JsWorkbook::updateTable(uint32_t sheet, uint32_t idx, emscripten::val spec)
 }
 
 void JsWorkbook::renameTable(uint32_t sheet, uint32_t idx, const std::string& name) {
-  succeeded(handle_ != nullptr ? fm_sheet_rename_table(handle_, sheet, idx, name.c_str()) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_rename_table(handle_, sheet, idx, name.c_str())));
 }
 
 void JsWorkbook::removeTable(uint32_t sheet, uint32_t idx) {
-  succeeded(handle_ != nullptr ? fm_sheet_remove_table(handle_, sheet, idx) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_remove_table(handle_, sheet, idx)));
 }
 
 std::string JsWorkbook::renameTableColumn(uint32_t sheet, uint32_t idx, uint32_t column, const std::string& name) {
   const char* final_name = nullptr;
-  if (!succeeded(handle_ != nullptr
-                     ? fm_sheet_rename_table_column(handle_, sheet, idx, column, name.c_str(), &final_name)
-                     : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(
+          handle_, fm_sheet_rename_table_column(handle_, sheet, idx, column, name.c_str(), &final_name)))) {
     return std::string();
   }
   return string_from_cstr(final_name);
 }
 
 void JsWorkbook::insertTableRows(uint32_t sheet, uint32_t idx, uint32_t first, uint32_t last) {
-  succeeded(handle_ != nullptr ? fm_sheet_insert_table_rows(handle_, sheet, idx, first, last) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_insert_table_rows(handle_, sheet, idx, first, last)));
 }
 
 void JsWorkbook::insertTableColumns(uint32_t sheet, uint32_t idx, uint32_t first, uint32_t last) {
-  succeeded(handle_ != nullptr ? fm_sheet_insert_table_columns(handle_, sheet, idx, first, last)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_insert_table_columns(handle_, sheet, idx, first, last)));
 }
 
 emscripten::val JsWorkbook::getDefinedName(const std::string& name, int32_t localSheetId) const {
   fm_defined_name_t d = FM_STRUCT_INIT(fm_defined_name_t);
   int32_t present = 0;
-  const fm_status_t rc = handle_ != nullptr
-                             ? fm_workbook_get_defined_name(handle_, name.c_str(), localSheetId, &present, &d)
-                             : kBindingInvalidHandle;
+  const fm_status_t rc =
+      unless_disposed(handle_, fm_workbook_get_defined_name(handle_, name.c_str(), localSheetId, &present, &d));
   return optional_or_null(rc, present,
                           [&] { return defined_name_to_val(d.name, d.formula, localSheetId, d.comment, d.hidden); });
 }
 
 void JsWorkbook::removeDefinedName(const std::string& name, int32_t localSheetId) {
-  succeeded(handle_ != nullptr ? fm_workbook_remove_defined_name(handle_, name.c_str(), localSheetId)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_remove_defined_name(handle_, name.c_str(), localSheetId)));
 }
 
 bool JsWorkbook::hasPassthrough(const std::string& path) const {
   int32_t present = 0;
-  succeeded(handle_ != nullptr ? fm_workbook_has_passthrough(handle_, path.c_str(), &present) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_has_passthrough(handle_, path.c_str(), &present)));
   return present != 0;
 }
 
@@ -642,8 +626,7 @@ emscripten::val JsWorkbook::listPassthroughs() const {
 
 emscripten::val JsWorkbook::pivotLayout(uint32_t sheet, uint32_t pivotIndex) const {
   fm_pivot_report_t* cells = nullptr;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_pivot_layout(handle_, sheet, pivotIndex, &cells)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_pivot_layout(handle_, sheet, pivotIndex, &cells)))) {
     return emscripten::val::undefined();
   }
 
@@ -707,8 +690,7 @@ double JsWorkbook::getExternalLinkCount() const {
 
 emscripten::val JsWorkbook::getExternalLink(uint32_t externalLinkIndex) const {
   fm_external_link_info_t rec = FM_STRUCT_INIT(fm_external_link_info_t);
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_external_link_at(handle_, externalLinkIndex, &rec)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_external_link_at(handle_, externalLinkIndex, &rec)))) {
     return emscripten::val::undefined();
   }
   return external_link_to_val(rec);
@@ -793,16 +775,15 @@ emscripten::val cells_page_to_val(fm_cell_range_t* page) {
 emscripten::val JsWorkbook::getFormula(uint32_t sheet, uint32_t row, uint32_t col) const {
   const char* formula = nullptr;
   int32_t present = 0;
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_sheet_get_formula(handle_, sheet, row, col, &present, &formula) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_sheet_get_formula(handle_, sheet, row, col, &present, &formula));
   return formula_or_null(rc, present, formula);
 }
 
 emscripten::val JsWorkbook::getFormulaR1C1(uint32_t sheet, uint32_t row, uint32_t col) const {
   const char* formula = nullptr;
   int32_t present = 0;
-  const fm_status_t rc = handle_ != nullptr ? fm_sheet_get_formula_r1c1(handle_, sheet, row, col, &present, &formula)
-                                            : kBindingInvalidHandle;
+  const fm_status_t rc =
+      unless_disposed(handle_, fm_sheet_get_formula_r1c1(handle_, sheet, row, col, &present, &formula));
   return formula_or_null(rc, present, formula);
 }
 
@@ -869,8 +850,8 @@ emscripten::val JsWorkbook::validateValue(uint32_t sheet, uint32_t row, uint32_t
 emscripten::val JsWorkbook::getDisplayText(uint32_t sheet, uint32_t row, uint32_t col) const {
   const char* text = nullptr;
   int32_t display_status = 0;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_display_text(handle_, sheet, row, col, &text, &display_status)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(
+          unless_disposed(handle_, fm_sheet_get_display_text(handle_, sheet, row, col, &text, &display_status)))) {
     return emscripten::val::undefined();
   }
   return display_text_val(text, display_status);

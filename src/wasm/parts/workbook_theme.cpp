@@ -33,9 +33,8 @@ emscripten::val js_resolved_color(uint32_t argb, int32_t resolution) {
 emscripten::val JsWorkbook::getThemeScriptFont(int32_t scheme, const std::string& script) const {
   const char* typeface = nullptr;
   int32_t present = 0;
-  const fm_status_t rc = handle_ != nullptr
-                             ? fm_workbook_get_theme_script_font(handle_, scheme, script.c_str(), &present, &typeface)
-                             : kBindingInvalidHandle;
+  const fm_status_t rc =
+      unless_disposed(handle_, fm_workbook_get_theme_script_font(handle_, scheme, script.c_str(), &present, &typeface));
   emscripten::val item = emscripten::val::null();
   if (rc == 0 && present != 0) {
     item = emscripten::val::object();
@@ -47,8 +46,7 @@ emscripten::val JsWorkbook::getThemeScriptFont(int32_t scheme, const std::string
 
 emscripten::val JsWorkbook::listThemeScriptFonts(int32_t scheme) const {
   std::size_t count = 0;
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_theme_script_font_count(handle_, scheme, &count)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_theme_script_font_count(handle_, scheme, &count)))) {
     return emscripten::val::undefined();
   }
   emscripten::val list = emscripten::val::array();
@@ -69,8 +67,7 @@ emscripten::val JsWorkbook::listThemeScriptFonts(int32_t scheme) const {
 emscripten::val JsWorkbook::getThemeColors() const {
   fm_theme_colors_t colors = FM_STRUCT_INIT(fm_theme_colors_t);
   int32_t source = 0;
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_theme_colors(handle_, &colors, &source)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_theme_colors(handle_, &colors, &source)))) {
     return emscripten::val::undefined();
   }
   emscripten::val list = emscripten::val::array();
@@ -88,7 +85,7 @@ emscripten::val JsWorkbook::getThemeColors() const {
 
 emscripten::val JsWorkbook::getThemeFonts() const {
   fm_theme_fonts_t fonts = FM_STRUCT_INIT(fm_theme_fonts_t);
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_theme_fonts(handle_, &fonts) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_theme_fonts(handle_, &fonts)))) {
     return emscripten::val::undefined();
   }
   emscripten::val f = emscripten::val::object();
@@ -146,12 +143,12 @@ void JsWorkbook::setThemeFonts(emscripten::val fonts) {
 }
 
 void JsWorkbook::setThemeScriptFont(int32_t scheme, const std::string& script, const std::string& typeface) {
-  succeeded(handle_ != nullptr ? fm_workbook_set_theme_script_font(handle_, scheme, script.c_str(), typeface.c_str())
-                               : kBindingInvalidHandle);
+  succeeded(
+      unless_disposed(handle_, fm_workbook_set_theme_script_font(handle_, scheme, script.c_str(), typeface.c_str())));
 }
 
 void JsWorkbook::resetTheme() {
-  succeeded(handle_ != nullptr ? fm_workbook_reset_theme(handle_) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_reset_theme(handle_)));
 }
 
 void JsWorkbook::applyTheme(emscripten::val bytes) {
@@ -196,8 +193,7 @@ emscripten::val JsWorkbook::resolveColor(emscripten::val spec, int32_t context) 
 
 emscripten::val JsWorkbook::getEffectiveStyle(uint32_t sheet, uint32_t row, uint32_t col) const {
   fm_effective_style_info_t e = FM_STRUCT_INIT(fm_effective_style_info_t);
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_effective_style(handle_, sheet, row, col, &e)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_effective_style(handle_, sheet, row, col, &e)))) {
     return emscripten::val::undefined();
   }
   emscripten::val o = emscripten::val::object();

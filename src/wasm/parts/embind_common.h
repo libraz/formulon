@@ -161,6 +161,10 @@ void record_type_error(const char* message);
 /// number outside the integer range the parameter accepts.
 void record_range_error(const char* message);
 
+/// `rc`, or `kBindingInvalidHandle` when `handle` is NULL: the status of a C-ABI call made on `handle`, which refuses
+/// a NULL workbook before it does anything else.
+fm_status_t unless_disposed(const fm_workbook_t* handle, fm_status_t rc);
+
 /// True when `rc` is 0; otherwise records it through `record_failure` and
 /// returns false.
 bool succeeded(fm_status_t rc);

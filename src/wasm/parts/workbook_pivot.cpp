@@ -130,12 +130,11 @@ uint32_t JsWorkbook::pivotCreate(uint32_t sheet, const std::string& name, uint32
 }
 
 void JsWorkbook::pivotRemove(uint32_t sheet, uint32_t pivotIndex) {
-  succeeded(handle_ != nullptr ? fm_sheet_remove_pivot(handle_, sheet, pivotIndex) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_remove_pivot(handle_, sheet, pivotIndex)));
 }
 
 void JsWorkbook::pivotSetName(uint32_t sheet, uint32_t pivotIndex, const std::string& name) {
-  succeeded(handle_ != nullptr ? fm_sheet_rename_pivot(handle_, sheet, pivotIndex, name.c_str())
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_rename_pivot(handle_, sheet, pivotIndex, name.c_str())));
 }
 
 void JsWorkbook::pivotSetAnchor(uint32_t sheet, uint32_t pivotIndex, emscripten::val cell) {
@@ -187,8 +186,8 @@ void JsWorkbook::pivotUpdateStyleOptions(uint32_t sheet, uint32_t pivotIndex, em
 
 double JsWorkbook::pivotGetLayout(uint32_t sheet, uint32_t pivotIndex) const {
   std::int32_t layout = FM_PIVOT_REPORT_LAYOUT_COMPACT;
-  const fm_status_t rc = handle_ != nullptr ? fm_sheet_get_pivot_report_layout(handle_, sheet, pivotIndex, &layout)
-                                            : kBindingInvalidHandle;
+  const fm_status_t rc =
+      unless_disposed(handle_, fm_sheet_get_pivot_report_layout(handle_, sheet, pivotIndex, &layout));
   if (!succeeded(rc)) {
     return 0.0;
   }
@@ -196,9 +195,8 @@ double JsWorkbook::pivotGetLayout(uint32_t sheet, uint32_t pivotIndex) const {
 }
 
 void JsWorkbook::pivotSetLayout(uint32_t sheet, uint32_t pivotIndex, uint32_t layout) {
-  succeeded(handle_ != nullptr
-                ? fm_sheet_set_pivot_report_layout(handle_, sheet, pivotIndex, static_cast<std::int32_t>(layout))
-                : kBindingInvalidHandle);
+  succeeded(unless_disposed(
+      handle_, fm_sheet_set_pivot_report_layout(handle_, sheet, pivotIndex, static_cast<std::int32_t>(layout))));
 }
 
 uint32_t JsWorkbook::pivotCacheId(uint32_t sheet, uint32_t pivotIndex) const {
@@ -215,8 +213,7 @@ uint32_t JsWorkbook::pivotCacheId(uint32_t sheet, uint32_t pivotIndex) const {
 
 std::string JsWorkbook::pivotName(uint32_t sheet, uint32_t pivotIndex) const {
   const char* name = nullptr;
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_sheet_get_pivot_name(handle_, sheet, pivotIndex, &name) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_sheet_get_pivot_name(handle_, sheet, pivotIndex, &name));
   if (!succeeded(rc)) {
     return std::string();
   }
@@ -235,21 +232,19 @@ emscripten::val JsWorkbook::getPivotIndex(uint32_t sheet, const std::string& nam
 
 uint32_t JsWorkbook::pivotRuntimeId(uint32_t sheet, uint32_t pivotIndex) const {
   uint32_t out = 0;
-  succeeded(handle_ != nullptr ? fm_sheet_get_pivot_runtime_id(handle_, sheet, pivotIndex, &out)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_get_pivot_runtime_id(handle_, sheet, pivotIndex, &out)));
   return out;
 }
 
 uint32_t JsWorkbook::resolvePivotRuntimeId(uint32_t sheet, uint32_t id) const {
   std::size_t out = 0;
-  succeeded(handle_ != nullptr ? fm_sheet_resolve_pivot_runtime_id(handle_, sheet, id, &out) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_resolve_pivot_runtime_id(handle_, sheet, id, &out)));
   return static_cast<uint32_t>(out);
 }
 
 emscripten::val JsWorkbook::pivotGetGrandTotals(uint32_t sheet, uint32_t pivotIndex) const {
   fm_pivot_grand_totals_t totals = FM_STRUCT_INIT(fm_pivot_grand_totals_t);
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_sheet_get_pivot_grand_totals(handle_, sheet, pivotIndex, &totals) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_sheet_get_pivot_grand_totals(handle_, sheet, pivotIndex, &totals));
   if (!succeeded(rc)) {
     return emscripten::val::undefined();
   }
@@ -262,9 +257,8 @@ emscripten::val JsWorkbook::pivotGetGrandTotals(uint32_t sheet, uint32_t pivotIn
 emscripten::val JsWorkbook::pivotGetStyleOptions(uint32_t sheet, uint32_t pivotIndex) const {
   fm_pivot_style_options_t info = FM_STRUCT_INIT(fm_pivot_style_options_t);
   int32_t present = 0;
-  const fm_status_t rc = handle_ != nullptr
-                             ? fm_sheet_get_pivot_style_options(handle_, sheet, pivotIndex, &present, &info)
-                             : kBindingInvalidHandle;
+  const fm_status_t rc =
+      unless_disposed(handle_, fm_sheet_get_pivot_style_options(handle_, sheet, pivotIndex, &present, &info));
   if (!succeeded(rc)) {
     return emscripten::val::undefined();
   }
@@ -283,15 +277,14 @@ emscripten::val JsWorkbook::pivotGetStyleOptions(uint32_t sheet, uint32_t pivotI
 
 double JsWorkbook::pivotFieldCount(uint32_t sheet, uint32_t pivotIndex) const {
   std::size_t count = 0;
-  return count_or_zero(
-      handle_ != nullptr ? fm_sheet_get_pivot_field_count(handle_, sheet, pivotIndex, &count) : kBindingInvalidHandle,
-      count);
+  return count_or_zero(unless_disposed(handle_, fm_sheet_get_pivot_field_count(handle_, sheet, pivotIndex, &count)),
+                       count);
 }
 
 emscripten::val JsWorkbook::pivotFieldAt(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex) const {
   fm_pivot_field_info_t info = FM_STRUCT_INIT(fm_pivot_field_info_t);
-  const fm_status_t rc = handle_ != nullptr ? fm_sheet_get_pivot_field_at(handle_, sheet, pivotIndex, fieldIndex, &info)
-                                            : kBindingInvalidHandle;
+  const fm_status_t rc =
+      unless_disposed(handle_, fm_sheet_get_pivot_field_at(handle_, sheet, pivotIndex, fieldIndex, &info));
   if (!succeeded(rc)) {
     return emscripten::val::undefined();
   }
@@ -323,18 +316,16 @@ emscripten::val JsWorkbook::pivotFieldAt(uint32_t sheet, uint32_t pivotIndex, ui
 
 double JsWorkbook::pivotFieldItemCount(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex) const {
   std::size_t count = 0;
-  return count_or_zero(handle_ != nullptr
-                           ? fm_sheet_get_pivot_field_item_count(handle_, sheet, pivotIndex, fieldIndex, &count)
-                           : kBindingInvalidHandle,
-                       count);
+  return count_or_zero(
+      unless_disposed(handle_, fm_sheet_get_pivot_field_item_count(handle_, sheet, pivotIndex, fieldIndex, &count)),
+      count);
 }
 
 emscripten::val JsWorkbook::pivotFieldItemAt(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex,
                                              uint32_t itemIndex) const {
   fm_pivot_item_info_t info = FM_STRUCT_INIT(fm_pivot_item_info_t);
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_sheet_get_pivot_field_item_at(handle_, sheet, pivotIndex, fieldIndex, itemIndex, &info)
-                         : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(
+      handle_, fm_sheet_get_pivot_field_item_at(handle_, sheet, pivotIndex, fieldIndex, itemIndex, &info));
   if (!succeeded(rc)) {
     return emscripten::val::undefined();
   }
@@ -397,7 +388,7 @@ void JsWorkbook::pivotFieldItemUpdate(uint32_t sheet, uint32_t pivotIndex, uint3
 }
 
 void JsWorkbook::pivotFieldClear(uint32_t sheet, uint32_t pivotIndex) {
-  succeeded(handle_ != nullptr ? fm_sheet_clear_pivot_fields(handle_, sheet, pivotIndex) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_clear_pivot_fields(handle_, sheet, pivotIndex)));
 }
 
 void JsWorkbook::pivotFieldSetAxis(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex, int32_t axis) {
@@ -411,8 +402,7 @@ void JsWorkbook::pivotFieldSetAxis(uint32_t sheet, uint32_t pivotIndex, uint32_t
 
 emscripten::val JsWorkbook::pivotGetOptions(uint32_t sheet, uint32_t pivotIndex) const {
   fm_pivot_options_t opt = FM_STRUCT_INIT(fm_pivot_options_t);
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_sheet_get_pivot_options(handle_, sheet, pivotIndex, &opt) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_sheet_get_pivot_options(handle_, sheet, pivotIndex, &opt));
   if (!succeeded(rc)) {
     return emscripten::val::undefined();
   }
@@ -506,10 +496,9 @@ void JsWorkbook::pivotSetOptions(uint32_t sheet, uint32_t pivotIndex, emscripten
 std::string JsWorkbook::pivotDataFieldDefaultName(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex,
                                                   int32_t aggregation, std::size_t excludeDataField) const {
   const char* name = nullptr;
-  const fm_status_t rc = handle_ != nullptr
-                             ? fm_sheet_get_pivot_data_field_default_name(handle_, sheet, pivotIndex, fieldIndex,
-                                                                          aggregation, excludeDataField, &name)
-                             : kBindingInvalidHandle;
+  const fm_status_t rc =
+      unless_disposed(handle_, fm_sheet_get_pivot_data_field_default_name(handle_, sheet, pivotIndex, fieldIndex,
+                                                                          aggregation, excludeDataField, &name));
   if (!succeeded(rc)) {
     return std::string();
   }
@@ -517,13 +506,13 @@ std::string JsWorkbook::pivotDataFieldDefaultName(uint32_t sheet, uint32_t pivot
 }
 
 void JsWorkbook::pivotProject(uint32_t sheet, uint32_t pivotIndex) {
-  succeeded(handle_ != nullptr ? fm_sheet_project_pivot(handle_, sheet, pivotIndex) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_project_pivot(handle_, sheet, pivotIndex)));
 }
 
 bool JsWorkbook::pivotProjectionPending(uint32_t sheet, uint32_t pivotIndex) const {
   int32_t pending = 0;
-  const fm_status_t rc = handle_ != nullptr ? fm_sheet_is_pivot_projection_pending(handle_, sheet, pivotIndex, &pending)
-                                            : kBindingInvalidHandle;
+  const fm_status_t rc =
+      unless_disposed(handle_, fm_sheet_is_pivot_projection_pending(handle_, sheet, pivotIndex, &pending));
   if (!succeeded(rc)) {
     return false;
   }
@@ -533,8 +522,7 @@ bool JsWorkbook::pivotProjectionPending(uint32_t sheet, uint32_t pivotIndex) con
 emscripten::val JsWorkbook::getPivotSpill(uint32_t sheet, uint32_t pivotIndex) const {
   fm_spill_info_t info = FM_STRUCT_INIT(fm_spill_info_t);
   int32_t present = 0;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_get_pivot_spill(handle_, sheet, pivotIndex, &present, &info)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_sheet_get_pivot_spill(handle_, sheet, pivotIndex, &present, &info)))) {
     return emscripten::val::undefined();
   }
   if (present == 0) {
@@ -545,9 +533,8 @@ emscripten::val JsWorkbook::getPivotSpill(uint32_t sheet, uint32_t pivotIndex) c
 
 uint32_t JsWorkbook::pivotShowDetails(uint32_t sheet, uint32_t pivotIndex, uint32_t row, uint32_t col) {
   std::size_t newSheet = 0;
-  const fm_status_t rc = handle_ != nullptr
-                             ? fm_sheet_show_pivot_details(handle_, sheet, pivotIndex, row, col, &newSheet)
-                             : kBindingInvalidHandle;
+  const fm_status_t rc =
+      unless_disposed(handle_, fm_sheet_show_pivot_details(handle_, sheet, pivotIndex, row, col, &newSheet));
   if (!succeeded(rc)) {
     return 0U;
   }
@@ -585,8 +572,7 @@ uint32_t JsWorkbook::pivotFieldAddItem(uint32_t sheet, uint32_t pivotIndex, uint
 }
 
 void JsWorkbook::pivotFieldClearItems(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex) {
-  succeeded(handle_ != nullptr ? fm_sheet_clear_pivot_field_items(handle_, sheet, pivotIndex, fieldIndex)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_clear_pivot_field_items(handle_, sheet, pivotIndex, fieldIndex)));
 }
 
 void JsWorkbook::pivotFieldSetSubtotalFns(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex,
@@ -667,9 +653,8 @@ void JsWorkbook::pivotFieldRemoveNumericGroup(uint32_t sheet, uint32_t pivotInde
 emscripten::val JsWorkbook::pivotFieldGetDateGroup(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex) const {
   fm_pivot_date_group_t group = FM_STRUCT_INIT(fm_pivot_date_group_t);
   int32_t present = 0;
-  if (!succeeded(handle_ != nullptr
-                     ? fm_sheet_get_pivot_field_date_group(handle_, sheet, pivotIndex, fieldIndex, &present, &group)
-                     : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(
+          handle_, fm_sheet_get_pivot_field_date_group(handle_, sheet, pivotIndex, fieldIndex, &present, &group)))) {
     return emscripten::val::undefined();
   }
   if (present == 0) {
@@ -689,9 +674,8 @@ emscripten::val JsWorkbook::pivotFieldGetDateGroup(uint32_t sheet, uint32_t pivo
 emscripten::val JsWorkbook::pivotFieldGetNumericGroup(uint32_t sheet, uint32_t pivotIndex, uint32_t fieldIndex) const {
   fm_pivot_numeric_group_t group = FM_STRUCT_INIT(fm_pivot_numeric_group_t);
   int32_t present = 0;
-  if (!succeeded(handle_ != nullptr
-                     ? fm_sheet_get_pivot_field_numeric_group(handle_, sheet, pivotIndex, fieldIndex, &present, &group)
-                     : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(
+          handle_, fm_sheet_get_pivot_field_numeric_group(handle_, sheet, pivotIndex, fieldIndex, &present, &group)))) {
     return emscripten::val::undefined();
   }
   if (present == 0) {
@@ -801,9 +785,8 @@ emscripten::val JsWorkbook::pivotPageFieldOrder(uint32_t sheet, uint32_t pivotIn
 
 double JsWorkbook::pivotDataFieldCount(uint32_t sheet, uint32_t pivotIndex) const {
   std::size_t count = 0;
-  return count_or_zero(handle_ != nullptr ? fm_sheet_get_pivot_data_field_count(handle_, sheet, pivotIndex, &count)
-                                          : kBindingInvalidHandle,
-                       count);
+  return count_or_zero(
+      unless_disposed(handle_, fm_sheet_get_pivot_data_field_count(handle_, sheet, pivotIndex, &count)), count);
 }
 
 uint32_t JsWorkbook::pivotDataFieldAdd(uint32_t sheet, uint32_t pivotIndex, emscripten::val spec) {
@@ -827,9 +810,8 @@ uint32_t JsWorkbook::pivotDataFieldAdd(uint32_t sheet, uint32_t pivotIndex, emsc
 
 emscripten::val JsWorkbook::pivotDataFieldAt(uint32_t sheet, uint32_t pivotIndex, uint32_t dataFieldIndex) const {
   fm_pivot_data_field_t spec = FM_STRUCT_INIT(fm_pivot_data_field_t);
-  const fm_status_t rc = handle_ != nullptr
-                             ? fm_sheet_get_pivot_data_field_at(handle_, sheet, pivotIndex, dataFieldIndex, &spec)
-                             : kBindingInvalidHandle;
+  const fm_status_t rc =
+      unless_disposed(handle_, fm_sheet_get_pivot_data_field_at(handle_, sheet, pivotIndex, dataFieldIndex, &spec));
   if (!succeeded(rc)) {
     return emscripten::val::undefined();
   }
@@ -845,7 +827,7 @@ emscripten::val JsWorkbook::pivotDataFieldAt(uint32_t sheet, uint32_t pivotIndex
 }
 
 void JsWorkbook::pivotDataFieldClear(uint32_t sheet, uint32_t pivotIndex) {
-  succeeded(handle_ != nullptr ? fm_sheet_clear_pivot_data_fields(handle_, sheet, pivotIndex) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_clear_pivot_data_fields(handle_, sheet, pivotIndex)));
 }
 
 void JsWorkbook::pivotDataFieldSet(uint32_t sheet, uint32_t pivotIndex, uint32_t dataFieldIndex, emscripten::val spec) {
@@ -865,9 +847,8 @@ void JsWorkbook::pivotDataFieldSet(uint32_t sheet, uint32_t pivotIndex, uint32_t
 
 double JsWorkbook::pivotFilterCount(uint32_t sheet, uint32_t pivotIndex) const {
   std::size_t count = 0;
-  return count_or_zero(
-      handle_ != nullptr ? fm_sheet_get_pivot_filter_count(handle_, sheet, pivotIndex, &count) : kBindingInvalidHandle,
-      count);
+  return count_or_zero(unless_disposed(handle_, fm_sheet_get_pivot_filter_count(handle_, sheet, pivotIndex, &count)),
+                       count);
 }
 
 uint32_t JsWorkbook::pivotFilterAdd(uint32_t sheet, uint32_t pivotIndex, emscripten::val spec) {
@@ -907,9 +888,8 @@ uint32_t JsWorkbook::pivotFilterAdd(uint32_t sheet, uint32_t pivotIndex, emscrip
 
 emscripten::val JsWorkbook::pivotFilterAt(uint32_t sheet, uint32_t pivotIndex, uint32_t filterIndex) const {
   fm_pivot_filter_t spec = FM_STRUCT_INIT(fm_pivot_filter_t);
-  const fm_status_t rc = handle_ != nullptr
-                             ? fm_sheet_get_pivot_filter_at(handle_, sheet, pivotIndex, filterIndex, &spec)
-                             : kBindingInvalidHandle;
+  const fm_status_t rc =
+      unless_disposed(handle_, fm_sheet_get_pivot_filter_at(handle_, sheet, pivotIndex, filterIndex, &spec));
   if (!succeeded(rc)) {
     return emscripten::val::undefined();
   }
@@ -924,12 +904,11 @@ emscripten::val JsWorkbook::pivotFilterAt(uint32_t sheet, uint32_t pivotIndex, u
 }
 
 void JsWorkbook::pivotFilterClear(uint32_t sheet, uint32_t pivotIndex) {
-  succeeded(handle_ != nullptr ? fm_sheet_clear_pivot_filters(handle_, sheet, pivotIndex) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_clear_pivot_filters(handle_, sheet, pivotIndex)));
 }
 
 void JsWorkbook::pivotFilterRemoveAt(uint32_t sheet, uint32_t pivotIndex, uint32_t filterIndex) {
-  succeeded(handle_ != nullptr ? fm_sheet_remove_pivot_filter(handle_, sheet, pivotIndex, filterIndex)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_remove_pivot_filter(handle_, sheet, pivotIndex, filterIndex)));
 }
 
 }  // namespace parts

@@ -317,18 +317,16 @@ emscripten::val js_cell_xf_result(fm_status_t rc, const fm_cell_xf_t& xf) {
 emscripten::val JsWorkbook::getCellXfIndex(uint32_t sheet, uint32_t row, uint32_t col) const {
   int32_t present = 0;
   uint32_t xf = 0;
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_sheet_get_cell_xf_index(handle_, sheet, row, col, &present, &xf) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_sheet_get_cell_xf_index(handle_, sheet, row, col, &present, &xf));
   return optional_or_null(rc, present, [&] { return emscripten::val(xf); });
 }
 
 void JsWorkbook::setCellXfIndex(uint32_t sheet, uint32_t row, uint32_t col, uint32_t xf_index) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_cell_xf_index(handle_, sheet, row, col, xf_index)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_cell_xf_index(handle_, sheet, row, col, xf_index)));
 }
 
 void JsWorkbook::clearCellXfIndex(uint32_t sheet, uint32_t row, uint32_t col) {
-  succeeded(handle_ != nullptr ? fm_sheet_reset_cell_xf_index(handle_, sheet, row, col) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_reset_cell_xf_index(handle_, sheet, row, col)));
 }
 
 void JsWorkbook::setRangeXfIndex(uint32_t sheet, emscripten::val range, uint32_t xf_index) {
@@ -347,14 +345,13 @@ void JsWorkbook::setRangeXfIndex(uint32_t sheet, emscripten::val range, uint32_t
 
 emscripten::val JsWorkbook::getCellXf(uint32_t xf_index) const {
   fm_cell_xf_t xf{};
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_workbook_get_cell_xf_at(handle_, xf_index, &xf) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_workbook_get_cell_xf_at(handle_, xf_index, &xf));
   return js_cell_xf_result(rc, xf);
 }
 
 emscripten::val JsWorkbook::getFont(uint32_t font_index) const {
   fm_font_t f{};
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_font_at(handle_, font_index, &f) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_font_at(handle_, font_index, &f)))) {
     return emscripten::val::undefined();
   }
   return js_font_record(f);
@@ -362,7 +359,7 @@ emscripten::val JsWorkbook::getFont(uint32_t font_index) const {
 
 emscripten::val JsWorkbook::getFill(uint32_t fill_index) const {
   fm_fill_t f{};
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_fill_at(handle_, fill_index, &f) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_fill_at(handle_, fill_index, &f)))) {
     return emscripten::val::undefined();
   }
   return js_fill_record(f);
@@ -374,7 +371,7 @@ emscripten::val JsWorkbook::getDefaultFont() const {
 
 emscripten::val JsWorkbook::getBorder(uint32_t border_index) const {
   fm_border_t b{};
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_border_at(handle_, border_index, &b) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_border_at(handle_, border_index, &b)))) {
     return emscripten::val::undefined();
   }
   return js_border_record(b);
@@ -383,8 +380,7 @@ emscripten::val JsWorkbook::getBorder(uint32_t border_index) const {
 emscripten::val JsWorkbook::getNumFmt(uint32_t num_fmt_id) const {
   int32_t present = 0;
   const char* s = nullptr;
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_workbook_get_number_format(handle_, num_fmt_id, &present, &s) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_workbook_get_number_format(handle_, num_fmt_id, &present, &s));
   return optional_or_null(rc, present, [&] { return js_cstr_nullable(s); });
 }
 
@@ -415,7 +411,7 @@ emscripten::val JsWorkbook::listNumberFormats() const {
 
 emscripten::val JsWorkbook::getDxf(uint32_t dxf_index) const {
   fm_dxf_t d{};
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_dxf_at(handle_, dxf_index, &d) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_dxf_at(handle_, dxf_index, &d)))) {
     return emscripten::val::undefined();
   }
   emscripten::val o = emscripten::val::object();
@@ -546,8 +542,7 @@ void JsWorkbook::setBorder(uint32_t border_index, emscripten::val record) {
 
 uint32_t JsWorkbook::addNumFmt(const std::string& number_format) {
   uint32_t id = 0;
-  if (!succeeded(handle_ != nullptr ? fm_workbook_add_number_format(handle_, number_format.c_str(), &id)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_add_number_format(handle_, number_format.c_str(), &id)))) {
     return 0U;
   }
   return id;
@@ -629,21 +624,19 @@ void JsWorkbook::setDxf(uint32_t dxf_index, emscripten::val record) {
 
 double JsWorkbook::dxfCount() const {
   std::size_t n = 0;
-  return count_or_zero(handle_ != nullptr ? fm_workbook_get_dxf_count(handle_, &n) : kBindingInvalidHandle, n);
+  return count_or_zero(unless_disposed(handle_, fm_workbook_get_dxf_count(handle_, &n)), n);
 }
 // `cellStyleXfCount` stays here because it has no N-API counterpart and is
 // therefore not part of the cross-binding manifest.
 
 double JsWorkbook::cellStyleXfCount() const {
   std::size_t n = 0;
-  return count_or_zero(handle_ != nullptr ? fm_workbook_get_cell_style_xf_count(handle_, &n) : kBindingInvalidHandle,
-                       n);
+  return count_or_zero(unless_disposed(handle_, fm_workbook_get_cell_style_xf_count(handle_, &n)), n);
 }
 
 emscripten::val JsWorkbook::getCellStyleXf(uint32_t index) const {
   fm_cell_xf_t xf{};
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_workbook_get_cell_style_xf_at(handle_, index, &xf) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_workbook_get_cell_style_xf_at(handle_, index, &xf));
   return js_cell_xf_result(rc, xf);
 }
 

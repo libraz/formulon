@@ -862,8 +862,7 @@ uint32_t JsWorkbook::addChartSeries(uint32_t sheet, uint32_t objectId, uint32_t 
 }
 
 void JsWorkbook::removeChartSeries(uint32_t sheet, uint32_t objectId, uint32_t plot, uint32_t seriesId) {
-  succeeded(handle_ != nullptr ? fm_sheet_remove_chart_series(handle_, sheet, objectId, plot, seriesId)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_remove_chart_series(handle_, sheet, objectId, plot, seriesId)));
 }
 
 void JsWorkbook::setChartSource(uint32_t sheet, uint32_t objectId, const std::string& source, int32_t direction,

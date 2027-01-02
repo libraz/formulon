@@ -177,8 +177,7 @@ emscripten::val JsWorkbook::listDrawingObjects(uint32_t sheet) const {
 emscripten::val JsWorkbook::getDrawingObject(uint32_t sheet, uint32_t objectId) const {
   fm_drawing_object_info_t d = FM_STRUCT_INIT(fm_drawing_object_info_t);
   int32_t present = 0;
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_sheet_get_drawing_object(handle_, sheet, objectId, &present, &d) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_sheet_get_drawing_object(handle_, sheet, objectId, &present, &d));
   return optional_or_null(rc, present, [&] { return drawing_object_to_val(d); });
 }
 
@@ -187,9 +186,8 @@ emscripten::val JsWorkbook::getImage(uint32_t sheet, uint32_t objectId) const {
   const uint8_t* data = nullptr;
   size_t len = 0;
   fm_image_info_t info = FM_STRUCT_INIT(fm_image_info_t);
-  const fm_status_t rc = handle_ != nullptr
-                             ? fm_sheet_get_picture(handle_, sheet, objectId, &present, &data, &len, &info)
-                             : kBindingInvalidHandle;
+  const fm_status_t rc =
+      unless_disposed(handle_, fm_sheet_get_picture(handle_, sheet, objectId, &present, &data, &len, &info));
   if (rc != 0 || present == 0) {
     return optional_or_null(rc, present, emscripten::val::null());
   }
@@ -228,8 +226,8 @@ emscripten::val cell_picture_to_val(const fm_cell_picture_t& picture) {
 emscripten::val JsWorkbook::getCellPicture(uint32_t sheet, uint32_t row, uint32_t col) const {
   int32_t present = 0;
   fm_cell_picture_t picture = FM_STRUCT_INIT(fm_cell_picture_t);
-  const fm_status_t rc = handle_ != nullptr ? fm_sheet_get_cell_picture(handle_, sheet, row, col, &present, &picture)
-                                            : kBindingInvalidHandle;
+  const fm_status_t rc =
+      unless_disposed(handle_, fm_sheet_get_cell_picture(handle_, sheet, row, col, &present, &picture));
   if (rc != 0 || present == 0) {
     return optional_or_null(rc, present, emscripten::val::null());
   }
@@ -239,8 +237,7 @@ emscripten::val JsWorkbook::getCellPicture(uint32_t sheet, uint32_t row, uint32_
 emscripten::val JsWorkbook::getCellPictureById(uint32_t pictureId) const {
   int32_t present = 0;
   fm_cell_picture_t picture = FM_STRUCT_INIT(fm_cell_picture_t);
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_workbook_get_cell_picture(handle_, pictureId, &present, &picture) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_workbook_get_cell_picture(handle_, pictureId, &present, &picture));
   if (rc != 0 || present == 0) {
     return optional_or_null(rc, present, emscripten::val::null());
   }
@@ -251,7 +248,7 @@ void JsWorkbook::setPictureValue(uint32_t sheet, uint32_t row, uint32_t col, uin
   fm_value_t value{};
   value.kind = FM_VALUE_KIND_PICTURE;
   value.u.picture_id = pictureId;
-  succeeded(handle_ != nullptr ? fm_sheet_set_value(handle_, sheet, row, col, &value) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_value(handle_, sheet, row, col, &value)));
 }
 
 void JsWorkbook::setCellPicture(uint32_t sheet, uint32_t row, uint32_t col, emscripten::val picture) {
@@ -311,7 +308,7 @@ uint32_t JsWorkbook::insertImage(uint32_t sheet, emscripten::val bytes, emscript
 }
 
 void JsWorkbook::removeDrawing(uint32_t sheet, uint32_t objectId) {
-  succeeded(handle_ != nullptr ? fm_sheet_remove_drawing(handle_, sheet, objectId) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_remove_drawing(handle_, sheet, objectId)));
 }
 
 void JsWorkbook::updateDrawing(uint32_t sheet, uint32_t objectId, emscripten::val patch) {
@@ -330,8 +327,7 @@ void JsWorkbook::updateDrawing(uint32_t sheet, uint32_t objectId, emscripten::va
 }
 
 void JsWorkbook::setDrawingZOrder(uint32_t sheet, uint32_t objectId, uint32_t zOrderIndex) {
-  succeeded(handle_ != nullptr ? fm_sheet_set_drawing_z_order(handle_, sheet, objectId, zOrderIndex)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_set_drawing_z_order(handle_, sheet, objectId, zOrderIndex)));
 }
 
 emscripten::val JsWorkbook::snapshotDrawing(uint32_t sheet, uint32_t objectId) const {

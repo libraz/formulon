@@ -85,8 +85,7 @@ emscripten::val JsWorkbook::listCellStyles() const {
 emscripten::val JsWorkbook::getCellStyle(const std::string& name) const {
   fm_cell_style_t cs{};
   int32_t present = 0;
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_workbook_get_cell_style(handle_, name.c_str(), &present, &cs) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_workbook_get_cell_style(handle_, name.c_str(), &present, &cs));
   return optional_or_null(rc, present, [&] { return cell_style_to_val(cs); });
 }
 
@@ -114,7 +113,7 @@ void JsWorkbook::setCellStyle(emscripten::val record) {
 }
 
 void JsWorkbook::removeCellStyle(const std::string& name) {
-  succeeded(handle_ != nullptr ? fm_workbook_remove_cell_style(handle_, name.c_str()) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_remove_cell_style(handle_, name.c_str())));
 }
 
 emscripten::val JsWorkbook::listTableStyles() const {
@@ -124,8 +123,7 @@ emscripten::val JsWorkbook::listTableStyles() const {
 emscripten::val JsWorkbook::getTableStyle(const std::string& name) const {
   fm_table_style_t style = FM_STRUCT_INIT(fm_table_style_t);
   int32_t present = 0;
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_workbook_get_table_style(handle_, name.c_str(), &present, &style) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_workbook_get_table_style(handle_, name.c_str(), &present, &style));
   return optional_or_null(rc, present, [&] { return table_style_to_val(style); });
 }
 
@@ -186,13 +184,12 @@ void JsWorkbook::setTableStyle(emscripten::val style) {
 }
 
 void JsWorkbook::removeTableStyle(const std::string& name) {
-  succeeded(handle_ != nullptr ? fm_workbook_remove_table_style(handle_, name.c_str()) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_remove_table_style(handle_, name.c_str())));
 }
 
 emscripten::val JsWorkbook::getTableStyleDefaults() const {
   fm_table_style_defaults_t defaults = FM_STRUCT_INIT(fm_table_style_defaults_t);
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_table_style_defaults(handle_, &defaults)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_table_style_defaults(handle_, &defaults)))) {
     return emscripten::val::undefined();
   }
   emscripten::val o = emscripten::val::object();

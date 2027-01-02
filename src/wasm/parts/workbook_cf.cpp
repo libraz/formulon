@@ -732,7 +732,7 @@ void JsWorkbook::setCfRulePriority(uint32_t sheet, emscripten::val cfRule, emscr
 }
 
 void JsWorkbook::clearConditionalFormats(uint32_t sheet) {
-  succeeded(handle_ != nullptr ? fm_sheet_clear_cf_rules(handle_, sheet) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_clear_cf_rules(handle_, sheet)));
 }
 
 }  // namespace parts

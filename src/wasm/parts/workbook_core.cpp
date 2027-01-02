@@ -306,7 +306,7 @@ uint32_t JsWorkbook::addSheet(emscripten::val name, uint32_t insertBefore) {
 }
 
 void JsWorkbook::moveSheet(uint32_t fromIndex, uint32_t insertBefore) {
-  succeeded(handle_ != nullptr ? fm_workbook_move_sheet(handle_, fromIndex, insertBefore) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_move_sheet(handle_, fromIndex, insertBefore)));
 }
 
 uint32_t JsWorkbook::copySheet(uint32_t sourceIndex, uint32_t insertBefore, emscripten::val newName) {
@@ -338,15 +338,15 @@ uint32_t JsWorkbook::activeSheet() const {
 }
 
 void JsWorkbook::setActiveSheet(uint32_t sheet) {
-  succeeded(handle_ != nullptr ? fm_workbook_set_active_sheet(handle_, sheet) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_set_active_sheet(handle_, sheet)));
 }
 
 void JsWorkbook::removeSheet(uint32_t index) {
-  succeeded(handle_ != nullptr ? fm_workbook_remove_sheet(handle_, index) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_remove_sheet(handle_, index)));
 }
 
 void JsWorkbook::renameSheet(uint32_t index, const std::string& newName) {
-  succeeded(handle_ != nullptr ? fm_workbook_rename_sheet(handle_, index, newName.c_str()) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_rename_sheet(handle_, index, newName.c_str())));
 }
 
 namespace {
@@ -479,7 +479,7 @@ void JsWorkbook::deleteCells(uint32_t sheet, emscripten::val range, int32_t shif
 
 std::string JsWorkbook::sheetName(uint32_t idx) const {
   const char* name = nullptr;
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_sheet_name(handle_, idx, &name) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_sheet_name(handle_, idx, &name)))) {
     return std::string();
   }
   return string_from_cstr(name);
@@ -605,8 +605,7 @@ JsParallelRecalcStats JsWorkbook::recalcFullParallel(emscripten::val threadCount
 
 bool JsWorkbook::hasDirtyCells() const {
   std::int32_t value = 0;
-  return succeeded(handle_ != nullptr ? fm_workbook_has_dirty_cells(handle_, &value) : kBindingInvalidHandle) &&
-         value != 0;
+  return succeeded(unless_disposed(handle_, fm_workbook_has_dirty_cells(handle_, &value))) && value != 0;
 }
 
 void JsWorkbook::setIterative(emscripten::val patch) {
@@ -630,7 +629,7 @@ void JsWorkbook::setIterative(emscripten::val patch) {
 
 emscripten::val JsWorkbook::getIterative() const {
   fm_iterative_settings_info_t info = FM_STRUCT_INIT(fm_iterative_settings_info_t);
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_iterative(handle_, &info) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_iterative(handle_, &info)))) {
     return emscripten::val::undefined();
   }
   emscripten::val o = emscripten::val::object();
@@ -642,87 +641,80 @@ emscripten::val JsWorkbook::getIterative() const {
 
 double JsWorkbook::calcMode() const {
   std::int32_t mode = FM_CALC_MODE_AUTO;
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_calc_mode(handle_, &mode) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_calc_mode(handle_, &mode)))) {
     return 0.0;
   }
   return static_cast<double>(mode);
 }
 
 void JsWorkbook::setCalcMode(uint32_t mode) {
-  succeeded(handle_ != nullptr ? fm_workbook_set_calc_mode(handle_, static_cast<std::int32_t>(mode))
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_set_calc_mode(handle_, static_cast<std::int32_t>(mode))));
 }
 
 void JsWorkbook::beginEditBatch() {
-  succeeded(handle_ != nullptr ? fm_workbook_begin_edit_batch(handle_) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_begin_edit_batch(handle_)));
 }
 
 void JsWorkbook::endEditBatch() {
-  succeeded(handle_ != nullptr ? fm_workbook_end_edit_batch(handle_) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_end_edit_batch(handle_)));
 }
 
 double JsWorkbook::compatibilityVersion() const {
   std::int32_t version = FM_COMPATIBILITY_VERSION_2;
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_compatibility_version(handle_, &version)
-                                    : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_compatibility_version(handle_, &version)))) {
     return 0.0;
   }
   return static_cast<double>(version);
 }
 
 void JsWorkbook::setCompatibilityVersion(uint32_t version) {
-  succeeded(handle_ != nullptr ? fm_workbook_set_compatibility_version(handle_, static_cast<std::int32_t>(version))
-                               : kBindingInvalidHandle);
+  succeeded(
+      unless_disposed(handle_, fm_workbook_set_compatibility_version(handle_, static_cast<std::int32_t>(version))));
 }
 
 bool JsWorkbook::fullPrecision() const {
   std::int32_t value = 1;
-  return succeeded(handle_ != nullptr ? fm_workbook_get_full_precision(handle_, &value) : kBindingInvalidHandle) &&
-         value != 0;
+  return succeeded(unless_disposed(handle_, fm_workbook_get_full_precision(handle_, &value))) && value != 0;
 }
 
 void JsWorkbook::setFullPrecision(bool fullPrecision) {
-  succeeded(handle_ != nullptr ? fm_workbook_set_full_precision(handle_, fullPrecision ? 1 : 0)
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_set_full_precision(handle_, fullPrecision ? 1 : 0)));
 }
 
 bool JsWorkbook::calcOnSave() const {
   std::int32_t value = 1;
-  return succeeded(handle_ != nullptr ? fm_workbook_get_calc_on_save(handle_, &value) : kBindingInvalidHandle) &&
-         value != 0;
+  return succeeded(unless_disposed(handle_, fm_workbook_get_calc_on_save(handle_, &value))) && value != 0;
 }
 
 void JsWorkbook::setCalcOnSave(bool calcOnSave) {
-  succeeded(handle_ != nullptr ? fm_workbook_set_calc_on_save(handle_, calcOnSave ? 1 : 0) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_set_calc_on_save(handle_, calcOnSave ? 1 : 0)));
 }
 
 double JsWorkbook::refMode() const {
   std::int32_t mode = FM_REF_MODE_A1;
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_ref_mode(handle_, &mode) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_ref_mode(handle_, &mode)))) {
     return 0.0;
   }
   return static_cast<double>(mode);
 }
 
 void JsWorkbook::setRefMode(uint32_t mode) {
-  succeeded(handle_ != nullptr ? fm_workbook_set_ref_mode(handle_, static_cast<std::int32_t>(mode))
-                               : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_set_ref_mode(handle_, static_cast<std::int32_t>(mode))));
 }
 
 bool JsWorkbook::date1904() const {
   std::int32_t value = 0;
-  return succeeded(handle_ != nullptr ? fm_workbook_get_date1904(handle_, &value) : kBindingInvalidHandle) &&
-         value != 0;
+  return succeeded(unless_disposed(handle_, fm_workbook_get_date1904(handle_, &value))) && value != 0;
 }
 
 void JsWorkbook::setDate1904(bool date1904) {
-  succeeded(handle_ != nullptr ? fm_workbook_set_date1904(handle_, date1904 ? 1 : 0) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_set_date1904(handle_, date1904 ? 1 : 0)));
 }
 
 emscripten::val JsWorkbook::pinnedNow() const {
   fm_civil_time_t now{};
   std::int32_t pinned = 0;
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_pinned_now(handle_, &pinned, &now) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_pinned_now(handle_, &pinned, &now)))) {
     return emscripten::val::undefined();
   }
   if (pinned == 0) {
@@ -765,14 +757,14 @@ void JsWorkbook::releasePinnedNow(emscripten::val now) {
 
 std::string JsWorkbook::profileId() const {
   const char* id = nullptr;
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_profile_id(handle_, &id) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_profile_id(handle_, &id)))) {
     return std::string();
   }
   return string_from_cstr(id);
 }
 
 void JsWorkbook::setProfileId(const std::string& profile_id) {
-  succeeded(handle_ != nullptr ? fm_workbook_set_profile_id(handle_, profile_id.c_str()) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_set_profile_id(handle_, profile_id.c_str())));
 }
 
 double JsWorkbook::memoryUsage() const {
@@ -786,7 +778,7 @@ double JsWorkbook::memoryUsage() const {
 emscripten::val JsWorkbook::getLocation() const {
   int32_t present = 0;
   fm_workbook_location_t location = FM_STRUCT_INIT(fm_workbook_location_t);
-  if (!succeeded(handle_ != nullptr ? fm_workbook_get_location(handle_, &present, &location) : kBindingInvalidHandle)) {
+  if (!succeeded(unless_disposed(handle_, fm_workbook_get_location(handle_, &present, &location)))) {
     return emscripten::val::undefined();
   }
   if (present == 0) {

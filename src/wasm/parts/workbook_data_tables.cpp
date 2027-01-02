@@ -69,8 +69,7 @@ emscripten::val JsWorkbook::addDataTable(uint32_t sheet, emscripten::val spec) {
 emscripten::val JsWorkbook::getDataTable(uint32_t sheet, uint32_t row, uint32_t col) const {
   int32_t present = 0;
   fm_data_table_t t = FM_STRUCT_INIT(fm_data_table_t);
-  const fm_status_t rc =
-      handle_ != nullptr ? fm_sheet_get_data_table(handle_, sheet, row, col, &present, &t) : kBindingInvalidHandle;
+  const fm_status_t rc = unless_disposed(handle_, fm_sheet_get_data_table(handle_, sheet, row, col, &present, &t));
   if (rc != 0 || present == 0) {
     return optional_or_null(rc, present, emscripten::val::null());
   }
@@ -85,11 +84,11 @@ emscripten::val JsWorkbook::getDataTable(uint32_t sheet, uint32_t row, uint32_t 
 }
 
 void JsWorkbook::removeDataTable(uint32_t sheet, uint32_t row, uint32_t col) {
-  succeeded(handle_ != nullptr ? fm_sheet_remove_data_table(handle_, sheet, row, col) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_sheet_remove_data_table(handle_, sheet, row, col)));
 }
 
 void JsWorkbook::recalcDataTables() {
-  succeeded(handle_ != nullptr ? fm_workbook_recalc_data_tables(handle_) : kBindingInvalidHandle);
+  succeeded(unless_disposed(handle_, fm_workbook_recalc_data_tables(handle_)));
 }
 
 }  // namespace parts
