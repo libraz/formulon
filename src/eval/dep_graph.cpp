@@ -65,12 +65,18 @@ constexpr std::uint8_t all_source_bits() noexcept {
 
 constexpr std::uint8_t kAllSourceBits = all_source_bits();
 
-// Formula membership key, the same packing as the sheet's formula-cell index.
-constexpr std::uint64_t member_key(std::uint32_t row, std::uint32_t col) noexcept {
-  return (static_cast<std::uint64_t>(col) << 32U) | row;
-}
-
 }  // namespace
+
+bool relocate_member_keys(std::set<std::uint64_t>& keys, const CellRelocation& relocation) {
+  return map_keys(keys, [&](std::uint64_t key) -> std::optional<std::uint64_t> {
+    CellNodeId cell{relocation.sheet_id, static_cast<std::uint32_t>(key & 0xFFFFFFFFULL),
+                    static_cast<std::uint32_t>(key >> 32U)};
+    if (!relocation.relocate(cell)) {
+      return std::nullopt;
+    }
+    return member_key(cell.row, cell.col);
+  });
+}
 
 void DepGraph::ReaderList::erase(CellNodeId reader) {
   if (empty()) {
@@ -847,18 +853,8 @@ bool DepGraph::is_formula_member(CellNodeId cell) const noexcept {
 }
 
 void DepGraph::relocate_formula_members(const CellRelocation& relocation) {
-  if (!tracks_formula_members(relocation.sheet_id)) {
-    return;
-  }
-  const auto map_member = [&](std::uint64_t key) -> std::optional<std::uint64_t> {
-    CellNodeId cell{relocation.sheet_id, static_cast<std::uint32_t>(key & 0xFFFFFFFFULL),
-                    static_cast<std::uint32_t>(key >> 32U)};
-    if (!relocation.relocate(cell)) {
-      return std::nullopt;
-    }
-    return member_key(cell.row, cell.col);
-  };
-  if (map_keys(formula_members_[relocation.sheet_id].cells, map_member)) {
+  if (tracks_formula_members(relocation.sheet_id) &&
+      relocate_member_keys(formula_members_[relocation.sheet_id].cells, relocation)) {
     note_revision_change();
   }
 }

@@ -64,6 +64,29 @@ std::string range_text(const CellRangeDependency& range) {
          std::to_string(range.col_first) + ':' + std::to_string(range.row_last) + ':' + std::to_string(range.col_last);
 }
 
+// Moves the rectangles of `index` the edit translates, and their owners. Lists the kept rectangles the edit moved cells
+// inside in `kept` when non-null. One the edit reshapes has no reader left: its formulas register or learn again.
+void relocate_ranges(RangeDepIndex& index, const StructuralEdit& edit, const CellRelocation& relocation,
+                     std::vector<std::uint32_t>* kept) {
+  std::vector<std::pair<std::uint32_t, CellRangeDependency>> moves;
+  index.for_each_distinct_range(
+      [&](std::uint32_t range_id, const CellRangeDependency& range, const std::vector<CellNodeId>& /*owners*/) {
+        if (range.sheet_id != relocation.sheet_id) {
+          return;
+        }
+        CellRangeDependency moved;
+        const RangeFate fate = classify_range(range, edit, &moved);
+        assert(fate != RangeFate::kReshaped && "a rectangle the edit reshapes registers again");
+        if (fate == RangeFate::kTranslated) {
+          moves.emplace_back(range_id, moved);
+        } else if (fate == RangeFate::kKept && kept != nullptr) {
+          kept->push_back(range_id);
+        }
+      });
+  index.move_ranges(moves);
+  index.rekey_owners(relocation);
+}
+
 }  // namespace
 
 std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit(std::uint16_t sheet_id, const StructuralEdit& edit,
@@ -276,47 +299,9 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
     graph_.remove_node(cell);
   }
 
-  std::vector<std::pair<std::uint32_t, CellRangeDependency>> moves;
-  range_dependencies_.for_each_distinct_range(
-      [&](std::uint32_t range_id, const CellRangeDependency& range, const std::vector<CellNodeId>& owners) {
-        (void)owners;
-        if (range.sheet_id != sheet_id) {
-          return;
-        }
-        CellRangeDependency moved;
-        switch (classify_range(range, edit, &moved)) {
-          case RangeFate::kUntouched:
-            break;
-          case RangeFate::kTranslated:
-            moves.emplace_back(range_id, moved);
-            break;
-          case RangeFate::kKept:
-            rekeyed_ranges_.push_back(range_id);
-            break;
-          case RangeFate::kReshaped:
-            assert(false && "a rectangle the edit reshapes belongs to formulas that register again");
-            break;
-        }
-      });
-  range_dependencies_.move_ranges(moves);
-  range_dependencies_.rekey_owners(relocation);
+  relocate_ranges(range_dependencies_, edit, relocation, &rekeyed_ranges_);
   // An observed rectangle moves with its cells: a reader through a defined name keeps its own text.
-  moves.clear();
-  observers_.for_each_distinct_range(
-      [&](std::uint32_t range_id, const CellRangeDependency& range, const std::vector<CellNodeId>& owners) {
-        (void)owners;
-        if (range.sheet_id != sheet_id) {
-          return;
-        }
-        CellRangeDependency moved;
-        const RangeFate fate = classify_range(range, edit, &moved);
-        assert(fate != RangeFate::kReshaped && "an observed rectangle the edit reshapes registers again");
-        if (fate == RangeFate::kTranslated) {
-          moves.emplace_back(range_id, moved);
-        }
-      });
-  observers_.move_ranges(moves);
-  observers_.rekey_owners(relocation);
+  relocate_ranges(observers_, edit, relocation, nullptr);
   // A learned rectangle moves with its cells until its reader runs again and replaces it. One the edit reshapes is
   // dropped first, so nothing moves onto its old extent, and its reader runs again to learn the new one.
   std::vector<CellNodeId> relearn;
@@ -333,17 +318,7 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
     (void)learned_ranges_.erase_owner(reader);
     dirty_.mark(reader);
   }
-  moves.clear();
-  learned_ranges_.for_each_distinct_range(
-      [&](std::uint32_t range_id, const CellRangeDependency& range, const std::vector<CellNodeId>& owners) {
-        (void)owners;
-        CellRangeDependency moved;
-        if (range.sheet_id == sheet_id && classify_range(range, edit, &moved) == RangeFate::kTranslated) {
-          moves.emplace_back(range_id, moved);
-        }
-      });
-  learned_ranges_.move_ranges(moves);
-  learned_ranges_.rekey_owners(relocation);
+  relocate_ranges(learned_ranges_, edit, relocation, nullptr);
   graph_.rekey_cells(relocation, scan.moved);
 
   referenced_cells_.rekey(relocation);

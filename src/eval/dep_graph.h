@@ -169,6 +169,15 @@ bool map_keys(Keyed& keys, MapKey&& map_key) {
   return changed;
 }
 
+/// The key of a cell in an ordered set of one sheet's cells, by column then row: the packing of the sheet's
+/// formula-cell index.
+constexpr std::uint64_t member_key(std::uint32_t row, std::uint32_t col) noexcept {
+  return (static_cast<std::uint64_t>(col) << 32U) | row;
+}
+
+/// Moves and erases the `member_key`s of `relocation`'s sheet; returns whether any changed.
+bool relocate_member_keys(std::set<std::uint64_t>& keys, const CellRelocation& relocation);
+
 /// `map_keys` over a container keyed by `CellNodeId`, moving and erasing keys as `relocation` does.
 template <typename Keyed>
 bool relocate_keys(Keyed& keys, const CellRelocation& relocation) {

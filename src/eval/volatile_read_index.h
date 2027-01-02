@@ -10,7 +10,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <set>
-#include <utility>
 #include <vector>
 
 #include "eval/declared_rect.h"
@@ -25,36 +24,23 @@ class VolatileReadIndex {
     if (by_sheet_.size() <= cell.sheet_id) {
       by_sheet_.resize(static_cast<std::size_t>(cell.sheet_id) + 1U);
     }
-    by_sheet_[cell.sheet_id].insert(key(cell.col, cell.row));
+    by_sheet_[cell.sheet_id].insert(member_key(cell.row, cell.col));
   }
 
   void erase(CellNodeId cell) {
     if (cell.sheet_id < by_sheet_.size()) {
-      by_sheet_[cell.sheet_id].erase(key(cell.col, cell.row));
+      by_sheet_[cell.sheet_id].erase(member_key(cell.row, cell.col));
     }
   }
 
   bool contains(CellNodeId cell) const {
-    return cell.sheet_id < by_sheet_.size() && by_sheet_[cell.sheet_id].count(key(cell.col, cell.row)) != 0U;
+    return cell.sheet_id < by_sheet_.size() && by_sheet_[cell.sheet_id].count(member_key(cell.row, cell.col)) != 0U;
   }
 
   /// True when a key lies inside `rect` on `sheet_id`.
   bool any_in(std::uint16_t sheet_id, const DeclaredRect& rect) const {
-    if (sheet_id >= by_sheet_.size()) {
-      return false;
-    }
-    const std::set<std::uint64_t>& keys = by_sheet_[sheet_id];
-    const std::uint64_t last = key(rect.col_last, rect.row_last);
-    auto it = keys.lower_bound(key(rect.col_first, rect.row_first));
-    while (it != keys.end() && *it <= last) {
-      const auto col = static_cast<std::uint32_t>(*it >> 32U);
-      const auto row = static_cast<std::uint32_t>(*it);
-      if (row >= rect.row_first && row <= rect.row_last) {
-        return true;
-      }
-      it = keys.lower_bound(key(row < rect.row_first ? col : col + 1U, rect.row_first));
-    }
-    return false;
+    const DependencyList::Box box{sheet_id, rect.row_first, rect.col_first, rect.row_last, rect.col_last};
+    return sheet_id < by_sheet_.size() && !DependencyList(&by_sheet_[sheet_id], box).empty();
   }
 
   template <typename Visit>
@@ -69,17 +55,9 @@ class VolatileReadIndex {
 
   /// Moves the keys of `relocation`'s sheet and drops the ones it removes.
   void rekey(const CellRelocation& relocation) {
-    if (relocation.sheet_id >= by_sheet_.size() || by_sheet_[relocation.sheet_id].empty()) {
-      return;
+    if (relocation.sheet_id < by_sheet_.size()) {
+      (void)relocate_member_keys(by_sheet_[relocation.sheet_id], relocation);
     }
-    std::set<std::uint64_t> moved;
-    for (const std::uint64_t k : by_sheet_[relocation.sheet_id]) {
-      CellNodeId cell{relocation.sheet_id, static_cast<std::uint32_t>(k), static_cast<std::uint32_t>(k >> 32U)};
-      if (relocation.relocate(cell)) {
-        moved.insert(key(cell.col, cell.row));
-      }
-    }
-    by_sheet_[relocation.sheet_id] = std::move(moved);
   }
 
   bool empty() const noexcept {
@@ -94,10 +72,6 @@ class VolatileReadIndex {
   void clear() noexcept { by_sheet_.clear(); }
 
  private:
-  static std::uint64_t key(std::uint32_t col, std::uint32_t row) noexcept {
-    return (static_cast<std::uint64_t>(col) << 32U) | row;
-  }
-
   std::vector<std::set<std::uint64_t>> by_sheet_;
 };
 
