@@ -249,6 +249,8 @@ class Pivot(_NoCopy):
     def __repr__(self) -> str:
         try:
             return f"Pivot(name={self.name!r})"
+        except MemoryError:
+            raise
         except FormulonError:
             return "Pivot(removed)"
 

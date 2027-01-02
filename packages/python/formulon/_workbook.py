@@ -1583,6 +1583,8 @@ def _pivot_worksheet_source_from(workbook: Workbook, d: Dict[str, Any]) -> Pivot
     if ref:
         try:
             parsed = workbook.parse_reference(ref)
+        except MemoryError:
+            raise
         except FormulonError:
             parsed = None
         if parsed is not None:
@@ -1701,6 +1703,8 @@ def _sparkline_range_text(
     if isinstance(value, str):
         try:
             ref = workbook.parse_reference(value.lstrip("="))
+        except MemoryError:
+            raise
         except FormulonError:
             return value
         if ref.sheet_name is not None and workbook._find_sheet(ref.sheet_name, path=label) is None:
@@ -1712,6 +1716,8 @@ def _parse_qualified_range(workbook: Workbook, text: str, sheet: int) -> Optiona
     """The :class:`SheetRect` a stored range text names (unqualified: on ``sheet``); ``None`` if it does not resolve."""
     try:
         ref = workbook.parse_reference(text.lstrip("="))
+    except MemoryError:
+        raise
     except FormulonError:
         return None
     if ref.sheet_name is None:
@@ -2382,8 +2388,8 @@ class Workbook(_NoCopy):
             OOXML or XLSB archive.
           SecurityError: when the file exceeds an engine ceiling; the error
             context's ``part=`` names it.
-          FormulonError: with code ``StatusCode.OUT_OF_MEMORY`` when memory runs out while the file is unpacked or
-            its XML is parsed.
+          OutOfMemoryError: when memory runs out while the file is unpacked or its XML is parsed, or the heap
+            cannot hold the workbook.
 
         Example::
 
@@ -2800,7 +2806,7 @@ class Workbook(_NoCopy):
         formula. The wheel always recalculates serially.
 
         Raises:
-          FormulonError: if calculation fails, with ``StatusCode.OUT_OF_MEMORY`` when memory runs out. Any
+          FormulonError: if calculation fails, an :class:`OutOfMemoryError` when memory runs out. Any
             calculation can raise it, one that a value read starts included. A calculation refused for lack of
             heap has ``part=heap`` in the error's ``context`` and computes nothing: dirty cells stay dirty, and
             a later calculation can succeed. What the same call calculated before it stays.
@@ -2827,7 +2833,7 @@ class Workbook(_NoCopy):
         ``CalcMode.AUTO_NO_TABLE`` call :meth:`recalc_data_tables` for them.
         If settling pending work fails, the call stops before marking every
         formula dirty for the full calculation, and so does a call refused
-        for lack of heap (``StatusCode.OUT_OF_MEMORY`` with ``part=heap`` in
+        for lack of heap (:class:`OutOfMemoryError` with ``part=heap`` in
         the error's ``context``).
 
         Example::
@@ -3006,7 +3012,7 @@ class Workbook(_NoCopy):
             ``StatusCode.IO_FEATURE_NOT_WRITABLE`` and writes nothing; the
             error's ``context`` names the feature as ``kind=`` and, for a
             sheet-scoped one, the sheet as ``sheet_index=``.
-          FormulonError: with code ``StatusCode.OUT_OF_MEMORY`` when memory runs out while the file is packed.
+          OutOfMemoryError: when memory runs out while the file is packed, or the heap cannot hold it.
           TypeError: when ``dest`` is none of the above, or ``format`` is a ``bool`` or not an integer.
           OSError: when writing ``dest`` fails.
 
@@ -4645,7 +4651,7 @@ class Workbook(_NoCopy):
             (``IO_RELATIONSHIP_BROKEN``), or holds a theme that cannot be parsed
             (``IO_XML_PARSE``).
           SecurityError: when the archive exceeds 64 MiB.
-          FormulonError: if calculation fails, with ``StatusCode.OUT_OF_MEMORY`` when memory runs out while the
+          FormulonError: if calculation fails, an :class:`OutOfMemoryError` when memory runs out while the
             package is unpacked or its XML is parsed, or with ``StatusCode.GRAPH_RECALC_REENTRANT`` when called
             from a calculation callback.
         """
@@ -4666,8 +4672,7 @@ class Workbook(_NoCopy):
         Raises:
           InvalidFileError: when the workbook's theme part cannot be parsed
             (``StatusCode.IO_XML_PARSE``).
-          FormulonError: with code ``StatusCode.OUT_OF_MEMORY`` when memory runs out while it is parsed or the
-            file is packed.
+          OutOfMemoryError: when memory runs out while the theme is parsed or the file is packed.
         """
         h = self._require()
         return _read_owned_buffer(LIB.fm_workbook_save_theme, h)

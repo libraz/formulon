@@ -81,6 +81,7 @@ __all__ = [
     "RecalcError",
     "SecurityError",
     "NotFoundError",
+    "OutOfMemoryError",
     "ParseError",
     "ParseErrorCode",
     "WorkbookClosedError",
@@ -566,8 +567,9 @@ class FormulonError(Exception):
     subclass yields that subclass (:class:`IndexOutOfRangeError`,
     :class:`InvalidArgumentError`, :class:`AlreadyExistsError`,
     :class:`FormulaSyntaxError`, :class:`InvalidFileError`, :class:`NotFoundError`,
-    :class:`WorkbookClosedError`), so ``except IndexError`` / ``except
-    ValueError`` / ``except KeyError`` also catch the matching failures. A
+    :class:`WorkbookClosedError`, :class:`OutOfMemoryError`), so ``except
+    IndexError`` / ``except ValueError`` / ``except KeyError`` / ``except
+    MemoryError`` also catch the matching failures. A
     status without one yields the class of its module range
     (:class:`EvaluationError`, :class:`FunctionError`, :class:`RecalcError`,
     :class:`IoError`, :class:`SecurityError`, :class:`BindingError`,
@@ -609,11 +611,14 @@ class FormulonError(Exception):
                 cls = NotFoundError
             elif code == StatusCode.BINDING_INVALID_HANDLE:
                 cls = WorkbookClosedError
+            elif code == StatusCode.OUT_OF_MEMORY:
+                cls = OutOfMemoryError
             elif code in _INVALID_FILE_CODES:
                 cls = InvalidFileError
             else:
                 cls = globals().get(range_class_name(int(code)), FormulonError)
-        return super().__new__(cls)
+        # Not super(): MemoryError.__new__ refuses a class whose first base is not MemoryError.
+        return Exception.__new__(cls)
 
     def __init__(
         self,
@@ -673,6 +678,18 @@ class IndexOutOfRangeError(FormulonError, IndexError):
 
 class WorkbookClosedError(FormulonError, ValueError):
     """The workbook was used after :meth:`~formulon.Workbook.close` (``BINDING_INVALID_HANDLE``)."""
+
+
+class OutOfMemoryError(FormulonError, MemoryError):
+    """The engine had no memory for the work (``StatusCode.OUT_OF_MEMORY``).
+
+    :attr:`context` has ``part=heap`` when the WebAssembly heap could not hold the work and ``part=xml`` when a
+    piece of XML could not be built; it can also be empty. The process and its workbooks stay usable. A refused
+    load returns no workbook, a refused save returns nothing and leaves the workbook as it was, and a refused
+    calculation leaves the dirty cells dirty. An edit whose context has ``edit=applied`` took effect before the
+    failure. After ``part=xml`` on an edit of several parts, some can still describe the workbook before it:
+    discard the workbook without saving it and load the original again.
+    """
 
 
 class EvaluationError(FormulonError):
@@ -2042,7 +2059,7 @@ class _WasmInstance:
         """Allocate ``size`` bytes in WASM memory; return the pointer.
 
         Raises:
-          MemoryError: when the WASM-side allocator returns NULL.
+          OutOfMemoryError: when the WASM-side allocator returns NULL.
         """
         if size <= 0:
             return 0
@@ -2050,7 +2067,11 @@ class _WasmInstance:
         with self._call_lock:
             ptr = self._call_or_poison(self._exports["malloc"], "malloc", size)
         if ptr == 0:
-            raise MemoryError(f"WASM malloc({size}) returned NULL")
+            raise FormulonError(
+                StatusCode.OUT_OF_MEMORY,
+                _call_message("not enough memory for the workbook"),
+                f"part=heap requested={size}",
+            )
         return ptr
 
     def free(self, ptr: int) -> None:

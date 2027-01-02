@@ -62,15 +62,19 @@
  *   * An entry that parses or packs a package part, or hands over a buffer the
  *     caller destroys, returns `FM_STATUS_OUT_OF_MEMORY` (4) when memory runs
  *     out. So does an entry that calculates, such as a recalc or a value read in
- *     an automatic mode. A
- *     calculation refused for lack of heap has `part=heap` in the context and
- *     computes nothing: dirty cells stay dirty and a later calculation can
- *     succeed. What the same call calculated before it stays. An edit that
+ *     an automatic mode. A WebAssembly build refuses a load, a save or a
+ *     calculation its heap cannot hold, with `part=heap requested=<bytes>` in
+ *     the context, keeping 32 MiB free; native builds never do. A refused load
+ *     gives no handle and a refused save leaves the workbook as it was. A
+ *     refused calculation computes nothing: dirty cells stay dirty and a later
+ *     calculation can succeed. What the same call calculated before it stays. An edit that
  *     rebuilds kept XML (a drawing, chart, slicer, theme, sparkline group, tab
  *     colour, print setting, protection, AutoFilter, x14 rule or the book views) does as
  *     well, with `part=xml` in the context: a part it had no memory to rebuild
  *     keeps its content. An edit of several parts can have changed the others; a
- *     counted one adds `edit=applied`.
+ *     counted one adds `edit=applied`. A part left behind that way can still
+ *     describe the workbook before the edit: discard the workbook without saving
+ *     it and load the original again.
  *
  * Counted edits: an entry whose documentation says `Counted edit` and that
  * changes a workbook with circular-reference state calculates after applying

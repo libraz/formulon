@@ -115,6 +115,8 @@ class Table(_NoCopy):
     def __repr__(self) -> str:
         try:
             h, sheet, index = self._locate()
+        except MemoryError:
+            raise
         except FormulonError:
             return "Table(removed)"
         return f"Table(sheet={sheet}, index={index}, name={self._name(h, sheet, index)!r})"

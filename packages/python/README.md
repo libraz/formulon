@@ -42,7 +42,7 @@ print(type(v).__name__, v.code.name)  # ExcelError DIV0
 
 Numbers come back as `float`, because every Excel number is a double: `6.0`, not `6`.
 
-Excel errors come back as `ExcelError` values; a host-side failure raises `FormulonError`. Its subclasses are `IndexOutOfRangeError`, `NotFoundError`, `AlreadyExistsError`, `InvalidArgumentError`, `FormulaSyntaxError`, `WorkbookClosedError`, `InvalidFileError` and one class per status range (`IoError`, `EvaluationError` and the others). See [Errors](https://formulon.libraz.net/compatibility/errors).
+Excel errors come back as `ExcelError` values; a host-side failure raises `FormulonError`. Its subclasses are `IndexOutOfRangeError`, `NotFoundError`, `AlreadyExistsError`, `InvalidArgumentError`, `FormulaSyntaxError`, `WorkbookClosedError`, `OutOfMemoryError`, `InvalidFileError` and one class per status range (`IoError`, `EvaluationError` and the others). See [Errors](https://formulon.libraz.net/compatibility/errors).
 
 ## Recalculate a workbook
 
@@ -104,6 +104,7 @@ with formulon.Workbook.create_default() as wb:
 - One WebAssembly instance serves the whole process, and calls into it are serialised, so threads do not run workbook code in parallel.
 - Memory the instance grew is not given back while the process lives.
 - The instance has a 32-bit address space.
+- Work the instance's heap cannot hold (a load, a save, a calculation) raises `OutOfMemoryError` with `part=heap` in `context`; 32 MiB is kept free. The process and its workbooks stay usable.
 - A trap makes every open workbook unusable; start a new process.
 - For parallel work, use `multiprocessing` and give each process its own workbooks.
 

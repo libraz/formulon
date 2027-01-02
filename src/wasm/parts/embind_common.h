@@ -39,6 +39,7 @@
 #include "c_api/binding_status.h"
 #include "c_api/formulon_c.h"
 #include "utils/a1_ref.h"
+#include "utils/heap_budget.h"
 
 namespace formulon {
 namespace wasm {
@@ -480,10 +481,15 @@ emscripten::val cell_rects_to_val(const fm_cell_rect_t* rects, std::size_t count
 /// inclusion in the pivotLayout `cells` array.
 emscripten::val pivot_cell_to_val(const fm_pivot_cell_info_t& cell);
 
+/// False, with the out-of-memory failure recorded, when the heap cannot hold `blocks` and the reserve. Asked before a
+/// block whose size a caller's array sets.
+bool heap_holds(const HeapBlocks& blocks);
+
 /// Copies a caller-supplied Uint8Array into `*out` through the JS try/catch
 /// boundary. A non-Uint8Array records a TypeError, and a throwing proxy or
-/// typed-array hook records its exception; both return false. A valid empty
-/// array returns true with `*out` empty.
+/// typed-array hook records its exception; both return false. So does an
+/// array the heap cannot hold. A valid empty array returns true with `*out`
+/// empty.
 bool val_to_bytes_checked(const emscripten::val& v, std::vector<uint8_t>* out);
 
 /// The pointer handed to the C ABI for a byte input: an empty vector has no data pointer, and a non-NULL one lets the

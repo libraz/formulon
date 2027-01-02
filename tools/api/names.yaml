@@ -16064,6 +16064,10 @@ entries:
     kind: typedef
     py: WorkbookClosedError
     surfaces: [py]
+  type.out_of_memory_error:
+    kind: typedef
+    py: OutOfMemoryError
+    surfaces: [py]
   record.blank_value:
     kind: record
     role: both

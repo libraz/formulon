@@ -149,6 +149,15 @@ class WasmTrapPoisoningTests(unittest.TestCase):
         self.assertEqual(other_calls, {"other": 0})
         self.assertEqual(caught.exception.code.name, "INTERNAL_ERROR")
 
+    def test_null_from_malloc_raises_out_of_memory(self) -> None:
+        instance, _calls = _fake_instance("malloc", 0)
+
+        with self.assertRaises(_c.OutOfMemoryError) as caught:
+            instance.alloc(64)
+        self.assertIsInstance(caught.exception, MemoryError)
+        self.assertEqual(caught.exception.code.name, "OUT_OF_MEMORY")
+        self.assertEqual(caught.exception.context, "part=heap requested=64")
+
     def test_trap_from_malloc_raises_formulon_error_not_memory_error(self) -> None:
         instance, _calls = _fake_instance("fm_workbook_recalc", 0)
         instance._exports["malloc"] = _TrappingExport("out of memory")

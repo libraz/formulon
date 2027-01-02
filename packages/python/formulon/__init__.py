@@ -26,7 +26,7 @@ Public API:
 Cell-level Excel errors (``#DIV/0!`` and friends) are values: an
 :class:`ExcelError` in a native read. Host-side failures (a closed workbook,
 an unreadable archive in ``Workbook.load``, a formula that does not parse,
-out of memory) raise :class:`FormulonError`.
+out of memory, as :class:`OutOfMemoryError`) raise :class:`FormulonError`.
 
 Numbers read back as ``float``: every Excel number is an IEEE double.
 
@@ -54,6 +54,7 @@ from ._c import (
     InvalidArgumentError,
     IoError,
     NotFoundError,
+    OutOfMemoryError,
     ParseError,
     ParseErrorCode,
     PivotError,
@@ -530,6 +531,7 @@ for _exception in (
     NotFoundError,
     IndexOutOfRangeError,
     WorkbookClosedError,
+    OutOfMemoryError,
     InvalidFileError,
     BindingError,
     EvaluationError,
@@ -809,6 +811,7 @@ __all__ = [
     "NumberFormat",
     "OMITTED",
     "Omitted",
+    "OutOfMemoryError",
     "PageOrder",
     "PaperSize",
     "PhoneticAlignment",

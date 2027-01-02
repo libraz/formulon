@@ -146,6 +146,10 @@ void JsWorkbook::setCellBlock(uint32_t sheet, emscripten::val range, emscripten:
   if (!reader.ok()) {
     return;
   }
+  if (count != 0U &&
+      !heap_holds({std::uint64_t{count} * sizeof(std::string), std::uint64_t{count} * sizeof(fm_cell_entry_t)})) {
+    return;
+  }
   // One string per entry, sized up front so no `c_str()` moves: the formula, or the text value.
   std::vector<std::string> strings(count);
   std::vector<fm_cell_entry_t> entries(count);

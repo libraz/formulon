@@ -262,6 +262,15 @@ export interface ParseError {
  *  conditional-format or validation formula, a table column formula, a pivot calculated field or item, or
  *  `parseReference`. For a record argument `context` names the field by its public path (`field=validation.formula2`).
  *
+ *  The WebAssembly package refuses work its heap cannot hold with `StatusCode.OutOfMemory` and `part=heap` in
+ *  `context`, instead of aborting: a load, a save, a calculation, a byte input, a block of cells or the values of
+ *  `getCollationClasses`. It keeps 32 MiB of heap free, so a small request is refused too when less than that is
+ *  left. `part=xml` means a piece of XML could not be built. The module and its workbooks stay usable: a refused
+ *  load returns no workbook, a refused save leaves the workbook as it was, and a refused calculation leaves the
+ *  dirty cells dirty. With `edit=applied` the edit took effect before the failure. After `part=xml` on an edit of
+ *  several parts, some can still describe the workbook before it: discard the workbook without saving it and load
+ *  the original again. The native package does not refuse for lack of heap.
+ *
  *  `instanceof FormulonError` holds for the class imported from the same package that threw it. Code that
  *  may see errors from both `@libraz/formulon` and `@libraz/formulon-native` should test
  *  `e.name === 'FormulonError'`. */

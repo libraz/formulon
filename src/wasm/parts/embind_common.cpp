@@ -831,6 +831,14 @@ const std::string& JsNarrowNumericReader::message() const {
   return message_;
 }
 
+bool heap_holds(const HeapBlocks& blocks) {
+  const auto room = check_heap(blocks);
+  if (!room) {
+    record_binding_failure(FM_STATUS_OUT_OF_MEMORY, room.error().message().c_str(), room.error().context().c_str());
+  }
+  return static_cast<bool>(room);
+}
+
 bool val_to_bytes_checked(const emscripten::val& v, std::vector<uint8_t>* out) {
   out->clear();
   int32_t completed = 0;
@@ -850,10 +858,13 @@ bool val_to_bytes_checked(const emscripten::val& v, std::vector<uint8_t>* out) {
   if (!reader.ok()) {
     return false;
   }
-  out->resize(length);
   if (length == 0U) {
     return true;
   }
+  if (!heap_holds({length})) {
+    return false;
+  }
+  out->resize(length);
   uint32_t written = 0;
   const int32_t copied =
       fm_wasm_copy_safe_bytes(snapshot.as_handle(), reinterpret_cast<uintptr_t>(out->data()), length, &written);

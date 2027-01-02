@@ -17,6 +17,7 @@ import pathlib
 import pickle
 import tempfile
 import unittest
+from unittest import mock
 
 import _chart_input
 
@@ -31,6 +32,7 @@ from formulon import (
     IndexOutOfRangeError,
     InvalidArgumentError,
     NotFoundError,
+    OutOfMemoryError,
     PivotInput,
     Sheet,
     SheetSelectionInput,
@@ -42,6 +44,7 @@ from formulon import (
     Workbook,
     WorkbookClosedError,
     WorkbookFormat,
+    _workbook,
 )
 
 # A local-file-header signature followed by zeros: not a readable ZIP.
@@ -61,8 +64,27 @@ class ExceptionClassTests(unittest.TestCase):
         self.assertTrue(issubclass(NotFoundError, LookupError))
         self.assertTrue(issubclass(IndexOutOfRangeError, LookupError))
 
+    def test_out_of_memory_is_a_memory_error(self) -> None:
+        self.assertTrue(issubclass(OutOfMemoryError, FormulonError))
+        self.assertTrue(issubclass(OutOfMemoryError, MemoryError))
+        for error in (
+            FormulonError(StatusCode.OUT_OF_MEMORY, "no room", "part=heap"),
+            OutOfMemoryError(StatusCode.OUT_OF_MEMORY, "no room", "part=heap"),
+        ):
+            self.assertIs(type(error), OutOfMemoryError)
+            self.assertEqual(error.code, StatusCode.OUT_OF_MEMORY)
+            self.assertEqual(error.context, "part=heap")
+            self.assertEqual(str(error), "[OUT_OF_MEMORY] no room")
+
+    def test_out_of_memory_is_not_read_as_an_absent_range(self) -> None:
+        with Workbook.create_default() as wb:
+            failure = FormulonError(StatusCode.OUT_OF_MEMORY, "no room")
+            with mock.patch.object(Workbook, "parse_reference", side_effect=failure):
+                with self.assertRaises(OutOfMemoryError):
+                    _workbook._parse_qualified_range(wb, "Sheet1!A1", 0)
+
     def test_package_exports(self) -> None:
-        for name in ("ExcelError", "IndexOutOfRangeError", "WorkbookClosedError", "Sheet"):
+        for name in ("ExcelError", "IndexOutOfRangeError", "OutOfMemoryError", "WorkbookClosedError", "Sheet"):
             self.assertIn(name, formulon.__all__)
 
     def test_sheet_index_out_of_range_is_index_error(self) -> None:
