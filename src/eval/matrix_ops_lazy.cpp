@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <numeric>
 #include <utility>
 #include <vector>
 
@@ -160,11 +161,16 @@ namespace {
 /// In-place LU decomposition with partial pivoting. `m` is a row-major
 /// `n x n` buffer; on return `m` holds L (below diagonal) and U (on/above)
 /// merged in the standard packed form. `*sign` is multiplied by `-1` for
-/// each row swap. Returns `true` on success; `false` if the matrix is
+/// each row swap, and `source_row` (nullable) receives the input row each
+/// row of `m` came from. Returns `true` on success; `false` if the matrix is
 /// numerically singular (zero pivot encountered) — in which case `m` is
 /// in an indeterminate state and the caller should treat the result as
 /// the singular case (determinant = 0; inverse = `#NUM!`).
-bool lu_decompose(std::vector<double>& m, std::uint32_t n, double* sign) {
+bool lu_decompose(std::vector<double>& m, std::uint32_t n, double* sign, std::vector<std::uint32_t>* source_row) {
+  if (source_row != nullptr) {
+    source_row->resize(n);
+    std::iota(source_row->begin(), source_row->end(), 0U);
+  }
   for (std::uint32_t k = 0; k < n; ++k) {
     // Partial pivot: find the row in column k (at or below the diagonal)
     // with the largest absolute value, and swap it into row k. This is
@@ -190,6 +196,9 @@ bool lu_decompose(std::vector<double>& m, std::uint32_t n, double* sign) {
         m[b] = tmp;
       }
       *sign = -*sign;
+      if (source_row != nullptr) {
+        std::swap((*source_row)[k], (*source_row)[pivot]);
+      }
     }
     // Eliminate column k below the diagonal. The multiplier `f` is stored
     // in m[r,k] (the L-half of the LU layout); the U-half overwrite
@@ -208,7 +217,7 @@ bool lu_decompose(std::vector<double>& m, std::uint32_t n, double* sign) {
 
 // Resolves the single square-matrix argument MDETERM and MINVERSE both
 // take, into a row-major `n x n` buffer. An error cell comes first, then a
-// non-square or degenerate (0x0) input is `#VALUE!`, as Mac Excel orders both.
+// non-square input is `#VALUE!`, as Mac Excel orders both.
 //
 // Returns `false` with the propagating error in `*out_err`.
 bool resolve_square_matrix(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
@@ -233,13 +242,6 @@ bool resolve_square_matrix(const parser::AstNode& call, Arena& arena, const Func
   if (!coerce_matrix(*arr, *out_matrix, *out_err)) {
     return false;
   }
-  // A 0x0 matrix can only arise via `eval_node_as_array` returning a 1x1
-  // wrapper; `rows` is always >= 1 here. Guard explicitly anyway so a
-  // degenerate input is `#VALUE!` rather than an empty decomposition.
-  if (arr->rows == 0U) {
-    *out_err = Value::error(ErrorCode::Value);
-    return false;
-  }
   *out_n = arr->rows;
   return true;
 }
@@ -256,7 +258,7 @@ Value eval_mdeterm_lazy(const parser::AstNode& call, Arena& arena, const Functio
   }
 
   double sign = 1.0;
-  if (!lu_decompose(m, n, &sign)) {
+  if (!lu_decompose(m, n, &sign, nullptr)) {
     // Singular matrix -> determinant is exactly 0. (Mac Excel returns
     // 0 here rather than #NUM!.)
     return Value::number(0.0);
@@ -286,46 +288,16 @@ Value eval_minverse_lazy(const parser::AstNode& call, Arena& arena, const Functi
     return Value::error(ErrorCode::Num);
   }
 
-  // LU decomposition with partial pivoting (the first row holding the largest
-  // |a[i][k]| becomes the pivot row; whole rows are swapped), then one
-  // permuted unit column at a time is solved by row-oriented forward and
+  // One permuted unit column at a time is solved by row-oriented forward and
   // backward substitution, accumulating `acc - a * y` for k ascending and
   // dividing by the diagonal last. A zero pivot is singular (#NUM!).
   const std::size_t un = n;
-  std::vector<double> a = std::move(m);
-  std::vector<std::uint32_t> source_row(n);
-  for (std::uint32_t r = 0; r < n; ++r) {
-    source_row[r] = r;
+  double sign = 1.0;
+  std::vector<std::uint32_t> source_row;
+  if (!lu_decompose(m, n, &sign, &source_row)) {
+    return Value::error(ErrorCode::Num);
   }
-  for (std::uint32_t k = 0; k < n; ++k) {
-    std::uint32_t pivot = k;
-    double pivot_abs = std::fabs(a[k * un + k]);
-    for (std::uint32_t r = k + 1U; r < n; ++r) {
-      const double v = std::fabs(a[r * un + k]);
-      if (v > pivot_abs) {
-        pivot_abs = v;
-        pivot = r;
-      }
-    }
-    if (pivot != k) {
-      for (std::uint32_t c = 0; c < n; ++c) {
-        std::swap(a[k * un + c], a[pivot * un + c]);
-      }
-      std::swap(source_row[k], source_row[pivot]);
-    }
-    const double diagonal = a[k * un + k];
-    if (diagonal == 0.0) {
-      return Value::error(ErrorCode::Num);
-    }
-    for (std::uint32_t i = k + 1U; i < n; ++i) {
-      a[i * un + k] = a[i * un + k] / diagonal;
-      const double factor = a[i * un + k];
-      for (std::uint32_t j = k + 1U; j < n; ++j) {
-        const double product = factor * a[k * un + j];
-        a[i * un + j] = a[i * un + j] - product;
-      }
-    }
-  }
+  const std::vector<double>& a = m;
   std::vector<double> inverse(un * un, 0.0);
   std::vector<double> y(un);
   for (std::uint32_t col = 0; col < n; ++col) {
