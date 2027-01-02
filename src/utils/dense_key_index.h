@@ -27,8 +27,9 @@ class DenseKeyIndex {
     Rehash(expected);
   }
 
-  /// The id of `key`, numbering it next when new.
-  std::uint32_t intern(std::uint64_t key) {
+  /// The id of `key`, numbering it next when new. Kept out of line: every walk marks through it, and a copy in each
+  /// caller costs about 400 bytes.
+  [[gnu::noinline]] std::uint32_t intern(std::uint64_t key) {
     if (2U * (keys_.size() + 1U) > slots_.size()) {
       Rehash(keys_.size() + 1U);
     }
