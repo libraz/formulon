@@ -179,8 +179,8 @@ const char* translate_specifier(std::string_view word, ExcelLocale locale, bool 
   return nullptr;
 }
 
-// Records that `out[out_begin, out.size())` was written for `f[in_begin,
-// in_end)`, merging a verbatim piece into the verbatim piece it continues.
+}  // namespace
+
 void record_span(std::vector<FormulaSourceSpan>* spans, std::string_view f, std::size_t in_begin, std::size_t in_end,
                  const std::string& out, std::size_t out_begin) {
   if (spans == nullptr || (in_begin == in_end && out_begin == out.size())) {
@@ -195,6 +195,8 @@ void record_span(std::vector<FormulaSourceSpan>* spans, std::string_view f, std:
   }
   spans->push_back(FormulaSourceSpan{out_begin, out.size(), in_begin, in_end, verbatim});
 }
+
+namespace {
 
 // Rewrites the bracket group opening at `begin` (a `[`) into `out` and returns
 // the offset past its closing `]`. A `'` escapes the next byte; the separator

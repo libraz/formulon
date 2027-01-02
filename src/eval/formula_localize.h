@@ -89,6 +89,12 @@ struct FormulaSourceSpan {
   bool verbatim = false;
 };
 
+/// Records in `spans` (nothing when null) that `out[out_begin, out.size())` was
+/// written for `f[in_begin, in_end)`, merging a verbatim piece into the verbatim
+/// piece it continues. A piece empty on both sides is not recorded.
+void record_span(std::vector<FormulaSourceSpan>* spans, std::string_view f, std::size_t in_begin, std::size_t in_end,
+                 const std::string& out, std::size_t out_begin);
+
 /// A rewritten formula with the map from its text back to the input text.
 /// `spans` are ascending and tile `text`.
 struct MappedFormulaText {

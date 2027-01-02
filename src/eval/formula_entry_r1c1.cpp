@@ -254,14 +254,7 @@ class R1C1Rewriter {
   void put(std::size_t begin, std::size_t end, std::string_view piece) {
     const std::size_t out_begin = out_.text.size();
     out_.text.append(piece);
-    const bool verbatim = piece == text_.substr(begin, end - begin);
-    std::vector<FormulaSourceSpan>& spans = out_.spans;
-    if (verbatim && !spans.empty() && spans.back().verbatim && spans.back().in_end == begin) {
-      spans.back().in_end = end;
-      spans.back().out_end = out_.text.size();
-      return;
-    }
-    spans.push_back(FormulaSourceSpan{out_begin, out_.text.size(), begin, end, verbatim});
+    record_span(&out_.spans, text_, begin, end, out_.text, out_begin);
   }
 
   void copy(std::size_t begin, std::size_t end) { put(begin, end, text_.substr(begin, end - begin)); }
