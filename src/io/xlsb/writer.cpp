@@ -79,6 +79,7 @@
 #include "io/xlsb/web_publish_records.h"
 #include "io/xlsb/workbook_bin_writer.h"
 #include "io/xlsb/workbook_props_records.h"
+#include "io/xml_utils.h"
 #include "miniz.h"
 #include "parser/ast.h"
 #include "passthrough_part.h"
@@ -358,9 +359,7 @@ XlsbEmission DxfStreams(const Workbook& wb, std::vector<std::vector<std::uint8_t
   return emission;
 }
 
-}  // namespace
-
-Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook) {
+Expected<XlsbWriteResult, Error> WriteXlsbPackage(const Workbook& workbook) {
   const std::size_t sheet_count = workbook.sheet_count();
   if (sheet_count == 0) {
     return make_error(FormulonErrorCode::kInvalidArgument, "Workbook has zero sheets", kWriteXlsbContext);
@@ -821,6 +820,12 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   diagnostics.downgraded_formula_count = downgraded_formula_count;
   SettleDroppedRelationships(diagnostics);
   return XlsbWriteResult{std::move(bytes), diagnostics};
+}
+
+}  // namespace
+
+Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook) {
+  return with_xml_memory([&] { return WriteXlsbPackage(workbook); });
 }
 
 Expected<std::vector<std::uint8_t>, Error> write_xlsb(const Workbook& workbook) {

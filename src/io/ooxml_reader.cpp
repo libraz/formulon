@@ -816,7 +816,7 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
 }
 
 Expected<OoxmlReadResult, Error> read_ooxml(ByteSpan bytes, const ReadOptions& options) {
-  return ReadOoxmlWithThreshold(bytes, kSaxThresholdBytes, options);
+  return with_xml_memory([&] { return ReadOoxmlWithThreshold(bytes, kSaxThresholdBytes, options); });
 }
 
 namespace internal {

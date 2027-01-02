@@ -290,9 +290,7 @@ std::uint32_t FindDynamicArrayCellMetadataIndex(const std::vector<PassthroughPar
   return 0U;
 }
 
-}  // namespace
-
-Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
+Expected<OoxmlWriteResult, Error> WriteOoxmlPackage(const Workbook& wb) {
   WriteDiagnostics diagnostics;
   const std::size_t sheet_count = wb.sheet_count();
   if (sheet_count == 0) {
@@ -703,6 +701,12 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
   ASSIGN_OR_RETURN(auto bytes_or, FinalizeArchive(writer, "context=write_ooxml"));
   SettleDroppedRelationships(diagnostics);
   return OoxmlWriteResult{std::move(bytes_or), diagnostics};
+}
+
+}  // namespace
+
+Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
+  return with_xml_memory([&] { return WriteOoxmlPackage(wb); });
 }
 
 Expected<std::vector<std::uint8_t>, Error> write_ooxml(const Workbook& wb) {

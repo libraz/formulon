@@ -141,8 +141,11 @@ void RemoveExtsByUri(std::string& ext_lst, std::string_view uri) {
     return;
   }
   pugi::xml_document document;
-  [[maybe_unused]] const pugi::xml_parse_result parsed =
+  const pugi::xml_parse_result parsed =
       document.load_buffer(ext_lst.data(), ext_lst.size(), pugi::parse_default, pugi::encoding_utf8);
+  if (parsed.status == pugi::status_out_of_memory) {
+    return;  // The save asks `check_xml_memory` and fails.
+  }
   const pugi::xml_node root = document.document_element();
   assert(parsed && root && local_name(root) == "extLst");
   std::vector<std::pair<std::size_t, std::size_t>> ranges;

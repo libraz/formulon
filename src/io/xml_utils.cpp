@@ -32,6 +32,23 @@ namespace io {
 
 namespace {
 
+// Whether an XML allocation failed since the thread's current call began.
+thread_local bool g_xml_allocation_failed = false;
+
+void* AllocateXml(std::size_t size) {
+  void* block = std::malloc(size);
+  if (block == nullptr) {
+    note_failed_xml_allocation();
+  }
+  return block;
+}
+
+// pugixml's allocator is process-wide, so it is set before any thread can parse.
+[[maybe_unused]] const bool g_xml_allocator_set = [] {
+  pugi::set_memory_management_functions(AllocateXml, [](void* block) { std::free(block); });
+  return true;
+}();
+
 void AppendAttrOpen(std::string& out, std::string_view name) {
   out.push_back(' ');
   out.append(name.data(), name.size());
@@ -39,6 +56,21 @@ void AppendAttrOpen(std::string& out, std::string_view name) {
 }
 
 }  // namespace
+
+void note_failed_xml_allocation() noexcept {
+  g_xml_allocation_failed = true;
+}
+
+void begin_xml_call() noexcept {
+  g_xml_allocation_failed = false;
+}
+
+Expected<void, Error> check_xml_memory() {
+  if (!g_xml_allocation_failed) {
+    return Expected<void, Error>::Ok();
+  }
+  return make_error(FormulonErrorCode::kOutOfMemory, "out of memory while reading or building XML", "part=xml");
+}
 
 void append_xml_attr(std::string& out, std::string_view name, std::string_view value) {
   AppendAttrOpen(out, name);

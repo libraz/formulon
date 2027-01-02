@@ -66,6 +66,7 @@
 #include "io/xlsb/table_records.h"
 #include "io/xlsb/user_book_views.h"
 #include "io/xlsb/workbook_bin_reader.h"
+#include "io/xml_utils.h"
 #include "io/zip_reader.h"
 #include "parser/ast.h"
 #include "passthrough_part.h"
@@ -518,9 +519,7 @@ Expected<std::vector<std::string>, Error> LoadSheetDependentParts(
   return dropped_tables;
 }
 
-}  // namespace
-
-Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& options) {
+Expected<XlsbReadResult, Error> ReadXlsbPackage(ByteSpan bytes, const ReadOptions& options) {
   ZipReader zip;
   if (auto open_result = zip.open(bytes); !open_result) {
     return std::move(open_result.error());
@@ -762,6 +761,12 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
       dropped_record_count,
       table_diagnostics.skipped_feature_count + skipped_feature_count + workbook_info.skipped_feature_count};
   return result;
+}
+
+}  // namespace
+
+Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& options) {
+  return with_xml_memory([&] { return ReadXlsbPackage(bytes, options); });
 }
 
 }  // namespace xlsb

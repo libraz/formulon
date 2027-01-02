@@ -30,6 +30,7 @@
 #include "utils/expected.h"
 #include "utils/formula_text.h"
 #include "utils/number_text.h"
+#include "utils/status_macros.h"
 
 namespace formulon {
 namespace io {
@@ -441,6 +442,23 @@ void capture_unknown_children(const pugi::xml_node& parent, std::initializer_lis
 
 /// The status of a failed `parse`: `kOutOfMemory` when pugixml got no memory, else `kIoXmlParse`.
 FormulonErrorCode xml_parse_error_code(const pugi::xml_parse_result& parse) noexcept;
+
+/// Records a failed XML allocation of this thread; pugixml's allocator calls it, which a test may replace.
+void note_failed_xml_allocation() noexcept;
+/// Starts a call of this thread whose XML allocations `check_xml_memory` judges; an earlier failure is not charged.
+void begin_xml_call() noexcept;
+/// `kOutOfMemory` when an XML allocation failed since the call began: pugixml leaves out a node it has no memory for
+/// without an error, so a document read or built since may miss content.
+Expected<void, Error> check_xml_memory();
+
+/// The result of `call`, or the refusal of `check_xml_memory`.
+template <typename Call>
+auto with_xml_memory(const Call& call) -> decltype(call()) {
+  begin_xml_call();
+  auto result = call();
+  RETURN_IF_ERROR(check_xml_memory());
+  return result;
+}
 
 /// Parses a UTF-8 OOXML part body into `doc`. On failure returns an
 /// error (`xml_parse_error_code`) whose context records `<reader_module>` and
