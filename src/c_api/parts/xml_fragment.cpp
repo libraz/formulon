@@ -61,6 +61,9 @@ FragmentValidation validate_single_element_fragment(std::string_view fragment, s
     return Refuse("pugixml=wrong_root " + quoted_context("name", root.name()) +
                   " expected=" + std::string(expected_name));
   }
+  if (!io::check_xml_memory()) {
+    return Refuse("pugixml=out_of_memory");
+  }
   FragmentValidation ok{true, "pugixml=ok top_level_elements=1", {}};
   if (respell) {
     io::append_raw_xml(ok.canonical, root);

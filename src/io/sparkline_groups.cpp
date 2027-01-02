@@ -377,6 +377,12 @@ Expected<pugi::xml_node, Error> group_at(pugi::xml_document& doc, const std::str
   return groups[index];
 }
 
+// Stores the edited list, unless an XML allocation failed since the call began.
+Expected<void, Error> store_edited_list(std::string& ext_lst_xml, const pugi::xml_document& doc) {
+  store_root_xml(ext_lst_xml, doc);
+  return check_xml_memory();
+}
+
 }  // namespace
 
 bool is_sparkline_source(std::string_view text) {
@@ -487,8 +493,7 @@ Expected<void, Error> add_sparkline_group(std::string& ext_lst_xml, const Sparkl
     node.append_attribute("xr2:uid").set_value(group.uid.c_str());
   }
   apply_items(node, group.items);
-  store_root_xml(ext_lst_xml, doc);
-  return Expected<void, Error>::Ok();
+  return store_edited_list(ext_lst_xml, doc);
 }
 
 Expected<void, Error> update_sparkline_group(std::string& ext_lst_xml, std::size_t index, const SparklineGroup& group) {
@@ -499,8 +504,7 @@ Expected<void, Error> update_sparkline_group(std::string& ext_lst_xml, std::size
     RETURN_IF_ERROR(validate_date_axis(group.date_axis_ref));
   }
   apply_group(node, group);
-  store_root_xml(ext_lst_xml, doc);
-  return Expected<void, Error>::Ok();
+  return store_edited_list(ext_lst_xml, doc);
 }
 
 Expected<void, Error> set_group_sparklines(std::string& ext_lst_xml, std::size_t index,
@@ -509,8 +513,7 @@ Expected<void, Error> set_group_sparklines(std::string& ext_lst_xml, std::size_t
   pugi::xml_document doc;
   ASSIGN_OR_RETURN(pugi::xml_node node, group_at(doc, ext_lst_xml, index));
   apply_items(node, items);
-  store_root_xml(ext_lst_xml, doc);
-  return Expected<void, Error>::Ok();
+  return store_edited_list(ext_lst_xml, doc);
 }
 
 Expected<void, Error> remove_sparkline_group(std::string& ext_lst_xml, std::size_t index) {
@@ -522,14 +525,12 @@ Expected<void, Error> remove_sparkline_group(std::string& ext_lst_xml, std::size
     pugi::xml_node parent = doomed.parent();
     parent.remove_child(doomed);
     if (has_element_child(parent)) {
-      store_root_xml(ext_lst_xml, doc);
-      return Expected<void, Error>::Ok();
+      return store_edited_list(ext_lst_xml, doc);
     }
     doomed = parent;
   }
   doc.document_element().remove_child(doomed);
-  store_root_xml(ext_lst_xml, doc);
-  return Expected<void, Error>::Ok();
+  return store_edited_list(ext_lst_xml, doc);
 }
 
 Expected<std::uint32_t, Error> add_sheet_sparkline_group(Workbook& wb, std::size_t sheet, const SparklineGroup& group) {
@@ -539,8 +540,11 @@ Expected<std::uint32_t, Error> add_sheet_sparkline_group(Workbook& wb, std::size
   Sheet& target = wb.sheet(sheet);
   std::string xml = target.ext_lst_xml();
   RETURN_IF_ERROR(add_sparkline_group(xml, group));
+  // Counted before the text is stored: a parse without memory reads no group.
+  const std::size_t count = read_sparkline_groups(xml).size();
+  RETURN_IF_ERROR(check_xml_memory());
+  const std::size_t index = count - 1U;
   target.set_ext_lst_xml(std::move(xml));
-  const std::size_t index = read_sparkline_groups(target.ext_lst_xml()).size() - 1U;
   std::vector<RuntimeId>& ids = target.sparkline_group_ids();
   ids.resize(index + 1U);
   ids[index].assign(wb.allocate_runtime_id());

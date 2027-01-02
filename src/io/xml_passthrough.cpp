@@ -239,9 +239,13 @@ std::string raw_xml(const pugi::xml_node& node) {
   return out;
 }
 
+std::string kept_xml(const pugi::xml_node& node, std::string_view held) {
+  return check_xml_memory() ? raw_xml(node) : std::string(held);
+}
+
 void store_root_xml(std::string& xml, const pugi::xml_document& doc) {
   const pugi::xml_node root = doc.document_element();
-  xml = has_element_child(root) ? raw_xml(root) : std::string();
+  xml = kept_xml(has_element_child(root) ? root : pugi::xml_node(), xml);
 }
 
 bool has_only_attrs(const pugi::xml_node& node, const std::string_view* known, std::size_t count) {

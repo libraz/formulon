@@ -202,6 +202,12 @@ bool remap_ext_lst_sqrefs(std::string& xml, SqrefRemap remap, const SparklineClo
   if (changed) {
     store_root_xml(xml, doc);
   }
+  if (!check_xml_memory()) {  // the text stays, and its groups with it
+    if (removed_groups != nullptr) {
+      removed_groups->clear();
+    }
+    return false;
+  }
   return changed;
 }
 

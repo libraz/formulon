@@ -65,8 +65,8 @@ std::int64_t renumber_cf_priorities(Workbook& wb, std::size_t sheet_index, const
   const auto retained_number = [&](std::int64_t priority) { return number(retained(priority)); };
   if (x14.has_value()) {
     std::optional<std::string> xml = io::remap_x14_cf_priorities(sheet.ext_lst_xml(), retained_number);
-    assert(xml.has_value());
-    if (*xml != sheet.ext_lst_xml()) {
+    // Absent only when the list, read above, got no memory to be parsed again.
+    if (xml.has_value() && *xml != sheet.ext_lst_xml()) {
       sheet.set_ext_lst_xml(std::move(*xml));
     }
   }

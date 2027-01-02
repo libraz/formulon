@@ -370,7 +370,7 @@ void add_ext_entry(std::string& xml, const char* skeleton, const std::string& en
     list = ext.append_copy(want.first_child());
   }
   list.append_buffer(entry.data(), entry.size());
-  xml = io::raw_xml(root);
+  xml = io::kept_xml(root, xml);
 }
 
 // Drops the element naming relationship `rid` from the `<extLst>` text `xml`, with the parents it empties.
@@ -391,12 +391,12 @@ void drop_ext_entry(std::string& xml, std::string_view rid) {
       doomed = parent;
     }
     if (!doomed) {
-      xml = io::raw_xml(root);
+      xml = io::kept_xml(root, xml);
       return;
     }
   }
   root.remove_child(doomed);
-  xml = io::has_element_child(root) ? io::raw_xml(root) : std::string();
+  io::store_root_xml(xml, doc);
 }
 
 // Removes the relationship to `path` from `rels` and returns its id.
@@ -422,7 +422,7 @@ void link_part(std::vector<UnknownRelationship>& rels, std::string& ext, std::st
   add_ext_entry(ext, skeleton, std::string("<") + tag + " r:id=\"" + rid + "\"/>");
 }
 
-// True when a slicer part of any sheet still names cache `name`.
+// True when a slicer part of any sheet still names cache `name`, or when memory ran out and none could be ruled out.
 bool cache_in_use(const Workbook& wb, std::string_view name) {
   for (const PassthroughPart& part : wb.passthrough_parts()) {
     pugi::xml_document doc;
@@ -433,7 +433,7 @@ bool cache_in_use(const Workbook& wb, std::string_view name) {
       return true;
     }
   }
-  return false;
+  return !io::check_xml_memory();
 }
 
 // `base`, then `base<sep>1`, `base<sep>2`... until it collides with no name in `taken`
@@ -617,6 +617,16 @@ Expected<std::uint32_t, Error> add_slicer(Workbook& wb, std::size_t sheet, std::
   apply_cache(table_cache, spec);
 
   const std::string cache_path = drawing_edit::unused_part_path(wb, "xl/slicerCaches/slicerCache", "xml");
+  std::vector<UnknownRelationship> new_sheet_rels = sheet_rels;
+  std::string sheet_ext = wb.sheet(sheet).ext_lst_xml();
+  if (fresh_slicers) {
+    link_part(new_sheet_rels, sheet_ext, kRelSlicer, slicers_path, kSheetExt, "x14:slicer");
+  }
+  std::vector<UnknownRelationship> book_rels = wb.unknown_workbook_rels();
+  std::string book_ext = wb.workbook_ext_lst_xml();
+  link_part(book_rels, book_ext, kRelCache, cache_path, kBookExt, "x14:slicerCache");
+  // Asked before a part is stored: an entry that could not be built would leave its relationship unnamed.
+  RETURN_IF_ERROR(io::check_xml_memory());
   RETURN_IF_ERROR(drawing_edit::write_part_dom(wb, cache_path, "application/vnd.ms-excel.slicerCache+xml", cache));
   RETURN_IF_ERROR(drawing_edit::write_part_dom(wb, slicers_path, "application/vnd.ms-excel.slicer+xml", slicers));
   RETURN_IF_ERROR(drawing_edit::write_part_dom(wb, drawing_path, chart_ns::kCtDrawing, drawing));
@@ -624,17 +634,11 @@ Expected<std::uint32_t, Error> add_slicer(Workbook& wb, std::size_t sheet, std::
     wb.sheet(sheet).set_drawing_rel_target(drawing_path);
   }
   if (fresh_slicers) {
-    std::vector<UnknownRelationship> rels = wb.sheet(sheet).unknown_relationships();
-    std::string ext = wb.sheet(sheet).ext_lst_xml();
-    link_part(rels, ext, kRelSlicer, slicers_path, kSheetExt, "x14:slicer");
-    wb.sheet(sheet).set_unknown_relationships(std::move(rels));
-    wb.sheet(sheet).set_ext_lst_xml(std::move(ext));
+    wb.sheet(sheet).set_unknown_relationships(std::move(new_sheet_rels));
+    wb.sheet(sheet).set_ext_lst_xml(std::move(sheet_ext));
   }
-  std::vector<UnknownRelationship> rels = wb.unknown_workbook_rels();
-  std::string ext = wb.workbook_ext_lst_xml();
-  link_part(rels, ext, kRelCache, cache_path, kBookExt, "x14:slicerCache");
-  wb.set_unknown_workbook_rels(std::move(rels));
-  wb.set_workbook_ext_lst_xml(std::move(ext));
+  wb.set_unknown_workbook_rels(std::move(book_rels));
+  wb.set_workbook_ext_lst_xml(std::move(book_ext));
   RETURN_IF_ERROR(wb.set_defined_name(cache_name, "#N/A"));
   return frame_id;
 }
@@ -717,12 +721,16 @@ Expected<void, Error> update_slicer(Workbook& wb, std::size_t sheet, std::uint32
 namespace {
 
 // Removes the part at `path` together with the relationship and extension entry that reach it, from the sheet
-// (`sheet` given) or the workbook, and then the part itself.
-void drop_linked_part(Workbook& wb, const std::size_t* sheet, const std::string& path) {
+// (`sheet` given) or the workbook, and then the part itself. All three stay, and
+// false returns, when the entry could not be taken out.
+bool drop_linked_part(Workbook& wb, const std::size_t* sheet, const std::string& path) {
   std::vector<UnknownRelationship> rels =
       sheet != nullptr ? wb.sheet(*sheet).unknown_relationships() : wb.unknown_workbook_rels();
   std::string ext = sheet != nullptr ? wb.sheet(*sheet).ext_lst_xml() : wb.workbook_ext_lst_xml();
   drop_ext_entry(ext, detach(rels, path));
+  if (!io::check_xml_memory()) {
+    return false;
+  }
   if (sheet != nullptr) {
     wb.sheet(*sheet).set_unknown_relationships(std::move(rels));
     wb.sheet(*sheet).set_ext_lst_xml(std::move(ext));
@@ -731,6 +739,7 @@ void drop_linked_part(Workbook& wb, const std::size_t* sheet, const std::string&
     wb.set_workbook_ext_lst_xml(std::move(ext));
   }
   io::ooxml::remove_orphans(wb, {path});
+  return true;
 }
 
 // Loads what removing the slicer of `slot` reads: the drawing, the slicers part and the slicer's element.
@@ -761,9 +770,8 @@ Expected<void, Error> remove_slot(Workbook& wb, std::size_t sheet, const Slot& s
   } else {
     RETURN_IF_ERROR(io::ooxml::store_part_dom(wb, slot.slicers_part, doc));
   }
-  if (!cache_in_use(wb, slot.info.cache_name)) {
+  if (!cache_in_use(wb, slot.info.cache_name) && drop_linked_part(wb, nullptr, slot.cache_part)) {
     dropped.push_back(slot.info.cache_name);
-    drop_linked_part(wb, nullptr, slot.cache_part);
   }
   return Expected<void, Error>::Ok();
 }
@@ -881,9 +889,9 @@ void remove_caches(Workbook& wb, const std::vector<CachePart>& caches) {
   }
   for (const CachePart& cache : caches) {
     // A cache no slicer uses has not gone with one.
-    if (std::find(dropped.begin(), dropped.end(), cache.name) == dropped.end() && !cache_in_use(wb, cache.name)) {
+    if (std::find(dropped.begin(), dropped.end(), cache.name) == dropped.end() && !cache_in_use(wb, cache.name) &&
+        drop_linked_part(wb, nullptr, cache.path)) {
       dropped.push_back(cache.name);
-      drop_linked_part(wb, nullptr, cache.path);
     }
   }
   for (const std::string& name : dropped) {
@@ -922,9 +930,8 @@ void remove_table_slicers_at(Workbook& wb, std::uint32_t table_id, const std::ve
         io::parse_xml_u32_attr(table_cache_of(doc).attribute("tableId"), 0) == table_id &&
         names_column(columns, io::parse_xml_u32_attr(table_cache_of(doc).attribute("column"), 0))) {
       const std::string name = doc.document_element().attribute("name").value();
-      if (!cache_in_use(wb, name)) {
+      if (!cache_in_use(wb, name) && drop_linked_part(wb, nullptr, rel.target)) {
         dropped.push_back(name);
-        drop_linked_part(wb, nullptr, rel.target);
       }
     }
   }

@@ -976,9 +976,9 @@ MergeRange table_filter_range(const TableMetadata& table, MergeRange rect) {
 }  // namespace
 
 void reset_table_auto_filter(TableMetadata& table) {
-  std::string ref;
-  append_a1_rectangle(ref, table_filter_range(table, parse_a1_rectangle(table.ref).value()));
-  table.auto_filter_xml.set(io::auto_filter_from_xml("<autoFilter ref=\"" + ref + "\"/>"));
+  AutoFilter filter;
+  filter.range = table_filter_range(table, parse_a1_rectangle(table.ref).value());
+  table.auto_filter_xml.set(std::move(filter));
 }
 
 std::string totals_subtotal_formula(const TableMetadata& table, std::size_t column, int code) {
@@ -1044,7 +1044,10 @@ void finish_table_extent_change_locked(Workbook& wb, std::vector<Sheet>& sheets,
       // An opaque filter keeps its text; only its ref follows the table.
       std::string ref;
       append_a1_rectangle(ref, range);
-      table.auto_filter_xml.set(io::auto_filter_from_xml(opaque_filter_with_ref(filter->opaque_xml, ref)));
+      AutoFilter moved = io::auto_filter_from_xml(opaque_filter_with_ref(filter->opaque_xml, ref));
+      if (io::check_xml_memory()) {
+        table.auto_filter_xml.set(std::move(moved));
+      }
     } else {
       retarget_table_filter_columns(*filter, rect->first_col, rect->last_col);
       filter->range = range;

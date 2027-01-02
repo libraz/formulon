@@ -560,7 +560,7 @@ std::optional<std::string> remap_x14_cf_priorities(const std::string& ext_lst_xm
   for (auto& [attr, mapped] : changes) {
     attr.set_value(std::to_string(mapped).c_str());
   }
-  return raw_xml(ext_lst);
+  return kept_xml(ext_lst, ext_lst_xml);
 }
 
 std::optional<std::string> shift_x14_cf_priorities(const std::string& ext_lst_xml, std::int32_t from) {
@@ -686,7 +686,7 @@ std::string reconcile_x14_cf_overlay(const std::string& ext_lst_xml,
     // cannot be enumerated, so surgical pruning is impossible. Drop the
     // whole overlay rather than re-emit bytes that may reference a rule
     // the mutation just removed.
-    return std::string();
+    return kept_xml(pugi::xml_node(), ext_lst_xml);
   }
 
   // Pass 1: drop every id-bearing <x14:cfRule> whose id no longer exists
@@ -712,10 +712,7 @@ std::string reconcile_x14_cf_overlay(const std::string& ext_lst_xml,
   // Pass 2: prune containers hollowed out by the rule removal.
   PruneHollowCfContainers(ext_lst);
 
-  if (!has_element_child(ext_lst)) {
-    return std::string();
-  }
-  return raw_xml(ext_lst);
+  return kept_xml(has_element_child(ext_lst) ? ext_lst : pugi::xml_node(), ext_lst_xml);
 }
 
 std::string place_x14_cf_rule(const std::string& ext_lst_xml, std::string_view id,
@@ -751,7 +748,7 @@ std::string place_x14_cf_rule(const std::string& ext_lst_xml, std::string_view i
     owner = own;
   }
   owner.child("xm:sqref").text().set(text.c_str());
-  return raw_xml(doc.child("extLst"));
+  return kept_xml(doc.child("extLst"), ext_lst_xml);
 }
 
 }  // namespace formulon::io

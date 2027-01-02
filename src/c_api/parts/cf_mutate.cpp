@@ -53,6 +53,7 @@ using formulon::c_api::parts::check_update_patch;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::fill_rule;
+using formulon::c_api::parts::finish_xml_edit;
 using formulon::c_api::parts::fresh_arena;
 using formulon::c_api::parts::has_derived_formula;
 using formulon::c_api::parts::ingest_rule_formulas;
@@ -349,6 +350,9 @@ extern "C" fm_status_t fm_sheet_add_cf_rule(fm_workbook_t* wb, std::size_t sheet
   if (auto rc = assign_id(*rule, wb->workbook(), sheet_index, &out_rule); rc != 0) {
     return rc;
   }
+  if (auto rc = finish_xml_edit(); rc != 0) {
+    return rc;
+  }
   if (rule->format != nullptr) {
     // Registered last, once every check has passed; a passed prepare leaves nothing for it to refuse.
     if (auto rc = register_dxf_num_fmt(wb->workbook(), format_num_fmt, &format); rc != 0) {
@@ -497,9 +501,9 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
     updated.data_bar->borderless_negative_border = current.data_bar->borderless_negative_border;
   }
 
-  // Every check passed; nothing below can fail.
+  // Every check passed; below only the x14 payload can fail, for lack of memory, and then stays as it was.
   place_updated_rule(sheet, block_index, rule_pos, sqref, std::move(updated));
-  return 0;
+  return finish_xml_edit();
 }
 
 // Removes the rule at (b, r) of the sheet and prunes what it leaves behind.
@@ -513,7 +517,7 @@ fm_status_t remove_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
   // Keep the raw x14 overlay in step with the model so the writer's
   // verbatim re-emission cannot resurrect the removed rule.
   sheet.set_ext_lst_xml(formulon::io::reconcile_x14_cf_overlay(sheet.ext_lst_xml(), sheet.conditional_formats()));
-  return 0;
+  return finish_xml_edit();
 }
 
 }  // namespace
@@ -649,6 +653,10 @@ extern "C" fm_status_t fm_sheet_set_cf_rule_priority_at(fm_workbook_t* wb, std::
         "priority=" + std::to_string(priority) + " retained_max=" + std::to_string(tail_max));
   }
 
+  if (auto rc = finish_xml_edit(); rc != 0) {
+    return rc;
+  }
+
   auto& blocks = sheet.mutable_conditional_formats();
   for (auto& block : blocks) {
     for (auto& rule : block.rules) {
@@ -668,9 +676,12 @@ extern "C" fm_status_t fm_sheet_clear_cf_rules(fm_workbook_t* wb, std::size_t sh
     return rc;
   }
   auto& sheet = wb->workbook().sheet(sheet_index);
-  sheet.mutable_conditional_formats().clear();
   // With no model rules left, every id-bearing x14 overlay entry is a
   // dangling reference; reconciliation prunes them all.
-  sheet.set_ext_lst_xml(formulon::io::reconcile_x14_cf_overlay(sheet.ext_lst_xml(), sheet.conditional_formats()));
+  sheet.set_ext_lst_xml(formulon::io::reconcile_x14_cf_overlay(sheet.ext_lst_xml(), {}));
+  if (auto rc = finish_xml_edit(); rc != 0) {
+    return rc;
+  }
+  sheet.mutable_conditional_formats().clear();
   return 0;
 }

@@ -35,6 +35,7 @@ using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::drawing_patch_from_c;
 using formulon::c_api::parts::finish_status;
+using formulon::c_api::parts::finish_xml_edit;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::invalid_argument_at;
@@ -281,7 +282,7 @@ extern "C" fm_status_t fm_sheet_update_slicer(fm_workbook_t* wb, size_t sheet_in
       return rc;
     }
   }
-  return finish_status(formulon::update_slicer(wb->workbook(), sheet_index, object_id,
-                                               common != nullptr ? &common_model : nullptr,
-                                               slicer != nullptr ? &slicer_model : nullptr));
+  return finish_xml_edit(formulon::update_slicer(wb->workbook(), sheet_index, object_id,
+                                                 common != nullptr ? &common_model : nullptr,
+                                                 slicer != nullptr ? &slicer_model : nullptr));
 }

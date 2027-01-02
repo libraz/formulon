@@ -81,6 +81,7 @@ using formulon::c_api::parts::set_attr_u32;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::store_cstr;
+using formulon::c_api::parts::store_print_settings;
 using formulon::c_api::parts::TextStore;
 using formulon::c_api::parts::validate_single_element_fragment;
 
@@ -122,6 +123,14 @@ void set_attr_double(pugi::xml_node node, const char* name, double value) {
   std::string text;
   formulon::format_double(text, value);
   set_attr(node, name, text);
+}
+
+fm_status_t store_print_settings(Sheet& sheet, SheetPrintSettings edited) {
+  if (auto rc = finish_xml_edit(); rc != 0) {
+    return rc;
+  }
+  sheet.mutable_print_settings() = std::move(edited);
+  return 0;
 }
 
 }  // namespace parts
@@ -237,18 +246,21 @@ fm_status_t set_fragment(fm_workbook_t* wb, std::size_t sheet_index, const Fragm
       return rc;
     }
   }
-  if (sheet.kind() == formulon::SheetKind::kChartsheet) {
-    if (slot.element == "pageSetup") {
-      return set_chartsheet_page_setup(sheet.mutable_print_settings(), stored, sheet_index);
+  SheetPrintSettings print = sheet.print_settings();
+  const bool chartsheet = sheet.kind() == formulon::SheetKind::kChartsheet;
+  if (chartsheet && slot.element == "pageSetup") {
+    if (auto rc = set_chartsheet_page_setup(print, stored, sheet_index); rc != 0) {
+      return rc;
     }
-    if (slot.element == "sheetPr") {
-      return set_chartsheet_sheet_pr(sheet.mutable_print_settings(), stored, sheet_index);
+  } else if (chartsheet && slot.element == "sheetPr") {
+    if (auto rc = set_chartsheet_sheet_pr(print, stored, sheet_index); rc != 0) {
+      return rc;
     }
+  } else {
+    print.*slot.member = std::move(stored);
+    refresh_structured_views(slot.element, print.*slot.member, print);
   }
-  SheetPrintSettings& print = sheet.mutable_print_settings();
-  print.*slot.member = std::move(stored);
-  refresh_structured_views(slot.element, print.*slot.member, print);
-  return 0;
+  return store_print_settings(sheet, std::move(print));
 }
 
 /// `<pageSetup>` attributes a chartsheet cannot take a new value for. Those it does not store at all are refused
@@ -765,7 +777,7 @@ extern "C" fm_status_t fm_sheet_update_page_setup(fm_workbook_t* wb, size_t shee
     }
   }
   Sheet& sheet = wb->workbook().sheet(sheet_index);
-  SheetPrintSettings& print = sheet.mutable_print_settings();
+  SheetPrintSettings print = sheet.print_settings();
   const std::uint32_t held_scale = print.page_setup.scale;
   fm_patch_op_t scale_op = patch->scale_pct_op;
   if (scale_op == FM_PATCH_OP_SET) {
@@ -797,7 +809,10 @@ extern "C" fm_status_t fm_sheet_update_page_setup(fm_workbook_t* wb, size_t shee
       effective.orientation_op != FM_PATCH_OP_KEEP ||
       std::any_of(std::begin(attrs), std::end(attrs), [](const U32Attr& a) { return a.op != FM_PATCH_OP_KEEP; });
   if (sheet.kind() == formulon::SheetKind::kChartsheet) {
-    return update_chartsheet_page_setup(print, effective, sheet_index);
+    if (auto rc = update_chartsheet_page_setup(print, effective, sheet_index); rc != 0) {
+      return rc;
+    }
+    return store_print_settings(sheet, std::move(print));
   }
   if (touches_page_setup) {
     write_page_setup(print, effective, attrs, std::size(attrs),
@@ -808,7 +823,7 @@ extern "C" fm_status_t fm_sheet_update_page_setup(fm_workbook_t* wb, size_t shee
   if (patch->fit_to_page_op == FM_PATCH_OP_SET) {
     set_fit_to_page(print, patch->fit_to_page != 0);
   }
-  return 0;
+  return store_print_settings(sheet, std::move(print));
 }
 
 extern "C" fm_status_t fm_sheet_update_page_margins(fm_workbook_t* wb, size_t sheet_index,
@@ -864,7 +879,8 @@ extern "C" fm_status_t fm_sheet_update_page_margins(fm_workbook_t* wb, size_t sh
                   [](const MarginField& field) { return field.op == FM_PATCH_OP_KEEP; })) {
     return 0;
   }
-  SheetPrintSettings& print = wb->workbook().sheet(sheet_index).mutable_print_settings();
+  Sheet& sheet = wb->workbook().sheet(sheet_index);
+  SheetPrintSettings print = sheet.print_settings();
   pugi::xml_document doc;
   pugi::xml_node root = load_or_create_root(doc, print.page_margins_xml, "pageMargins");
   for (const MarginField& field : fields) {
@@ -874,7 +890,7 @@ extern "C" fm_status_t fm_sheet_update_page_margins(fm_workbook_t* wb, size_t sh
   }
   print.page_margins_xml = raw_xml(root);
   refresh_structured_views("pageMargins", print.page_margins_xml, print);
-  return 0;
+  return store_print_settings(sheet, std::move(print));
 }
 
 extern "C" fm_status_t fm_sheet_update_print_options(fm_workbook_t* wb, size_t sheet_index,
@@ -911,12 +927,13 @@ extern "C" fm_status_t fm_sheet_update_print_options(fm_workbook_t* wb, size_t s
   if (!any_bool_set(attrs, std::size(attrs))) {
     return 0;
   }
-  SheetPrintSettings& print = wb->workbook().sheet(sheet_index).mutable_print_settings();
+  Sheet& sheet = wb->workbook().sheet(sheet_index);
+  SheetPrintSettings print = sheet.print_settings();
   pugi::xml_document doc;
   pugi::xml_node root = load_or_create_root(doc, print.print_options_xml, "printOptions");
   set_bools(root, attrs, std::size(attrs));
   print.print_options_xml = raw_xml(root);
-  return 0;
+  return store_print_settings(sheet, std::move(print));
 }
 
 extern "C" fm_status_t fm_sheet_update_header_footer(fm_workbook_t* wb, size_t sheet_index,
@@ -996,7 +1013,8 @@ extern "C" fm_status_t fm_sheet_update_header_footer(fm_workbook_t* wb, size_t s
                   [](const Section& section) { return section.op == FM_PATCH_OP_KEEP; })) {
     return 0;
   }
-  SheetPrintSettings& print = wb->workbook().sheet(sheet_index).mutable_print_settings();
+  Sheet& sheet = wb->workbook().sheet(sheet_index);
+  SheetPrintSettings print = sheet.print_settings();
   pugi::xml_document doc;
   // Not `load_or_create_root`: an all-space section must survive the rewrite.
   pugi::xml_node root = load_header_footer_text(doc, print.header_footer_xml);
@@ -1014,7 +1032,7 @@ extern "C" fm_status_t fm_sheet_update_header_footer(fm_workbook_t* wb, size_t s
     }
   }
   print.header_footer_xml = raw_xml(root);
-  return 0;
+  return store_print_settings(sheet, std::move(print));
 }
 
 extern "C" fm_status_t fm_sheet_get_page_setup(const fm_workbook_t* wb, size_t sheet_index, fm_page_setup_t* out) {

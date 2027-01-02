@@ -57,6 +57,7 @@ using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::find_cache;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
+using formulon::c_api::parts::finish_xml_edit;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::grow_record_cells;
 using formulon::c_api::parts::invalid_argument;
@@ -174,6 +175,10 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache(fm_workbook_t* wb, std::uint3
   }
   std::uint32_t assigned = requested_id;
   const std::vector<std::uint32_t> kept_ids = wb->workbook().kept_pivot_cache_ids();
+  // Without memory the list may lack an id in use.
+  if (auto rc = finish_xml_edit(); rc != 0) {
+    return rc;
+  }
   if (requested_id == 0U) {
     std::uint32_t max_id = kept_ids.empty() ? 0U : *std::max_element(kept_ids.begin(), kept_ids.end());
     bool any = !kept_ids.empty();

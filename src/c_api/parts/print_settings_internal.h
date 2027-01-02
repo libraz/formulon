@@ -8,7 +8,9 @@
 #include <cstdint>
 #include <string_view>
 
+#include "c_api/formulon_c.h"
 #include "pugixml.hpp"
+#include "sheet.h"
 
 namespace formulon {
 namespace c_api {
@@ -26,6 +28,10 @@ void set_attr_u32(pugi::xml_node node, const char* name, std::uint32_t value);
 
 /// Upserts `name` as the shortest round-trip decimal of `value`.
 void set_attr_double(pugi::xml_node node, const char* name, double value);
+
+/// Stores an edited copy of the sheet's print settings, or refuses it with the sheet unchanged when an XML allocation
+/// failed since the call began.
+fm_status_t store_print_settings(Sheet& sheet, SheetPrintSettings edited);
 
 }  // namespace parts
 }  // namespace c_api

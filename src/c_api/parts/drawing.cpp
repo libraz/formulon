@@ -54,6 +54,7 @@ using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::fill_drawing_anchor;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
+using formulon::c_api::parts::finish_xml_edit;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::invalid_argument_at;
@@ -233,7 +234,7 @@ fm_status_t apply_placement_extras(Workbook& wb, std::size_t sheet, std::uint32_
   if (!patch.hidden && !patch.description) {
     return 0;
   }
-  return finish_status(update_drawing(wb, sheet, object_id, patch));
+  return finish_xml_edit(update_drawing(wb, sheet, object_id, patch));
 }
 
 void fill_drawing_anchor(const Workbook& wb, std::size_t sheet, const DrawingObject& obj, fm_drawing_anchor_t* out) {
@@ -537,9 +538,9 @@ extern "C" fm_status_t fm_sheet_update_picture(fm_workbook_t* wb, size_t sheet_i
       picture_model.flip_v = picture->flip_v != 0;
     }
   }
-  return finish_status(formulon::update_picture(wb->workbook(), sheet_index, object_id,
-                                                common != nullptr ? &common_model : nullptr,
-                                                picture != nullptr ? &picture_model : nullptr));
+  return finish_xml_edit(formulon::update_picture(wb->workbook(), sheet_index, object_id,
+                                                  common != nullptr ? &common_model : nullptr,
+                                                  picture != nullptr ? &picture_model : nullptr));
 }
 
 namespace {
@@ -730,7 +731,7 @@ extern "C" fm_status_t fm_sheet_update_drawing(fm_workbook_t* wb, size_t sheet_i
   if (auto rc = drawing_patch_from_c(*patch, &model); rc != 0) {
     return rc;
   }
-  return finish_status(formulon::update_drawing(wb->workbook(), sheet_index, object_id, model));
+  return finish_xml_edit(formulon::update_drawing(wb->workbook(), sheet_index, object_id, model));
 }
 
 extern "C" fm_status_t fm_sheet_set_drawing_z_order(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
@@ -739,8 +740,8 @@ extern "C" fm_status_t fm_sheet_set_drawing_z_order(fm_workbook_t* wb, size_t sh
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  return finish_status(formulon::set_drawing_z_order(wb->workbook(), sheet_index, object_id,
-                                                     formulon::c_api::parts::saturate_index(z_order_index)));
+  return finish_xml_edit(formulon::set_drawing_z_order(wb->workbook(), sheet_index, object_id,
+                                                       formulon::c_api::parts::saturate_index(z_order_index)));
 }
 
 extern "C" fm_status_t fm_sheet_snapshot_drawing(const fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,

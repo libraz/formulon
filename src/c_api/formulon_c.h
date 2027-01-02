@@ -65,7 +65,12 @@
  *     an automatic mode. A
  *     calculation refused for lack of heap has `part=heap` in the context and
  *     computes nothing: dirty cells stay dirty and a later calculation can
- *     succeed. What the same call calculated before it stays.
+ *     succeed. What the same call calculated before it stays. An edit that
+ *     rebuilds kept XML (a drawing, chart, slicer, theme, sparkline group, tab
+ *     colour, print setting, protection, AutoFilter, x14 rule or the book views) does as
+ *     well, with `part=xml` in the context: a part it had no memory to rebuild
+ *     keeps its content. An edit of several parts can have changed the others; a
+ *     counted one adds `edit=applied`.
  *
  * Counted edits: an entry whose documentation says `Counted edit` and that
  * changes a workbook with circular-reference state calculates after applying

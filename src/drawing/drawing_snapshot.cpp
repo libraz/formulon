@@ -645,6 +645,7 @@ Expected<std::vector<std::uint8_t>, Error> snapshot_drawing(const Workbook& wb, 
   declare_root_namespaces(root, element);
   std::string xml;
   io::append_raw_xml(xml, element);
+  RETURN_IF_ERROR(io::check_xml_memory());
 
   ASSIGN_OR_RETURN(std::vector<io::ooxml::DrawingRel> rels, load_part_rels(wb, path));
   pugi::xml_document rels_doc;

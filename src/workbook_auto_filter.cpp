@@ -13,6 +13,7 @@
 #include "defined_name.h"
 #include "eval/recalc_engine.h"
 #include "io/auto_filter_xml.h"
+#include "io/xml_utils.h"
 #include "parser/ast_format.h"
 #include "sheet.h"
 #include "table.h"
@@ -103,12 +104,15 @@ Expected<void, Error> Workbook::set_sheet_auto_filter_xml(std::size_t sheet_inde
     return remove_sheet_auto_filter(sheet_index);
   }
   Expected<AutoFilter, Error> parsed = io::parse_auto_filter_xml(xml);
+  RETURN_IF_ERROR(io::check_xml_memory());
   if (parsed && validate_auto_filter_entry(parsed.value())) {
     return set_sheet_auto_filter(sheet_index, std::move(parsed.value()));
   }
+  AutoFilter opaque = io::auto_filter_from_xml(xml);
+  RETURN_IF_ERROR(io::check_xml_memory());
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   RETURN_IF_ERROR(check_sheet_index(sheet_index, sheets_.size()));
-  sheets_[sheet_index].set_auto_filter(io::auto_filter_from_xml(xml));
+  sheets_[sheet_index].set_auto_filter(std::move(opaque));
   mark_row_visibility_dependents_dirty_locked(sheets_, engine_->locked_mutator(), defined_names_);
   return Expected<void, Error>::Ok();
 }

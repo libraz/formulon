@@ -597,7 +597,7 @@ extern "C" fm_status_t fm_workbook_set_active_sheet(fm_workbook_t* wb, size_t in
     return precondition_failed("sheet is hidden", "sheet_index=" + std::to_string(index));
   }
   wb->workbook().set_active_sheet(static_cast<std::uint32_t>(index));
-  return 0;
+  return formulon::c_api::parts::finish_xml_edit();
 }
 
 extern "C" fm_status_t fm_workbook_remove_sheet(fm_workbook_t* wb, size_t index) {

@@ -26,6 +26,7 @@
 #include "eval/function_registry.h"
 #include "eval/recalc_reentry.h"
 #include "index_error.h"
+#include "io/xml_utils.h"
 #include "parser/formula_prefix.h"
 #include "parser/parse_status.h"
 #include "parser/reference.h"
@@ -120,6 +121,7 @@ fm_status_t copy_owned_bytes(const std::vector<std::uint8_t>& bytes, std::uint8_
 }
 
 void clear_last_error() {
+  formulon::io::begin_xml_call();
   g_last_error_message.clear();
   g_last_error_context.clear();
   g_has_last_parse_error = false;
@@ -140,6 +142,9 @@ ScopedLastErrorState::~ScopedLastErrorState() {
 }
 
 fm_status_t set_last_error(const formulon::Error& err) {
+  if (const auto memory = formulon::io::check_xml_memory(); !memory && err.code != FormulonErrorCode::kOutOfMemory) {
+    return set_last_error(memory.error());
+  }
   g_last_error_message = err.message();
   g_last_error_context = err.context();
   return static_cast<fm_status_t>(err.code);
@@ -147,6 +152,10 @@ fm_status_t set_last_error(const formulon::Error& err) {
 
 fm_status_t finish_status(const formulon::Expected<void, formulon::Error>& r) {
   return r ? 0 : set_last_error(r.error());
+}
+
+fm_status_t finish_xml_edit(const formulon::Expected<void, formulon::Error>& r) {
+  return r ? finish_status(formulon::io::check_xml_memory()) : set_last_error(r.error());
 }
 
 fm_status_t set_binding_error(formulon::FormulonErrorCode code, const char* message, std::string context) {
@@ -271,8 +280,11 @@ fm_status_t begin_cell_edit(fm_workbook_t* wb, formulon::EditSettle settle) {
 
 namespace {
 
-// An edit failure wins; a calculation failure after an applied edit is reported as such.
-fm_status_t applied_edit_status(fm_status_t applied, formulon::Expected<void, formulon::Error> result) {
+// An edit failure wins; a part the applied edit had no memory to rebuild (`memory`, taken before the calculation
+// could call the host) comes next, then a calculation failure.
+fm_status_t applied_edit_status(fm_status_t applied, formulon::Expected<void, formulon::Error> memory,
+                                formulon::Expected<void, formulon::Error> calculated) {
+  formulon::Expected<void, formulon::Error>& result = memory ? calculated : memory;
   if (applied != 0 || result) {
     return applied;
   }
@@ -287,21 +299,23 @@ fm_status_t applied_edit_status(fm_status_t applied, formulon::Expected<void, fo
 }  // namespace
 
 fm_status_t finish_counted_edit(fm_workbook_t* wb, fm_status_t applied, formulon::EditPasses passes) {
+  auto memory = formulon::io::check_xml_memory();
   auto result = [&] {
     const ScopedLastErrorState saved;
     return wb->workbook_before_refresh_on_load().finish_counted_edit(formulon::eval::default_registry(), passes,
                                                                      applied == 0);
   }();
-  return applied_edit_status(applied, std::move(result));
+  return applied_edit_status(applied, std::move(memory), std::move(result));
 }
 
 fm_status_t finish_cell_edit(fm_workbook_t* wb, fm_status_t applied, formulon::EditPasses passes) {
+  auto memory = formulon::io::check_xml_memory();
   auto result = [&] {
     const ScopedLastErrorState saved;
     return wb->workbook_before_refresh_on_load().finish_cell_edit(formulon::eval::default_registry(), passes,
                                                                   applied == 0);
   }();
-  return applied_edit_status(applied, std::move(result));
+  return applied_edit_status(applied, std::move(memory), std::move(result));
 }
 
 fm_status_t end_edit_batch(fm_workbook_t* wb) {
@@ -315,17 +329,18 @@ fm_status_t end_edit_batch(fm_workbook_t* wb) {
   if (!result && (!was_open || book.in_edit_batch())) {
     return set_last_error(result.error());
   }
-  return applied_edit_status(0, std::move(result));
+  return applied_edit_status(0, formulon::Expected<void, formulon::Error>::Ok(), std::move(result));
 }
 
 fm_status_t finish_formula_entry(fm_workbook_t* wb, fm_status_t applied, std::size_t sheet,
                                  const formulon::MergeRange& anchors) {
+  auto memory = formulon::io::check_xml_memory();
   auto result = [&] {
     const ScopedLastErrorState saved;
     return wb->workbook_before_refresh_on_load().finish_formula_entry(formulon::eval::default_registry(), applied == 0,
                                                                       sheet, anchors);
   }();
-  return applied_edit_status(applied, std::move(result));
+  return applied_edit_status(applied, std::move(memory), std::move(result));
 }
 
 bool formula_edit_probes_closure(fm_workbook_t* wb) {

@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -19,6 +20,7 @@
 #include "drawing/slicer_edit.h"
 #include "eval/recalc_engine.h"
 #include "io/ooxml/part_graph.h"
+#include "io/xml_utils.h"
 #include "new_workbook_defaults.h"
 #include "parser/ref_transforms.h"
 #include "pivot/pivot_cache.h"
@@ -142,8 +144,11 @@ Expected<Sheet*, Error> Workbook::add_sheet_entered(std::string name, std::size_
   }
   RETURN_IF_ERROR(check_entered_new_sheet_name(name));
   RETURN_IF_ERROR(check_sheet_headroom(count));
+  const auto from = static_cast<std::uint32_t>(count);
+  const auto to = static_cast<std::uint32_t>(insert_before);
+  ASSIGN_OR_RETURN(std::string book_views, book_views_after_move(from, to));
   append_sheet(sheets_, engine_->locked_mutator(), *this, std::move(name), new_sheet_profile());
-  move_sheet_locked(static_cast<std::uint32_t>(count), static_cast<std::uint32_t>(insert_before));
+  move_sheet_locked(from, to, std::move(book_views));
   return &sheets_[insert_before];
 }
 
@@ -369,9 +374,7 @@ void Workbook::apply_open_active_sheet_rule() {
   if (index != named) {
     set_active_sheet(index);
   } else if (!sheets_[index].view().tab_selected) {
-    for (std::size_t i = 0; i < sheets_.size(); ++i) {
-      sheets_[i].mutable_view().tab_selected = i == index;
-    }
+    select_only_tab(index);
   }
 }
 
@@ -389,10 +392,15 @@ std::uint32_t Workbook::nearest_visible_sheet(std::uint32_t index) const {
   return index;
 }
 
-void Workbook::set_active_sheet(std::uint32_t index) {
-  set_book_views_active_tab(book_views_xml_, index);
+void Workbook::select_only_tab(std::uint32_t index) {
   for (std::size_t i = 0; i < sheets_.size(); ++i) {
     sheets_[i].mutable_view().tab_selected = i == index;
+  }
+}
+
+void Workbook::set_active_sheet(std::uint32_t index) {
+  if (set_book_views_active_tab(book_views_xml_, index)) {
+    select_only_tab(index);
   }
 }
 
@@ -408,11 +416,31 @@ Expected<void, Error> Workbook::remove_sheet(std::uint32_t index) {
     return make_error(FormulonErrorCode::kPreconditionFailed, "Cannot remove the only sheet",
                       "sheet_count=" + std::to_string(sheets_.size()));
   }
-  remove_sheet_locked(index);
+  std::vector<std::uint32_t> old_to_new(sheets_.size());
+  for (std::uint32_t old_index = 0; old_index < old_to_new.size(); ++old_index) {
+    old_to_new[old_index] = removed_index(old_index, index);
+  }
+  // A view naming the removed sheet moves to the sheet Excel activates in its place.
+  const std::uint32_t successor = nearest_visible_sheet(index);
+  const std::uint32_t new_last_index = static_cast<std::uint32_t>(sheets_.size() - 2U);
+  old_to_new[index] = successor != index ? old_to_new[successor] : std::min(index, new_last_index);
+  std::optional<std::uint32_t> activated;
+  if (active_sheet() == index) {
+    activated = old_to_new[index];
+  }
+  std::string book_views = book_views_xml_;
+  remap_book_views_xml(book_views, old_to_new);
+  if (activated) {
+    set_book_views_active_tab(book_views, *activated);
+  }
+  // Asked before the sheet goes: the old views could name a sheet past the last.
+  RETURN_IF_ERROR(io::check_xml_memory());
+  remove_sheet_locked(index, std::move(book_views), activated);
   return Expected<void, Error>::Ok();
 }
 
-void Workbook::remove_sheet_locked(std::uint32_t index) {
+void Workbook::remove_sheet_locked(std::uint32_t index, std::string book_views,
+                                   std::optional<std::uint32_t> activated) {
   // Read before anything changes: a surviving chart series counts toward the promoted names.
   auto chart_formulas = chart_ref::collect_formula_texts(*this, index);
   const std::string removed_name = sheets_[index].name();
@@ -439,16 +467,7 @@ void Workbook::remove_sheet_locked(std::uint32_t index) {
   set_xti_order(std::move(xti_order_));
   erase_slicer_cache_names(defined_names_, remove_sheet_slicers(*this, index));
 
-  std::vector<std::uint32_t> old_to_new(sheets_.size());
-  for (std::uint32_t old_index = 0; old_index < old_to_new.size(); ++old_index) {
-    old_to_new[old_index] = removed_index(old_index, index);
-  }
-  // A view naming the removed sheet moves to the sheet Excel activates in its place.
-  const std::uint32_t successor = nearest_visible_sheet(index);
-  const std::uint32_t new_last_index = static_cast<std::uint32_t>(sheets_.size() - 2U);
-  old_to_new[index] = successor != index ? old_to_new[successor] : std::min(index, new_last_index);
-  const bool removes_active = active_sheet() == index;
-  remap_book_views_xml(book_views_xml_, old_to_new);
+  book_views_xml_ = std::move(book_views);
 
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   const std::vector<std::string_view> pre_removal_sheet_order = sheet_name_views(sheets_);
@@ -528,8 +547,8 @@ void Workbook::remove_sheet_locked(std::uint32_t index) {
   // order. One and only one final reindex sees the final sheet/name/table/
   // cache topology and dirties every surviving formula consistently.
   sheets_.erase(sheets_.begin() + static_cast<std::ptrdiff_t>(index));
-  if (removes_active) {
-    set_active_sheet(old_to_new[index]);
+  if (activated) {
+    select_only_tab(*activated);
   }
   io::ooxml::remove_orphans(*this, std::move(orphan_candidates));
   std::vector<std::uint32_t> new_to_old(sheets_.size());
@@ -547,6 +566,7 @@ Expected<void, Error> Workbook::move_sheet(std::uint32_t from_index, std::uint32
   if (static_cast<std::size_t>(to_index) >= sheets_.size()) {
     return sheet_position_out_of_range("to_index", to_index, sheets_.size());
   }
+  ASSIGN_OR_RETURN(std::string book_views, book_views_after_move(from_index, to_index));
   if (from_index != to_index) {
     // Spans resolve against the pre-move order, so the rewrite runs before the reorder.
     const std::vector<std::string_view> pre_move_sheet_order = sheet_name_views(sheets_);
@@ -556,11 +576,25 @@ Expected<void, Error> Workbook::move_sheet(std::uint32_t from_index, std::uint32
                                 kept_tree_bytes_, {}, {}, {});
     chart_ref::rewrite_all(*this, transform);
   }
-  move_sheet_locked(from_index, to_index);
+  move_sheet_locked(from_index, to_index, std::move(book_views));
   return Expected<void, Error>::Ok();
 }
 
-void Workbook::move_sheet_locked(std::uint32_t from_index, std::uint32_t to_index) {
+Expected<std::string, Error> Workbook::book_views_after_move(std::uint32_t from_index, std::uint32_t to_index) const {
+  std::string book_views = book_views_xml_;
+  if (from_index == to_index) {
+    return book_views;
+  }
+  std::vector<std::uint32_t> old_to_new(std::max<std::size_t>(sheets_.size(), from_index + std::size_t{1}));
+  for (std::uint32_t old_index = 0; old_index < old_to_new.size(); ++old_index) {
+    old_to_new[old_index] = moved_index(old_index, from_index, to_index);
+  }
+  remap_book_views_xml(book_views, old_to_new);
+  RETURN_IF_ERROR(io::check_xml_memory());
+  return book_views;
+}
+
+void Workbook::move_sheet_locked(std::uint32_t from_index, std::uint32_t to_index, std::string book_views) {
   if (from_index == to_index) {
     return;
   }
@@ -569,7 +603,7 @@ void Workbook::move_sheet_locked(std::uint32_t from_index, std::uint32_t to_inde
   for (std::uint32_t old_index = 0; old_index < old_to_new.size(); ++old_index) {
     old_to_new[old_index] = moved_index(old_index, from_index, to_index);
   }
-  remap_book_views_xml(book_views_xml_, old_to_new);
+  book_views_xml_ = std::move(book_views);
   for (PassthroughPart& part : passthrough_parts_) {
     if (part.retained_origin == PassthroughPart::RetainedOrigin::kPivotTable &&
         part.origin_sheet_index < old_to_new.size()) {

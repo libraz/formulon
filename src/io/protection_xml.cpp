@@ -219,10 +219,7 @@ std::string apply_workbook_protection(std::string_view existing, const WorkbookP
   SetBoolAttr(node, "lockStructure", protection.lock_structure);
   SetBoolAttr(node, "lockWindows", protection.lock_windows);
   SetBoolAttr(node, "lockRevision", protection.lock_revision);
-  if (!node.first_attribute() && !node.first_child()) {
-    return {};
-  }
-  return raw_xml(node);
+  return kept_xml(node.first_attribute() || node.first_child() ? node : pugi::xml_node(), existing);
 }
 
 std::vector<ProtectedRange> read_protected_ranges(const WorksheetRawExtensions& children) {
@@ -315,6 +312,10 @@ void write_protected_ranges(WorksheetRawExtensions& children, const std::vector<
       }
     }
     xml.append("</protectedRanges>");
+  }
+  // `ranges` and the children kept above come from a parse that may have run out of memory.
+  if (!check_xml_memory()) {
+    return;
   }
   replace_raw_child(children, kProtectedRanges, std::move(xml));
 }

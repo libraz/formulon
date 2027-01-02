@@ -417,8 +417,12 @@ void append_raw_xml(std::string& out, const pugi::xml_node& node);
 /// `append_raw_xml` into a fresh string.
 std::string raw_xml(const pugi::xml_node& node);
 
+/// The text an edit keeps for `node`: its raw XML, empty for a null node, or `held`, the text before the edit, when an
+/// XML allocation failed in this call and `node` may miss content. `check_xml_memory` reports that failure.
+std::string kept_xml(const pugi::xml_node& node, std::string_view held);
+
 /// Sets `xml` to the raw XML of `doc`'s root element, or clears it when that
-/// root has no element child.
+/// root has no element child; `kept_xml` decides when `xml` stays as it is.
 void store_root_xml(std::string& xml, const pugi::xml_document& doc);
 
 /// Appends every *element* child of `parent` whose name is NOT in `known`,

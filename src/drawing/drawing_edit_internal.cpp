@@ -229,6 +229,8 @@ Expected<void, Error> add_empty_part(Workbook& wb, const std::string& path, cons
   if (io::ooxml::find_passthrough_part(wb, path) != nullptr) {
     return Expected<void, Error>::Ok();
   }
+  // Asked before the part exists: `store_part_dom` would refuse its content and leave it empty.
+  RETURN_IF_ERROR(io::check_xml_memory());
   return wb.add_passthrough_part(PassthroughPart(path, content_type, {}));
 }
 

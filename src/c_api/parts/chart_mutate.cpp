@@ -41,7 +41,7 @@ using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::element_path;
-using formulon::c_api::parts::finish_status;
+using formulon::c_api::parts::finish_xml_edit;
 using formulon::c_api::parts::ingest_entered_formula;
 using formulon::c_api::parts::kTickLabelPositionTokens;
 using formulon::c_api::parts::null_argument;
@@ -370,7 +370,7 @@ extern "C" fm_status_t fm_sheet_add_chart(fm_workbook_t* wb, size_t sheet_index,
   ASSIGN_OR_RETURN_WITH(auto id, formulon::insert_chart(wb->workbook(), sheet_index, model), set_last_error);
   *out_object_id = id;
   if (ref_title) {
-    if (auto rc = finish_status(formulon::set_chart_title(wb->workbook(), sheet_index, id, *ref_title)); rc != 0) {
+    if (auto rc = finish_xml_edit(formulon::set_chart_title(wb->workbook(), sheet_index, id, *ref_title)); rc != 0) {
       static_cast<void>(formulon::remove_drawing(wb->workbook(), sheet_index, id));
       return rc;
     }
@@ -396,8 +396,8 @@ extern "C" fm_status_t fm_sheet_set_chart_type(fm_workbook_t* wb, size_t sheet_i
     return r.status();
   }
   ASSIGN_OR_RETURN_WITH(auto kind, insert_kind_of(type, bar_direction), set_last_error);
-  return finish_status(formulon::set_chart_type(wb->workbook(), sheet_index, object_id, plot_index, kind,
-                                                static_cast<formulon::ChartGrouping>(grouping)));
+  return finish_xml_edit(formulon::set_chart_type(wb->workbook(), sheet_index, object_id, plot_index, kind,
+                                                  static_cast<formulon::ChartGrouping>(grouping)));
 }
 
 extern "C" fm_status_t fm_sheet_set_chart_title(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
@@ -422,7 +422,7 @@ extern "C" fm_status_t fm_sheet_set_chart_title(fm_workbook_t* wb, size_t sheet_
   }
   formulon::ChartTitle model = title_of(*title);
   ingest_title_ref(wb, model);
-  return finish_status(formulon::set_chart_title(wb->workbook(), sheet_index, object_id, model));
+  return finish_xml_edit(formulon::set_chart_title(wb->workbook(), sheet_index, object_id, model));
 }
 
 extern "C" fm_status_t fm_sheet_set_chart_legend(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
@@ -437,7 +437,7 @@ extern "C" fm_status_t fm_sheet_set_chart_legend(fm_workbook_t* wb, size_t sheet
   formulon::ChartLegendPatch model;
   if (legend == nullptr) {
     model.position = formulon::ChartLegendPosition::kNone;
-    return finish_status(formulon::set_chart_legend(wb->workbook(), sheet_index, object_id, model));
+    return finish_xml_edit(formulon::set_chart_legend(wb->workbook(), sheet_index, object_id, model));
   }
   if (auto rc = check_record_size(*legend); rc != 0) {
     return rc;
@@ -457,7 +457,7 @@ extern "C" fm_status_t fm_sheet_set_chart_legend(fm_workbook_t* wb, size_t sheet
   if (legend->hidden_entries_count != 0) {
     model.hidden_series_idx->assign(legend->hidden_entries, legend->hidden_entries + legend->hidden_entries_count);
   }
-  return finish_status(formulon::set_chart_legend(wb->workbook(), sheet_index, object_id, model));
+  return finish_xml_edit(formulon::set_chart_legend(wb->workbook(), sheet_index, object_id, model));
 }
 
 extern "C" fm_status_t fm_sheet_update_chart_legend(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
@@ -497,7 +497,7 @@ extern "C" fm_status_t fm_sheet_update_chart_legend(fm_workbook_t* wb, size_t sh
   if (overlay) {
     model.overlay = *overlay;
   }
-  return finish_status(formulon::set_chart_legend(wb->workbook(), sheet_index, object_id, model));
+  return finish_xml_edit(formulon::set_chart_legend(wb->workbook(), sheet_index, object_id, model));
 }
 
 extern "C" fm_status_t fm_sheet_update_chart_axis(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
@@ -550,7 +550,7 @@ extern "C" fm_status_t fm_sheet_update_chart_axis(fm_workbook_t* wb, size_t shee
   if (model.title.is_set()) {
     ingest_title_ref(wb, model.title.value);
   }
-  return finish_status(formulon::set_chart_axis(wb->workbook(), sheet_index, object_id, axis_id, model));
+  return finish_xml_edit(formulon::set_chart_axis(wb->workbook(), sheet_index, object_id, axis_id, model));
 }
 
 extern "C" fm_status_t fm_sheet_update_chart_display(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
@@ -575,7 +575,7 @@ extern "C" fm_status_t fm_sheet_update_chart_display(fm_workbook_t* wb, size_t s
   if (r.status() != 0) {
     return r.status();
   }
-  return finish_status(formulon::set_chart_display(wb->workbook(), sheet_index, object_id, model));
+  return finish_xml_edit(formulon::set_chart_display(wb->workbook(), sheet_index, object_id, model));
 }
 
 extern "C" fm_status_t fm_sheet_update_chart_series(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
@@ -590,7 +590,7 @@ extern "C" fm_status_t fm_sheet_update_chart_series(fm_workbook_t* wb, size_t sh
     return r.status();
   }
   ingest_series_refs(wb, model);
-  return finish_status(
+  return finish_xml_edit(
       formulon::set_chart_series(wb->workbook(), sheet_index, object_id, plot_index, series_id, model));
 }
 
@@ -610,8 +610,8 @@ extern "C" fm_status_t fm_sheet_update_chart_point(fm_workbook_t* wb, size_t she
   if (r.status() != 0) {
     return r.status();
   }
-  return finish_status(formulon::set_chart_point(wb->workbook(), sheet_index, object_id, plot_index, series_id,
-                                                 saturate_index(point_index), model));
+  return finish_xml_edit(formulon::set_chart_point(wb->workbook(), sheet_index, object_id, plot_index, series_id,
+                                                   saturate_index(point_index), model));
 }
 
 extern "C" fm_status_t fm_sheet_update_chart_plot(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
@@ -630,7 +630,7 @@ extern "C" fm_status_t fm_sheet_update_chart_plot(fm_workbook_t* wb, size_t shee
   if (r.status() != 0) {
     return r.status();
   }
-  return finish_status(formulon::set_chart_plot(wb->workbook(), sheet_index, object_id, plot_index, model));
+  return finish_xml_edit(formulon::set_chart_plot(wb->workbook(), sheet_index, object_id, plot_index, model));
 }
 
 extern "C" fm_status_t fm_sheet_set_chart_filter(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
@@ -655,7 +655,7 @@ extern "C" fm_status_t fm_sheet_set_chart_filter(fm_workbook_t* wb, size_t sheet
   if (hidden_category_count != 0) {
     categories.assign(hidden_categories, hidden_categories + hidden_category_count);
   }
-  return finish_status(formulon::set_chart_filter(wb->workbook(), sheet_index, object_id, series, categories));
+  return finish_xml_edit(formulon::set_chart_filter(wb->workbook(), sheet_index, object_id, series, categories));
 }
 
 extern "C" fm_status_t fm_sheet_add_chart_series(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
@@ -688,7 +688,7 @@ extern "C" fm_status_t fm_sheet_remove_chart_series(fm_workbook_t* wb, size_t sh
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  return finish_status(formulon::remove_chart_series(wb->workbook(), sheet_index, object_id, plot_index, series_id));
+  return finish_xml_edit(formulon::remove_chart_series(wb->workbook(), sheet_index, object_id, plot_index, series_id));
 }
 
 extern "C" fm_status_t fm_sheet_set_chart_source(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
@@ -713,7 +713,7 @@ extern "C" fm_status_t fm_sheet_set_chart_source(fm_workbook_t* wb, size_t sheet
   if (r.status() != 0) {
     return r.status();
   }
-  return finish_status(formulon::set_chart_source(wb->workbook(), sheet_index, object_id, source,
-                                                  static_cast<formulon::ChartSeriesDirection>(direction),
-                                                  header_mode_from_c(header_row), header_mode_from_c(header_column)));
+  return finish_xml_edit(formulon::set_chart_source(wb->workbook(), sheet_index, object_id, source,
+                                                    static_cast<formulon::ChartSeriesDirection>(direction),
+                                                    header_mode_from_c(header_row), header_mode_from_c(header_column)));
 }

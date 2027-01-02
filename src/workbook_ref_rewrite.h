@@ -152,8 +152,9 @@ std::uint32_t book_views_active_tab(const std::string& book_views_xml);
 /// Sets the first `<workbookView>`'s `activeTab` to `index` and clamps its
 /// `firstSheet` down to `index` when it exceeds it. Every other attribute and
 /// element is kept verbatim. An empty or unparsable fragment is replaced by
-/// `<bookViews><workbookView activeTab="N"/></bookViews>`.
-void set_book_views_active_tab(std::string& book_views_xml, std::uint32_t index);
+/// `<bookViews><workbookView activeTab="N"/></bookViews>`. False, with the
+/// fragment as it was, when an XML allocation failed since the call began.
+bool set_book_views_active_tab(std::string& book_views_xml, std::uint32_t index);
 
 /// Applies the transform associated with each name's owning sheet. Workbook
 /// scoped names and names whose owner is outside `per_sheet` use the explicit

@@ -91,7 +91,7 @@ bool remap_book_views_xml(std::string& book_views_xml, const std::vector<std::ui
     return false;
   }
 
-  book_views_xml = io::raw_xml(root);
+  book_views_xml = io::kept_xml(root, book_views_xml);
   return true;
 }
 
@@ -225,7 +225,7 @@ std::uint32_t book_views_active_tab(const std::string& book_views_xml) {
   return index;
 }
 
-void set_book_views_active_tab(std::string& book_views_xml, std::uint32_t index) {
+bool set_book_views_active_tab(std::string& book_views_xml, std::uint32_t index) {
   pugi::xml_document document;
   pugi::xml_node view;
   if (!book_views_xml.empty() &&
@@ -234,8 +234,11 @@ void set_book_views_active_tab(std::string& book_views_xml, std::uint32_t index)
     view = first_workbook_view(document);
   }
   if (!view) {
+    if (!io::check_xml_memory()) {
+      return false;
+    }
     book_views_xml = "<bookViews><workbookView activeTab=\"" + std::to_string(index) + "\"/></bookViews>";
-    return;
+    return true;
   }
   pugi::xml_attribute active = view.attribute("activeTab");
   (active ? active : view.append_attribute("activeTab")).set_value(index);
@@ -244,7 +247,8 @@ void set_book_views_active_tab(std::string& book_views_xml, std::uint32_t index)
       first_attr && io::parse_xsd_nonneg_int(first_attr.value(), &first) && first > index) {
     first_attr.set_value(index);
   }
-  book_views_xml = io::raw_xml(document.document_element());
+  book_views_xml = io::kept_xml(document.document_element(), book_views_xml);
+  return io::check_xml_memory().has_value();
 }
 
 void rewrite_sheet_metadata_formulas(Workbook& owner, std::vector<Sheet>& sheets,

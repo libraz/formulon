@@ -1,7 +1,6 @@
 #include "chart/chart_ref.h"
 
 #include <algorithm>
-#include <cassert>
 #include <cstdint>
 #include <iterator>
 #include <optional>
@@ -676,10 +675,8 @@ void rewrite_all(Workbook& wb, const parser::RefTransform& transform) {
     if (rewrite_sites(doc, transform) == 0) {
       return;
     }
-    // Storing fails only for a missing path, and the part was just loaded from this one.
-    const Expected<void, Error> stored = io::ooxml::store_part_dom(wb, path, doc);
-    assert(stored && "a chart part loaded a moment ago is still present");
-    static_cast<void>(stored);
+    // The part was just loaded from this path, so storing fails only for lack of memory, which the entry reports.
+    static_cast<void>(io::ooxml::store_part_dom(wb, path, doc));
   });
 }
 

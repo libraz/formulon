@@ -35,6 +35,7 @@ using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::copy_owned_bytes;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
+using formulon::c_api::parts::finish_xml_edit;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
@@ -117,7 +118,7 @@ extern "C" fm_status_t fm_workbook_set_theme_colors(fm_workbook_t* wb, const fm_
   for (std::size_t i = 0; i < formulon::kThemeColorCount; ++i) {
     model[i] = colors->argb[i];
   }
-  return finish_status(wb->workbook().set_theme_colors(model));
+  return finish_xml_edit(wb->workbook().set_theme_colors(model));
 }
 
 extern "C" fm_status_t fm_workbook_get_theme_fonts(const fm_workbook_t* wb, fm_theme_fonts_t* out) {

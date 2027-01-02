@@ -3045,9 +3045,14 @@ class Workbook {
   void remove_tables_meeting(std::size_t sheet_index, const MergeRange& rect);
 
   // `move_sheet` and `remove_sheet` past their argument checks, for a caller
-  // already holding the engine mutex.
-  void move_sheet_locked(std::uint32_t from_index, std::uint32_t to_index);
-  void remove_sheet_locked(std::uint32_t index);
+  // already holding the engine mutex. `book_views` is the book-views text
+  // afterwards, which a caller builds before it changes anything, and
+  // `activated` the sheet that takes over from a removed active one.
+  void move_sheet_locked(std::uint32_t from_index, std::uint32_t to_index, std::string book_views);
+  void remove_sheet_locked(std::uint32_t index, std::string book_views, std::optional<std::uint32_t> activated);
+  // The book-views text after such a move, also of a sheet about to be appended at `from_index`.
+  Expected<std::string, Error> book_views_after_move(std::uint32_t from_index, std::uint32_t to_index) const;
+  void select_only_tab(std::uint32_t index);
   // The name and capacity checks `add_sheet_entered` applies to a new sheet.
   Expected<void, Error> check_entered_new_sheet_name(std::string_view name) const;
   Expected<void, Error> check_sheet_capacity() const;

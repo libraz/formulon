@@ -43,7 +43,7 @@ using formulon::c_api::parts::drawing_color_from_c;
 using formulon::c_api::parts::drawing_color_to_c;
 using formulon::c_api::parts::drawing_patch_from_c;
 using formulon::c_api::parts::empty_field;
-using formulon::c_api::parts::finish_status;
+using formulon::c_api::parts::finish_xml_edit;
 using formulon::c_api::parts::fresh_arena;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument_at;
@@ -620,7 +620,7 @@ extern "C" fm_status_t fm_sheet_update_shape(fm_workbook_t* wb, size_t sheet_ind
       return rc;
     }
   }
-  return finish_status(formulon::update_shape(wb->workbook(), sheet_index, object_id,
-                                              common != nullptr ? &common_model : nullptr,
-                                              shape != nullptr ? &shape_model : nullptr));
+  return finish_xml_edit(formulon::update_shape(wb->workbook(), sheet_index, object_id,
+                                                common != nullptr ? &common_model : nullptr,
+                                                shape != nullptr ? &shape_model : nullptr));
 }

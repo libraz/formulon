@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 
 #include "c_api/formulon_c.h"
 #include "c_api/parts/common.h"
@@ -20,6 +21,7 @@ using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::load_or_create_root;
 using formulon::c_api::parts::SheetUse;
+using formulon::c_api::parts::store_print_settings;
 
 namespace {
 
@@ -67,6 +69,8 @@ extern "C" fm_status_t fm_sheet_set_tab_color(fm_workbook_t* wb, size_t sheet_in
     spec = formulon::c_api::parts::color_spec_from_c(*color);
   }
   // A chartsheet's part takes the colour on save, as a worksheet's does.
-  set_tab_color(wb->workbook().sheet(sheet_index).mutable_print_settings(), spec);
-  return 0;
+  formulon::Sheet& sheet = wb->workbook().sheet(sheet_index);
+  SheetPrintSettings print = sheet.print_settings();
+  set_tab_color(print, spec);
+  return store_print_settings(sheet, std::move(print));
 }

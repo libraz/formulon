@@ -40,6 +40,7 @@ using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::empty_field;
+using formulon::c_api::parts::finish_xml_edit;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::member_path;
@@ -231,13 +232,14 @@ fm_status_t ApplyPatch(formulon::WorksheetRawExtensions& raw, std::vector<formul
   }
   ranges[index] = std::move(updated);
   formulon::io::write_protected_ranges(raw, ranges);
-  return 0;
+  return finish_xml_edit();
 }
 
-void EraseRange(formulon::WorksheetRawExtensions& raw, std::vector<formulon::ProtectedRange>& ranges,
-                std::size_t index) {
+fm_status_t EraseRange(formulon::WorksheetRawExtensions& raw, std::vector<formulon::ProtectedRange>& ranges,
+                       std::size_t index) {
   ranges.erase(ranges.begin() + static_cast<std::ptrdiff_t>(index));
   formulon::io::write_protected_ranges(raw, ranges);
+  return finish_xml_edit();
 }
 
 }  // namespace
@@ -332,6 +334,9 @@ extern "C" fm_status_t fm_workbook_set_workbook_protection(fm_workbook_t* wb,
   p.revisions_spin_count = protection->revisions_spin_count;
   formulon::Workbook& book = wb->workbook();
   std::string xml = formulon::io::apply_workbook_protection(book.workbook_protection_xml(), p);
+  if (auto rc = finish_xml_edit(); rc != 0) {
+    return rc;
+  }
   if (xml.empty()) {
     // An element with every lock off is still present.
     xml = "<workbookProtection/>";
@@ -449,6 +454,9 @@ extern "C" fm_status_t fm_sheet_add_protected_range(fm_workbook_t* wb, size_t sh
   }
   ranges.push_back(std::move(added));
   formulon::io::write_protected_ranges(raw, ranges);
+  if (auto rc = finish_xml_edit(); rc != 0) {
+    return rc;
+  }
   if (out_name != nullptr) {
     *out_name = publish_scratch(wb, ranges.back().name);
   }
@@ -532,8 +540,7 @@ extern "C" fm_status_t fm_sheet_remove_protected_range(fm_workbook_t* wb, size_t
   if (protected_range_index == ranges.size()) {
     return RangeNotFound(name);
   }
-  EraseRange(raw, ranges, protected_range_index);
-  return 0;
+  return EraseRange(raw, ranges, protected_range_index);
 }
 
 extern "C" fm_status_t fm_sheet_remove_protected_range_at(fm_workbook_t* wb, size_t sheet_index,
@@ -550,8 +557,7 @@ extern "C" fm_status_t fm_sheet_remove_protected_range_at(fm_workbook_t* wb, siz
   if (auto rc = check_index(protected_range_index, ranges.size(), "protected_range_index"); rc != 0) {
     return rc;
   }
-  EraseRange(raw, ranges, protected_range_index);
-  return 0;
+  return EraseRange(raw, ranges, protected_range_index);
 }
 
 // ---------------------------------------------------------------------------

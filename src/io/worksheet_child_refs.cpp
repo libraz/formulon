@@ -357,7 +357,7 @@ std::vector<std::string> remove_worksheet_objects(WorksheetRawExtensions& childr
       continue;
     }
     if (changed) {
-      it->xml = raw_xml(root);
+      it->xml = kept_xml(root, it->xml);
     }
     ++it;
   }
@@ -458,7 +458,7 @@ void remap_worksheet_children(WorksheetRawExtensions& children, const Structural
       continue;
     }
     if (changed) {
-      it->xml = raw_xml(root);
+      it->xml = kept_xml(root, it->xml);
     }
     ++it;
   }

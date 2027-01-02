@@ -80,9 +80,8 @@ std::int32_t view_mode_to_c(std::string_view mode) {
 
 // Hiding the active sheet hands the active tab on as Excel does. Kept out of
 // the Workbook setters so a load replaying a hidden active sheet keeps it.
-void activate_successor_if_hidden(formulon::Workbook& workbook, std::uint32_t index) {
-  if (workbook.sheet(index).view().visibility() != formulon::SheetVisibility::kVisible &&
-      workbook.active_sheet() == index) {
+void activate_successor(formulon::Workbook& workbook, std::uint32_t index) {
+  if (workbook.active_sheet() == index) {
     if (const std::uint32_t successor = workbook.nearest_visible_sheet(index); successor != index) {
       workbook.set_active_sheet(successor);
     }
@@ -527,9 +526,13 @@ extern "C" fm_status_t fm_sheet_set_visibility(fm_workbook_t* wb, size_t sheet_i
     if (auto rc = check_keeps_visible_sheet(workbook, index); rc != 0) {
       return rc;
     }
+    // Before the sheet hides, so that it does not stay active hidden.
+    activate_successor(workbook, index);
+    if (auto rc = formulon::c_api::parts::finish_xml_edit(); rc != 0) {
+      return rc;
+    }
   }
   workbook.sheet(sheet_index).mutable_view().set_visibility(static_cast<formulon::SheetVisibility>(visibility));
-  activate_successor_if_hidden(workbook, index);
   return 0;
 }
 

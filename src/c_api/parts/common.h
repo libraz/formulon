@@ -70,10 +70,17 @@ void clear_last_error();
 
 // Captures `err` into the thread-local buffers and returns its numeric
 // status code. The Error code is mirrored bit-for-bit into `fm_status_t`.
+// An XML allocation that failed in this call is reported in its place: what
+// `err` says may rest on a document that misses content.
 fm_status_t set_last_error(const formulon::Error& err);
 
 // Maps a void result to a status: 0 on success, else `set_last_error` of its error.
 fm_status_t finish_status(const formulon::Expected<void, formulon::Error>& r);
+
+// `finish_status` for the end of an edit that rebuilds kept XML and is not a counted one: an XML allocation that
+// failed since the call began is an error as well. The `finish_*_edit` family asks the same.
+fm_status_t finish_xml_edit(
+    const formulon::Expected<void, formulon::Error>& r = formulon::Expected<void, formulon::Error>::Ok());
 
 // Checks reentry and settles pending work before applying an edit.
 fm_status_t begin_counted_edit(fm_workbook_t* wb, formulon::EditSettle settle);

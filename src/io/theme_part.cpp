@@ -298,8 +298,12 @@ void resolve_scheme_font_name(FontRecord& font, const Theme& theme, ExcelLocale 
 }
 
 void resolve_scheme_font_name(FontRecord& font, const Workbook& wb) {
-  if (is_scheme_font(font)) {
-    resolve_scheme_font_name(font, wb.load_theme().theme, wb.excel_profile().locale);
+  if (!is_scheme_font(font)) {
+    return;
+  }
+  const Theme theme = wb.load_theme().theme;
+  if (check_xml_memory()) {
+    resolve_scheme_font_name(font, theme, wb.excel_profile().locale);
   }
 }
 
@@ -329,6 +333,9 @@ void resolve_scheme_font_names(Workbook& wb) {
     return;
   }
   const Theme theme = wb.load_theme().theme;
+  if (!check_xml_memory()) {  // `theme` may be the default one
+    return;
+  }
   const ExcelLocale locale = wb.excel_profile().locale;
   for (FontRecord* font : fonts) {
     resolve_scheme_font_name(*font, theme, locale);
@@ -348,7 +355,8 @@ Expected<void, Error> check_theme_part(const std::vector<std::uint8_t>& bytes, c
 }
 
 void mark_formulas_dirty_if_fonts_changed(Workbook& wb, const Theme& before) {
-  if (!same_fonts(before, load_theme(wb).theme)) {
+  const bool same = same_fonts(before, load_theme(wb).theme);
+  if (!same || !check_xml_memory()) {
     wb.mark_all_formulas_dirty();
   }
 }
@@ -384,7 +392,7 @@ void drop_default_theme_version(Workbook& wb) {
     return;
   }
   root.remove_attribute("defaultThemeVersion");
-  wb.set_workbook_pr_xml(raw_xml(root));
+  wb.set_workbook_pr_xml(kept_xml(root, raw));
 }
 
 Expected<void, Error> set_theme_colors(Workbook& wb, const ThemeColors& colors) {

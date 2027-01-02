@@ -170,6 +170,8 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
   }
 
   ASSIGN_OR_RETURN(auto drawing_plan, plan_drawing_copy(*this, source));
+  ASSIGN_OR_RETURN(std::string book_views,
+                   book_views_after_move(static_cast<std::uint32_t>(n), static_cast<std::uint32_t>(insert_before)));
 
   // Mutation starts here.
   sheets_.push_back(sheets_[source].clone_as(copy_name));
@@ -203,13 +205,13 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
   }
 
   if (auto applied = apply_drawing_copy(*this, n, drawing_plan, transform); !applied) {
-    remove_sheet_locked(static_cast<std::uint32_t>(n));
+    remove_sheet_locked(static_cast<std::uint32_t>(n), book_views_xml_, std::nullopt);
     return applied.error();
   }
 
   // Either path ends in one full reindex, which also dirties every formula the new names may reach.
   if (insert_before != n) {
-    move_sheet_locked(static_cast<std::uint32_t>(n), static_cast<std::uint32_t>(insert_before));
+    move_sheet_locked(static_cast<std::uint32_t>(n), static_cast<std::uint32_t>(insert_before), std::move(book_views));
   } else {
     reindex_all_formulas(sheets_, engine_->locked_mutator(), *this, nullptr);
   }

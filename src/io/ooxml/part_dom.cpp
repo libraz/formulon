@@ -8,6 +8,7 @@
 #include "io/xml_utils.h"
 #include "passthrough_part.h"
 #include "utils/error.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -34,6 +35,7 @@ Expected<void, Error> load_part_dom(const Workbook& wb, std::string_view path, s
 }
 
 Expected<void, Error> store_part_dom(Workbook& wb, std::string_view path, const pugi::xml_document& doc) {
+  RETURN_IF_ERROR(check_xml_memory());
   std::string xml(kXmlDecl);
   append_raw_xml(xml, doc.document_element());
   return wb.replace_passthrough_part(path, std::vector<std::uint8_t>(xml.begin(), xml.end()));

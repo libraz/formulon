@@ -238,6 +238,9 @@ Expected<std::size_t, Error> Workbook::show_pivot_details(std::size_t sheet, std
   detail.style_info.name = std::string(kDetailTableStyle);
   detail.style_info.show_row_stripes = true;
 
+  ASSIGN_OR_RETURN(std::string book_views,
+                   book_views_after_move(static_cast<std::uint32_t>(sheet_count()), static_cast<std::uint32_t>(sheet)));
+
   // Mutation starts here.
   auto added = add_sheet_entered(name);
   if (!added) {
@@ -246,7 +249,8 @@ Expected<std::size_t, Error> Workbook::show_pivot_details(std::size_t sheet, std
   const std::size_t appended = sheet_count() - 1U;
   detail.sheet_index = appended;
   if (auto made = add_table(std::move(detail)); !made) {
-    (void)remove_sheet(static_cast<std::uint32_t>(appended));
+    std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+    remove_sheet_locked(static_cast<std::uint32_t>(appended), book_views_xml_, std::nullopt);
     return std::move(made.error());
   }
 
@@ -278,7 +282,7 @@ Expected<std::size_t, Error> Workbook::show_pivot_details(std::size_t sheet, std
   {
     // A new sheet is no span endpoint, so its placement rewrites nothing.
     std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-    move_sheet_locked(static_cast<std::uint32_t>(appended), static_cast<std::uint32_t>(sheet));
+    move_sheet_locked(static_cast<std::uint32_t>(appended), static_cast<std::uint32_t>(sheet), std::move(book_views));
   }
   set_active_sheet(static_cast<std::uint32_t>(sheet));
   return sheet;

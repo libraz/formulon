@@ -349,6 +349,7 @@ Expected<std::uint32_t, Error> insert_chart(Workbook& wb, std::size_t sheet, con
   const std::string data = std::string("<a:graphicData uri=\"") + kNsC + "\"><c:chart xmlns:c=\"" + kNsC +
                            "\" xmlns:r=\"" + std::string(io::kNsOfficeRelationships) +
                            "\" r:id=\"{rId}\"/></a:graphicData>";
+  RETURN_IF_ERROR(io::check_xml_memory());
   ASSIGN_OR_RETURN(std::uint32_t id, insert_graphic_frame(wb, sheet, placement, data, path, io::kRelChart));
   std::string bytes(io::kXmlDecl);
   io::append_raw_xml(bytes, doc.document_element());
