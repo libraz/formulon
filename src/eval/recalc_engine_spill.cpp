@@ -172,7 +172,7 @@ DepGraph::DependencyDelta RecalcEngine::reconcile_spill_dependencies_locked(cons
           });
     }
   }
-  return graph_.replace_dependencies(DepGraph::DependencySource::kSpillFootprint, desired);
+  return graph_.replace_spill_dependencies(desired);
 }
 
 std::vector<DepGraph::Edge> RecalcEngine::learn_grown_spills_locked(const Workbook& workbook) {

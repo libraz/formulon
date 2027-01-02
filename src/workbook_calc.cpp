@@ -281,7 +281,7 @@ Expected<void, Error> Workbook::calculate(const eval::FunctionRegistry& registry
   }
   if (request.parallel != nullptr) {
     eval::SchedulerStats pass_stats;
-    const auto result = recalc_parallel_impl(registry, *request.parallel, &pass_stats, request.cycle_pass);
+    const auto result = recalc_parallel_impl(registry, *request.parallel, pass_stats, request.cycle_pass);
     if (request.stats != nullptr) {
       accumulate_stats(*request.stats, pass_stats);
     }
@@ -417,18 +417,15 @@ Expected<void, Error> Workbook::recalc_parallel(const eval::FunctionRegistry& re
 }
 
 Expected<void, Error> Workbook::recalc_parallel_impl(const eval::FunctionRegistry& registry,
-                                                     const eval::SchedulerConfig& cfg, eval::SchedulerStats* stats,
+                                                     const eval::SchedulerConfig& cfg, eval::SchedulerStats& stats,
                                                      CyclePass pass) {
-  eval::SchedulerStats local_stats;
-  eval::SchedulerStats& pass_stats = stats != nullptr ? *stats : local_stats;
   const bool had_dirty = has_dirty_cells();
   const std::size_t blocked = blocked_pivot_count();
-  RETURN_IF_ERROR(eval::recalc_parallel_impl(*this, registry, cfg, &pass_stats, *engine_, pass));
-  return settle_after_pass(
-      pass, had_dirty, blocked, pass_stats.cells_evaluated, registry, [&]() -> Expected<void, Error> {
-        eval::SchedulerStats again;
-        return eval::recalc_parallel_impl(*this, registry, cfg, &again, *engine_, CyclePass::kSkip);
-      });
+  RETURN_IF_ERROR(eval::recalc_parallel_impl(*this, registry, cfg, &stats, *engine_, pass));
+  return settle_after_pass(pass, had_dirty, blocked, stats.cells_evaluated, registry, [&]() -> Expected<void, Error> {
+    eval::SchedulerStats again;
+    return eval::recalc_parallel_impl(*this, registry, cfg, &again, *engine_, CyclePass::kSkip);
+  });
 }
 
 Expected<eval::RecalcStats, Error> Workbook::recalc_full(const eval::FunctionRegistry& registry) {

@@ -2342,7 +2342,7 @@ void RegisterAgainAndFinish(Workbook& before, const Workbook& after, const std::
     ASSERT_NE(formula->tree, nullptr);
     before.recalc_engine().register_formula(cell, formula->tree->root(), after);
   }
-  before.recalc_engine().finish_structural_edit(after);
+  before.recalc_engine().finish_structural_edit();
 }
 
 // Unregistering a formula removes its node and the readers' edges into it, so their reference counts go too.

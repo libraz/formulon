@@ -73,9 +73,9 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit(std::uint16_t sh
   return rekey_for_structural_edit_locked(sheet_id, edit, reregister, rewritten);
 }
 
-void RecalcEngine::finish_structural_edit(const Workbook& workbook) {
+void RecalcEngine::finish_structural_edit() {
   std::lock_guard<std::mutex> guard(mutex_);
-  finish_structural_edit_locked(workbook);
+  finish_structural_edit_locked();
 }
 
 std::string RecalcEngine::structural_digest_for_testing() const {
@@ -197,8 +197,8 @@ std::vector<CellNodeId> RecalcEngine::LockedMutator::rekey_for_structural_edit(
   return engine_.rekey_for_structural_edit_locked(sheet_id, edit, reregister, rewritten);
 }
 
-void RecalcEngine::LockedMutator::finish_structural_edit(const Workbook& workbook) const {
-  engine_.finish_structural_edit_locked(workbook);
+void RecalcEngine::LockedMutator::finish_structural_edit() const {
+  engine_.finish_structural_edit_locked();
 }
 
 std::vector<CellNodeId> RecalcEngine::LockedMutator::dependents_of_names(const std::vector<NameRefKey>& names) const {
@@ -370,7 +370,7 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
   return registered_again;
 }
 
-void RecalcEngine::finish_structural_edit_locked(const Workbook& /*workbook*/) {
+void RecalcEngine::finish_structural_edit_locked() {
   graph_.begin_revision_batch();
   for (const std::uint32_t range_id : rekeyed_ranges_) {
     // A cell moved into the rectangle can close a cycle through it that no registration reports. An id released

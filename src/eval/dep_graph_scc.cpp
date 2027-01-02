@@ -98,11 +98,6 @@ bool is_cyclic_component(ComponentCells component, const DepGraph& graph) noexce
   return false;
 }
 
-std::size_t cell_count_of_component(ComponentCells component) {
-  return static_cast<std::size_t>(
-      std::count_if(component.begin(), component.end(), [](CellNodeId node) { return !is_range_node(node); }));
-}
-
 std::vector<CellNodeId> cells_of_component(ComponentCells component) {
   std::vector<CellNodeId> cells;
   cells.reserve(component.size());

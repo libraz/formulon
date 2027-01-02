@@ -1345,7 +1345,7 @@ struct PreEditSnapshot {
     mutator.mark_dirty(cell);
   }
   reregister_three_d_span_owners_after_row_col_edit(three_d_owners, sheets, mutator, wb, sheet_index, edit);
-  mutator.finish_structural_edit(wb);
+  mutator.finish_structural_edit();
   // A reader of a moved or resized table keeps its text and its key, yet reads the table's position.
   if (!changed_tables.empty()) {
     std::vector<std::string> keys;

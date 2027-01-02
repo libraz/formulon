@@ -16,6 +16,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "eval/dep_extractor.h"
 #include "eval/dep_graph.h"
 
 namespace formulon::eval {
@@ -23,7 +24,7 @@ namespace formulon::eval {
 class ReaderKeyIndex {
  public:
   /// A record scope that matches a query in any scope (`NameRefKey::kAnyScope`).
-  static constexpr std::int32_t kAnyScope = -2;
+  static constexpr std::int32_t kAnyScope = NameRefKey::kAnyScope;
 
   /// Records that `reader` looked up `key` in `scope`. Idempotent.
   void add(CellNodeId reader, std::int32_t scope, const std::string& key);

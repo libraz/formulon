@@ -176,13 +176,13 @@ TEST(DepGraph, SourceProvenancePreservesStaticOverlap) {
   const CellNodeId producer = Make(0, 2, 0);
   g.add_dependency(watcher, producer);
 
-  const auto delta = g.replace_dependencies(DepGraph::DependencySource::kSpillFootprint, {{watcher, producer}});
+  const auto delta = g.replace_spill_dependencies({{watcher, producer}});
   ASSERT_EQ(delta.added.size(), 1U);
   EXPECT_TRUE(g.has_dependency_source(watcher, producer, DepGraph::DependencySource::kAuthored));
   EXPECT_TRUE(g.has_dependency_source(watcher, producer, DepGraph::DependencySource::kSpillFootprint));
   EXPECT_EQ(g.dependencies_of(watcher), std::vector<CellNodeId>{producer});
 
-  const auto removed = g.replace_dependencies(DepGraph::DependencySource::kSpillFootprint, {});
+  const auto removed = g.replace_spill_dependencies({});
   ASSERT_EQ(removed.removed.size(), 1U);
   EXPECT_TRUE(g.has_dependency_source(watcher, producer, DepGraph::DependencySource::kAuthored));
   EXPECT_FALSE(g.has_dependency_source(watcher, producer, DepGraph::DependencySource::kSpillFootprint));
@@ -266,7 +266,7 @@ TEST(DepGraph, SourceReplacementAddsEdgesInDesiredOrder) {
     desired.emplace_back(reader, Make(0, 1U, 63U - i));
   }
   desired.push_back(desired.front());
-  g.replace_dependencies(DepGraph::DependencySource::kSpillFootprint, desired);
+  g.replace_spill_dependencies(desired);
   EXPECT_EQ(g.dependents_of(anchor), readers);
   EXPECT_EQ(g.dependencies_of(readers.front()), (std::vector<CellNodeId>{anchor, Make(0, 1, 63)}));
 }
@@ -284,7 +284,7 @@ TEST(DepGraph, BulkDynamicClearPreservesSourcesOrderAndNodeCounts) {
   g.add_dependency(incoming_reader, reader);
   g.add_dependency(reader, authored_only);
   g.add_dependency(reader, authored_dynamic);
-  g.replace_dependencies(DepGraph::DependencySource::kSpillFootprint, {{reader, spill_dynamic}});
+  g.replace_spill_dependencies({{reader, spill_dynamic}});
   g.add_dependency(reader, reader);
   g.replace_dynamic_dependencies(reader, {dynamic_only, authored_dynamic, spill_dynamic, reader, virtual_range});
 
@@ -330,8 +330,7 @@ TEST(DepGraph, BulkClearRemovesEveryProvenanceButKeepsIncomingEdges) {
   g.add_dependency(dependent, virtual_range);
   g.add_dependency(peer, shared_target);
   g.replace_dynamic_dependencies(peer, {shared_target});
-  g.replace_dependencies(DepGraph::DependencySource::kSpillFootprint,
-                         {{dependent, shared_target}, {peer, shared_target}});
+  g.replace_spill_dependencies({{dependent, shared_target}, {peer, shared_target}});
 
   ASSERT_EQ(g.node_count(), 6U);
   ASSERT_EQ(g.source_edge_count(DepGraph::DependencySource::kAuthored), 6U);
@@ -410,7 +409,7 @@ TEST(DepGraph, RemoveHighIndegreeNodePreservesOwnerSourcesAndCounts) {
   spill_edges.emplace_back(target, target_output);
   spill_edges.emplace_back(target, target);
   spill_edges.emplace_back(survivor, survivor_dependency);
-  g.replace_dependencies(DepGraph::DependencySource::kSpillFootprint, spill_edges);
+  g.replace_spill_dependencies(spill_edges);
 
   ASSERT_EQ(g.node_count(), 69U);
   ASSERT_EQ(g.source_edge_count(DepGraph::DependencySource::kAuthored), 83U);
@@ -448,9 +447,9 @@ TEST(DepGraph, SourceReplacementIsIdempotentAndRemovesDerivedOnlyEdges) {
   const CellNodeId first = Make(0, 2, 0);
   const CellNodeId second = Make(0, 3, 0);
   const std::vector<DepGraph::Edge> desired = {{watcher, first}, {watcher, second}};
-  EXPECT_EQ(g.replace_dependencies(DepGraph::DependencySource::kSpillFootprint, desired).added.size(), 2U);
-  EXPECT_TRUE(g.replace_dependencies(DepGraph::DependencySource::kSpillFootprint, desired).added.empty());
-  const auto delta = g.replace_dependencies(DepGraph::DependencySource::kSpillFootprint, {{watcher, second}});
+  EXPECT_EQ(g.replace_spill_dependencies(desired).added.size(), 2U);
+  EXPECT_TRUE(g.replace_spill_dependencies(desired).added.empty());
+  const auto delta = g.replace_spill_dependencies({{watcher, second}});
   ASSERT_EQ(delta.removed.size(), 1U);
   const auto dependencies = g.dependencies_of(watcher);
   EXPECT_NE(std::find(dependencies.begin(), dependencies.end(), second), dependencies.end());
@@ -462,12 +461,12 @@ TEST(DepGraph, ClearAndRemoveNodeDropEveryProvenanceSource) {
   const CellNodeId watcher = Make(0, 1, 0);
   const CellNodeId producer = Make(0, 2, 0);
   g.add_dependency(watcher, producer);
-  g.replace_dependencies(DepGraph::DependencySource::kSpillFootprint, {{watcher, producer}});
+  g.replace_spill_dependencies({{watcher, producer}});
   g.clear_dependencies_of(watcher);
   EXPECT_TRUE(g.empty());
   EXPECT_EQ(g.node_count(), 0U);
 
-  g.replace_dependencies(DepGraph::DependencySource::kSpillFootprint, {{watcher, producer}});
+  g.replace_spill_dependencies({{watcher, producer}});
   g.remove_node(producer);
   EXPECT_TRUE(g.empty());
   EXPECT_EQ(g.node_count(), 0U);
@@ -843,7 +842,7 @@ TEST(DepGraph, RekeyCellsMovesEdgesAndKeepsStaticProvenance) {
   g.add_dependency(a3, a1);
   g.add_dependency(other, a3);
   g.add_dependency(c5, c5);
-  g.replace_dependencies(DepGraph::DependencySource::kSpillFootprint, {{watcher, producer}});
+  g.replace_spill_dependencies({{watcher, producer}});
   g.replace_dynamic_dependencies(other, {c5});
   const std::size_t nodes = g.node_count();
 

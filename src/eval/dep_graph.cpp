@@ -280,11 +280,10 @@ bool DepGraph::remove_dependency_source(CellNodeId dependent, CellNodeId depende
   return true;
 }
 
-DepGraph::DependencyDelta DepGraph::replace_dependencies(DependencySource source, const std::vector<Edge>& desired) {
+DepGraph::DependencyDelta DepGraph::replace_spill_dependencies(const std::vector<Edge>& desired) {
+  constexpr DependencySource kSource = DependencySource::kSpillFootprint;
   DependencyDelta delta;
-  const std::uint8_t bit = source_bit(source);
-  const std::size_t current_count = source_edge_count(source);
-  if (current_count == 0U && desired.empty()) {
+  if (spill_footprint_edges_.empty() && desired.empty()) {
     return delta;
   }
   begin_revision_batch();
@@ -295,33 +294,14 @@ DepGraph::DependencyDelta DepGraph::replace_dependencies(DependencySource source
   }
 
   std::vector<Edge> stale;
-  stale.reserve(current_count);
-  if (source == DependencySource::kSpillFootprint) {
-    for (const Edge& edge : spill_footprint_edges_) {
-      if (wanted.count(edge) == 0U) {
-        stale.push_back(edge);
-      }
-    }
-  } else if (source == DependencySource::kDynamicReference) {
-    for (const auto& [dependent, dependencies] : dynamic_by_dependent_) {
-      for (const CellNodeId dependency : dependencies) {
-        if (wanted.count(Edge{dependent, dependency}) == 0U) {
-          stale.emplace_back(dependent, dependency);
-        }
-      }
-    }
-  } else {
-    for (const auto& [dependent, record] : nodes_) {
-      for (const OutEdge& edge : record.out) {
-        if ((edge.sources & bit) != 0U && wanted.count(Edge{dependent, edge.node}) == 0U) {
-          stale.emplace_back(dependent, edge.node);
-        }
-      }
+  for (const Edge& edge : spill_footprint_edges_) {
+    if (wanted.count(edge) == 0U) {
+      stale.push_back(edge);
     }
   }
   for (const Edge& edge : stale) {
     // Report the removed source even when another source retains the adjacency.
-    (void)remove_dependency_source(edge.first, edge.second, source);
+    (void)remove_dependency_source(edge.first, edge.second, kSource);
     delta.removed.push_back(edge);
   }
 
@@ -330,9 +310,9 @@ DepGraph::DependencyDelta DepGraph::replace_dependencies(DependencySource source
     if (wanted.erase(edge) == 0U) {
       continue;
     }
-    if (!has_dependency_source(edge.first, edge.second, source)) {
+    if (!has_dependency_source(edge.first, edge.second, kSource)) {
       delta.added.push_back(edge);
-      add_dependency_source(edge.first, edge.second, source);
+      add_dependency_source(edge.first, edge.second, kSource);
     }
   }
   end_revision_batch();

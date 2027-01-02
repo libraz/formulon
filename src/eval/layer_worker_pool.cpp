@@ -42,14 +42,11 @@ void worker_loop(std::size_t worker_id, LayerWork* work) {
     // flags only after the layer barrier (and, ultimately, after the pool is
     // joined), so distinct workers can set their own flags without a result
     // lock or an atomic increment on the hot task-claim path.
-    if (work->worker_used != nullptr) {
-      (*work->worker_used)[worker_id] = 1U;
-    }
-    (*work->outcomes)[idx] =
-        process_scc((*work->components)[(*work->tasks)[idx]], *work->wb, *work->graph, *work->registry,
-                    *work->iter_opts, arena, work->progress_cb, work->progress_user_data, work->release_callback,
-                    work->release_user_data, ReadObservation{nullptr, 0U, nullptr, work->volatile_hits},
-                    work->staged != nullptr ? &(*work->staged)[idx] : nullptr);
+    (*work->worker_used)[worker_id] = 1U;
+    (*work->outcomes)[idx] = process_scc(
+        (*work->components)[(*work->tasks)[idx]], *work->wb, *work->graph, *work->registry, *work->iter_opts, arena,
+        work->progress_cb, work->progress_user_data, work->release_callback, work->release_user_data,
+        ReadObservation{nullptr, 0U, nullptr, work->volatile_hits}, &(*work->staged)[idx]);
   }
 }
 

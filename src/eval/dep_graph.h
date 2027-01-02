@@ -395,7 +395,7 @@ class DepGraph {
 
   using OutEdge = eval::OutEdge;
 
-  /// Source-level changes made by `replace_dependencies`. These contain
+  /// Source-level changes made by `replace_spill_dependencies`. These contain
   /// pairs whose source bit changed, even when another source keeps the
   /// pair in the union adjacency.
   struct DependencyDelta {
@@ -422,11 +422,11 @@ class DepGraph {
   /// with one lookup of `dependent`. `dependencies` holds no repeats.
   void add_authored_dependencies(CellNodeId dependent, const std::vector<CellNodeId>& dependencies);
 
-  /// Replaces all edges owned by `source` with `desired`. The operation is
+  /// Replaces all spill-footprint edges with `desired`. The operation is
   /// idempotent and preserves a union adjacency when an edge has multiple
   /// source bits. `added` identifies newly acquired source ownership, which
   /// is useful for scheduling a targeted recalc wave.
-  DependencyDelta replace_dependencies(DependencySource source, const std::vector<Edge>& desired);
+  DependencyDelta replace_spill_dependencies(const std::vector<Edge>& desired);
 
   /// Replaces one dependent's dynamic-reference edges as a set, so an
   /// unchanged read set does not change the graph revision. Edges only this
@@ -743,9 +743,6 @@ bool closes_through_dynamic_edge(ComponentCells component, const DepGraph& graph
 /// Returns the cell members of an SCC, dropping virtual range nodes, which
 /// have nothing to evaluate.
 std::vector<CellNodeId> cells_of_component(ComponentCells component);
-
-/// Returns the number of cell members of an SCC (`cells_of_component(component).size()`).
-std::size_t cell_count_of_component(ComponentCells component);
 
 }  // namespace formulon::eval
 

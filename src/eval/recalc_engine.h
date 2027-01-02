@@ -342,7 +342,7 @@ class RecalcEngine {
     void rename_table_readers(const std::string& from, const std::string& to) const;
     /// After the physical move and the caller's registrations: queues the owners of every kept rectangle the edit
     /// moved cells inside for a cycle check.
-    void finish_structural_edit(const Workbook& workbook) const;
+    void finish_structural_edit() const;
     /// Drops every learned (dynamic-reference) edge.
     void drop_learned_dependencies() const;
     /// Returns the registered authored dependencies of `cell`.
@@ -371,7 +371,7 @@ class RecalcEngine {
   std::vector<CellNodeId> rekey_for_structural_edit(std::uint16_t sheet_id, const StructuralEdit& edit,
                                                     const std::vector<CellNodeId>& reregister,
                                                     const std::vector<CellNodeId>& rewritten);
-  void finish_structural_edit(const Workbook& workbook);
+  void finish_structural_edit();
   /// Locking forms of `LockedMutator::dependents_of_names` / `dependents_of_tables`.
   std::vector<CellNodeId> dependents_of_names(const std::vector<NameRefKey>& names) const;
   std::vector<CellNodeId> dependents_of_tables(const std::vector<std::string>& tables) const;
@@ -733,7 +733,7 @@ class RecalcEngine {
   std::vector<CellNodeId> rekey_for_structural_edit_locked(std::uint16_t sheet_id, const StructuralEdit& edit,
                                                            const std::vector<CellNodeId>& reregister,
                                                            const std::vector<CellNodeId>& rewritten);
-  void finish_structural_edit_locked(const Workbook& workbook);
+  void finish_structural_edit_locked();
   /// Records `cell` for the next closure search, or gives up on candidates past the cap.
   void note_closure_candidate_locked(CellNodeId cell);
   void clear_cell_dependencies_locked(CellNodeId cell, bool registered_formula_removed, FormulaText text,

@@ -3019,7 +3019,7 @@ class Workbook {
   std::optional<Error> edit_batch_error(const char* what) const;
   Expected<eval::RecalcStats, Error> recalc_impl(const eval::FunctionRegistry& registry, CyclePass pass);
   Expected<void, Error> recalc_parallel_impl(const eval::FunctionRegistry& registry, const eval::SchedulerConfig& cfg,
-                                             eval::SchedulerStats* stats, CyclePass pass);
+                                             eval::SchedulerStats& stats, CyclePass pass);
   // Whether any sheet holds a data table, read under the engine mutex.
   bool has_data_tables() const;
   // How many reports are blocked across the sheets, read under the engine mutex.

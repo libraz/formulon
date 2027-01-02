@@ -475,7 +475,7 @@ bool CheckEquivalence(const EditShape& shape, const Features& features) {
       engine.register_formula(cell, *ast, after);
     }
   }
-  engine.finish_structural_edit(after);
+  engine.finish_structural_edit();
   EXPECT_EQ(engine.structural_digest_for_testing(), fresh.structural_digest_for_testing());
   // The caller registers again at least every formula this extraction comparison requires.
   for (const CellNodeId cell : reregister) {
