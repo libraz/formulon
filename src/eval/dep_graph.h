@@ -143,7 +143,7 @@ bool map_keys(Keyed& keys, MapKey&& map_key) {
     }
   };
   bool changed = false;
-  std::vector<typename Keyed::node_type> moved;
+  Keyed moved;
   for (auto it = keys.begin(); it != keys.end();) {
     const std::optional<Key> to = map_key(key_of(*it));
     if (!to) {
@@ -161,14 +161,12 @@ bool map_keys(Keyed& keys, MapKey&& map_key) {
     } else {
       node.key() = *to;
     }
-    moved.push_back(std::move(node));
+    moved.insert(std::move(node));
+    changed = true;
   }
-  for (typename Keyed::node_type& node : moved) {
-    const bool inserted = keys.insert(std::move(node)).inserted;
-    assert(inserted && "a relocation must be injective on the keys it keeps");
-    (void)inserted;
-  }
-  return changed || !moved.empty();
+  keys.merge(moved);
+  assert(moved.empty() && "a relocation must be injective on the keys it keeps");
+  return changed;
 }
 
 /// `map_keys` over a container keyed by `CellNodeId`, moving and erasing keys as `relocation` does.
