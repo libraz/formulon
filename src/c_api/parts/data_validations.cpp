@@ -23,6 +23,7 @@ using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_stored_formula;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_args;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::display_formula_text;
@@ -32,7 +33,6 @@ using formulon::c_api::parts::ingest_entered_formula;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::merge_ranges_from_c;
 using formulon::c_api::parts::not_found;
-using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::quoted_context;
 using formulon::c_api::parts::reset_record;
@@ -142,11 +142,8 @@ fm_status_t validation_not_found(const char* id) {
 extern "C" fm_status_t fm_sheet_get_validation_at(const fm_workbook_t* wb, std::size_t sheet_index,
                                                   std::size_t validation_index, fm_data_validation_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out, "out"}}); rc != 0) {
     return rc;
-  }
-  if (out == nullptr) {
-    return null_argument("out");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -165,11 +162,8 @@ extern "C" fm_status_t fm_sheet_get_validation_at(const fm_workbook_t* wb, std::
 extern "C" fm_status_t fm_sheet_get_validation(const fm_workbook_t* wb, std::size_t sheet_index, const char* id,
                                                std::int32_t* out_present, fm_data_validation_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{id, "id"}, {out_present, "out_present"}, {out, "out"}}); rc != 0) {
     return rc;
-  }
-  if (id == nullptr || out_present == nullptr || out == nullptr) {
-    return null_argument(id == nullptr ? "id" : (out_present == nullptr ? "out_present" : "out"));
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -194,11 +188,8 @@ extern "C" fm_status_t fm_sheet_get_validation(const fm_workbook_t* wb, std::siz
 extern "C" fm_status_t fm_sheet_add_validation(fm_workbook_t* wb, std::size_t sheet_index,
                                                const fm_data_validation_t* v, const char** out_validation_id) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{v, "v"}, {out_validation_id, "out_validation_id"}}); rc != 0) {
     return rc;
-  }
-  if (v == nullptr || out_validation_id == nullptr) {
-    return null_argument(v == nullptr ? "v" : "out_validation_id");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -351,11 +342,8 @@ fm_status_t check_validation_patch(const fm_workbook_t* wb, const fm_data_valida
 extern "C" fm_status_t fm_sheet_update_validation(fm_workbook_t* wb, std::size_t sheet_index, const char* id,
                                                   const fm_data_validation_patch_t* patch) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{id, "id"}, {patch, "patch"}}); rc != 0) {
     return rc;
-  }
-  if (id == nullptr || patch == nullptr) {
-    return null_argument(id == nullptr ? "id" : "patch");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -419,11 +407,8 @@ extern "C" fm_status_t fm_sheet_update_validation(fm_workbook_t* wb, std::size_t
 
 extern "C" fm_status_t fm_sheet_remove_validation(fm_workbook_t* wb, std::size_t sheet_index, const char* id) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{id, "id"}}); rc != 0) {
     return rc;
-  }
-  if (id == nullptr) {
-    return null_argument("id");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;

@@ -27,6 +27,7 @@ using formulon::c_api::parts::check_finite;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_args;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_counted_edit;
@@ -248,11 +249,8 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_number(fm_w
                                                                             std::size_t field_index, double value,
                                                                             std::size_t* out_shared_item_index) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_shared_item_index, "out_shared_item_index"}}); rc != 0) {
     return rc;
-  }
-  if (out_shared_item_index == nullptr) {
-    return null_argument("out_shared_item_index");
   }
   if (const fm_status_t st = check_finite(value, "value")) {
     return st;
@@ -273,11 +271,8 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_date(fm_wor
                                                                           std::size_t field_index, double serial,
                                                                           std::size_t* out_shared_item_index) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_shared_item_index, "out_shared_item_index"}}); rc != 0) {
     return rc;
-  }
-  if (out_shared_item_index == nullptr) {
-    return null_argument("out_shared_item_index");
   }
   if (const fm_status_t st = check_finite(serial, "serial")) {
     return st;
@@ -301,14 +296,8 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_text(fm_wor
                                                                           std::size_t field_index, const char* utf8,
                                                                           std::size_t* out_shared_item_index) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_shared_item_index, "out_shared_item_index"}, {utf8, "text"}}); rc != 0) {
     return rc;
-  }
-  if (out_shared_item_index == nullptr) {
-    return null_argument("out_shared_item_index");
-  }
-  if (utf8 == nullptr) {
-    return null_argument("text");
   }
   if (auto rc = check_utf8({utf8}); rc != 0) {
     return rc;
@@ -330,11 +319,8 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_bool(fm_wor
                                                                           std::size_t field_index, std::int32_t value,
                                                                           std::size_t* out_shared_item_index) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_shared_item_index, "out_shared_item_index"}}); rc != 0) {
     return rc;
-  }
-  if (out_shared_item_index == nullptr) {
-    return null_argument("out_shared_item_index");
   }
   if (auto rc = check_flag(value, "value"); rc != 0) {
     return rc;
@@ -356,11 +342,8 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_blank(fm_wo
                                                                            std::size_t field_index,
                                                                            std::size_t* out_shared_item_index) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_shared_item_index, "out_shared_item_index"}}); rc != 0) {
     return rc;
-  }
-  if (out_shared_item_index == nullptr) {
-    return null_argument("out_shared_item_index");
   }
   std::optional<UnheldItem> unheld;
   if (fm_status_t rc = refuse_held_item(wb, cache_id, field_index, formulon::Value::blank(), false, &unheld); rc != 0) {
@@ -377,11 +360,8 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_error(fm_wo
                                                                            std::size_t field_index, int32_t error,
                                                                            std::size_t* out_shared_item_index) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_shared_item_index, "out_shared_item_index"}}); rc != 0) {
     return rc;
-  }
-  if (out_shared_item_index == nullptr) {
-    return null_argument("out_shared_item_index");
   }
   if (!is_valid_error_code(error)) {
     return invalid_error_code(error, "error");

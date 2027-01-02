@@ -41,6 +41,7 @@ using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_row_span;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_rect;
+using formulon::c_api::parts::check_wb_args;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::context_number;
@@ -789,11 +790,8 @@ static fm_status_t apply_update_format_defaults(fm_workbook_t* wb, size_t sheet_
 extern "C" fm_status_t fm_sheet_update_format_defaults(fm_workbook_t* wb, size_t sheet_index,
                                                        const fm_sheet_format_defaults_patch_t* patch) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{patch, "patch"}}); rc != 0) {
     return rc;
-  }
-  if (patch == nullptr) {
-    return null_argument("patch");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;

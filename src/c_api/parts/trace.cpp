@@ -29,7 +29,7 @@ using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_sheet_use;
-using formulon::c_api::parts::check_wb_pointers;
+using formulon::c_api::parts::check_wb_args;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::null_argument;
@@ -92,11 +92,8 @@ fm_status_t check_trace_args(const fm_workbook_t* wb, std::size_t sheet_index, s
   if (out != nullptr) {
     *out = nullptr;
   }
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out, "out"}}); rc != 0) {
     return rc;
-  }
-  if (out == nullptr) {
-    return null_argument("out");
   }
   if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
     return rc;

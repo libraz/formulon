@@ -23,10 +23,10 @@ using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_cell;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_args;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::not_found;
-using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::text_or_empty;
 
@@ -44,14 +44,8 @@ void fill_comment(const formulon::CellComment& c, fm_comment_t* out) {
 extern "C" fm_status_t fm_sheet_get_comment(const fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t row,
                                             std::uint32_t col, int32_t* out_present, fm_comment_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_present, "out_present"}, {out, "out"}}); rc != 0) {
     return rc;
-  }
-  if (out_present == nullptr) {
-    return null_argument("out_present");
-  }
-  if (out == nullptr) {
-    return null_argument("out");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -89,11 +83,8 @@ extern "C" fm_status_t fm_sheet_get_comment_count(const fm_workbook_t* wb, std::
 extern "C" fm_status_t fm_sheet_get_comment_at(const fm_workbook_t* wb, std::size_t sheet_index, std::size_t index,
                                                fm_comment_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out, "out"}}); rc != 0) {
     return rc;
-  }
-  if (out == nullptr) {
-    return null_argument("out");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;

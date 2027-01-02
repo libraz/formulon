@@ -31,6 +31,7 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_area;
 using formulon::c_api::parts::check_sheet_cell;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_args;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::code_points_to_utf16_units;
@@ -315,14 +316,8 @@ extern "C" fm_status_t fm_sheet_get_show_phonetic_cells(const fm_workbook_t* wb,
 extern "C" fm_status_t fm_sheet_get_cell_phonetic(const fm_workbook_t* wb, size_t sheet_index, uint32_t row,
                                                   uint32_t col, int32_t* out_present, const char** out_text) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_present, "out_present"}, {out_text, "out_text"}}); rc != 0) {
     return rc;
-  }
-  if (out_present == nullptr) {
-    return null_argument("out_present");
-  }
-  if (out_text == nullptr) {
-    return null_argument("out_text");
   }
   const formulon::Cell* cell = nullptr;
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {

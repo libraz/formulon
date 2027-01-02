@@ -22,6 +22,7 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_area;
 using formulon::c_api::parts::check_sheet_rect;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_args;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_counted_edit;
@@ -185,11 +186,8 @@ extern "C" fm_status_t fm_sheet_clear_hyperlinks(fm_workbook_t* wb, std::size_t 
 extern "C" fm_status_t fm_sheet_get_hyperlink_at(const fm_workbook_t* wb, std::size_t sheet_index, std::size_t index,
                                                  fm_hyperlink_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out, "out"}}); rc != 0) {
     return rc;
-  }
-  if (out == nullptr) {
-    return null_argument("out");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -208,11 +206,8 @@ extern "C" fm_status_t fm_sheet_get_hyperlink_at(const fm_workbook_t* wb, std::s
 extern "C" fm_status_t fm_sheet_get_hyperlink(const fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t row,
                                               std::uint32_t col, std::int32_t* out_present, fm_hyperlink_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_present, "out_present"}, {out, "out"}}); rc != 0) {
     return rc;
-  }
-  if (out_present == nullptr || out == nullptr) {
-    return null_argument(out_present == nullptr ? "out_present" : "out");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;

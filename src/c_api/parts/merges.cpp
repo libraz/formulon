@@ -13,6 +13,7 @@ using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_area;
+using formulon::c_api::parts::check_wb_args;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_counted_edit;
@@ -40,11 +41,8 @@ extern "C" fm_status_t fm_sheet_add_merge(fm_workbook_t* wb, std::size_t sheet_i
   if (out_merge != nullptr) {
     *out_merge = fm_cell_rect_t{};
   }
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{merge, "merge"}}); rc != 0) {
     return rc;
-  }
-  if (merge == nullptr) {
-    return null_argument("merge");
   }
   if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheet, *merge, "merge"); rc != 0) {
     return rc;
@@ -59,11 +57,8 @@ extern "C" fm_status_t fm_sheet_add_merge(fm_workbook_t* wb, std::size_t sheet_i
 
 extern "C" fm_status_t fm_sheet_remove_merge(fm_workbook_t* wb, std::size_t sheet_index, const fm_cell_rect_t* range) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{range, "range"}}); rc != 0) {
     return rc;
-  }
-  if (range == nullptr) {
-    return null_argument("range");
   }
   if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheet, *range, "range"); rc != 0) {
     return rc;
@@ -117,11 +112,8 @@ extern "C" fm_status_t fm_sheet_clear_merges(fm_workbook_t* wb, std::size_t shee
 extern "C" fm_status_t fm_sheet_get_merge_at(const fm_workbook_t* wb, std::size_t sheet_index, std::size_t index,
                                              fm_cell_rect_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out, "out"}}); rc != 0) {
     return rc;
-  }
-  if (out == nullptr) {
-    return null_argument("out");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;

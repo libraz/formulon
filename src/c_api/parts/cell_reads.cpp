@@ -43,6 +43,7 @@ using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_cell;
+using formulon::c_api::parts::check_wb_args;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::display_formula;
@@ -274,11 +275,8 @@ extern "C" fm_status_t fm_sheet_get_cell_at(const fm_workbook_t* wb, size_t shee
 extern "C" fm_status_t fm_sheet_get_spill(const fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t row,
                                           std::uint32_t col, std::int32_t* out_present, fm_spill_info_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_present, "out_present"}}); rc != 0) {
     return rc;
-  }
-  if (out_present == nullptr) {
-    return null_argument("out_present");
   }
   if (out == nullptr) {
     return null_argument();
@@ -343,11 +341,8 @@ extern "C" fm_status_t fm_sheet_get_array_formula(const fm_workbook_t* wb, std::
                                                   std::uint32_t col, std::int32_t* out_present,
                                                   fm_array_formula_info_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_present, "out_present"}}); rc != 0) {
     return rc;
-  }
-  if (out_present == nullptr) {
-    return null_argument("out_present");
   }
   if (out == nullptr) {
     return null_argument();

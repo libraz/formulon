@@ -29,6 +29,18 @@ fm_status_t check_wb_pointers(const fm_workbook_t* wb, std::initializer_list<con
   return 0;
 }
 
+fm_status_t check_wb_args(const fm_workbook_t* wb, std::initializer_list<NamedArgument> args) {
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  for (const NamedArgument& arg : args) {
+    if (arg.pointer == nullptr) {
+      return null_argument(arg.name);
+    }
+  }
+  return 0;
+}
+
 fm_status_t check_sheet(const fm_workbook_t* wb, size_t sheet_index) {
   if (wb == nullptr) {
     return null_argument("wb");
@@ -157,6 +169,13 @@ class WbFirstTest(unittest.TestCase):
         problems = run(body)
         self.assertEqual(len(problems), 1)
         self.assertIn("out->x", problems[0])
+
+    def test_named_guard_passes_and_its_pointers_are_checked(self) -> None:
+        guard = '  if (auto rc = check_wb_args(wb, {{out, "out"}%s}); rc != 0) {\n    return rc;\n  }\n'
+        self.assertEqual(run(guard % ""), [])
+        problems = run(guard % ', {out->x, "out->x"}')
+        self.assertEqual(len(problems), 1)
+        self.assertIn("passes `out->x` to check_wb_args", problems[0])
 
     def test_unbraced_writes_before_wb_are_seen(self) -> None:
         self.assertEqual(run("  if (out != nullptr) *out = 0;\n" + WB_GUARD), [])

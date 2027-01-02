@@ -35,6 +35,7 @@ using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_top_amount;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_args;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::element_path;
@@ -810,11 +811,8 @@ fm_status_t auto_filter_set_edit(fm_workbook_t* wb, std::size_t sheet_index, std
 extern "C" fm_status_t fm_sheet_get_auto_filter(const fm_workbook_t* wb, size_t sheet_index, int32_t* out_present,
                                                 fm_auto_filter_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_present, "out_present"}, {out, "out"}}); rc != 0) {
     return rc;
-  }
-  if (out_present == nullptr || out == nullptr) {
-    return null_argument(out_present == nullptr ? "out_present" : "out");
   }
   Target target;
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -868,11 +866,8 @@ extern "C" fm_status_t fm_sheet_evaluate_auto_filter(const fm_workbook_t* wb, si
 extern "C" fm_status_t fm_sheet_get_table_auto_filter(const fm_workbook_t* wb, size_t sheet_index, size_t table_index,
                                                       int32_t* out_present, fm_auto_filter_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_present, "out_present"}, {out, "out"}}); rc != 0) {
     return rc;
-  }
-  if (out_present == nullptr || out == nullptr) {
-    return null_argument(out_present == nullptr ? "out_present" : "out");
   }
   Target target;
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -926,11 +921,8 @@ extern "C" fm_status_t fm_sheet_evaluate_table_auto_filter(const fm_workbook_t* 
 
 extern "C" fm_status_t fm_sheet_get_auto_filter_xml(const fm_workbook_t* wb, size_t sheet_index, const char** out_xml) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_xml, "out_xml"}}); rc != 0) {
     return rc;
-  }
-  if (out_xml == nullptr) {
-    return null_argument("out_xml");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;

@@ -37,6 +37,7 @@ using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_args;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::element_path;
@@ -624,11 +625,8 @@ extern "C" fm_status_t fm_sheet_add_pivot_field_item(fm_workbook_t* wb, std::siz
                                                      const char* utf8_name, std::int32_t visible,
                                                      std::size_t* out_index) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{utf8_name, "name"}, {out_index, "out_item_index"}}); rc != 0) {
     return rc;
-  }
-  if (utf8_name == nullptr || out_index == nullptr) {
-    return null_argument(utf8_name == nullptr ? "name" : "out_item_index");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -683,11 +681,8 @@ extern "C" fm_status_t fm_sheet_add_pivot_field_item_by_cache_index(fm_workbook_
                                                                     std::size_t cache_index, std::int32_t visible,
                                                                     std::size_t* out_index) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_index, "out_item_index"}}); rc != 0) {
     return rc;
-  }
-  if (out_index == nullptr) {
-    return null_argument("out_item_index");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;

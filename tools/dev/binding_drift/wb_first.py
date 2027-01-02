@@ -16,8 +16,9 @@ on failure is cleared even when `wb` is NULL. Any other write through a paramete
 (unguarded, or storing a computed value) fails. An entry point with no NULL-pointer refusal at all
 (`fm_workbook_destroy`) passes.
 
-Every argument of `check_wb_pointers` is evaluated before any of them is tested, so none may reach through a pointer
-(`p->x`, `p.x`, `*p`, `p[i]`): a member of a record is tested after the record pointer, in its own guard.
+Every pointer given to `check_wb_pointers` or `check_wb_args` is evaluated before any of them is tested, so none may
+reach through another (`p->x`, `p.x`, `*p`, `p[i]`): a member of a record is tested after the record pointer, in its
+own guard.
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ _KEYWORDS = frozenset(
 _HEAD_RE = re.compile(r"^(?!\s|#|}|namespace\b|using\b|struct\b|class\b|enum\b|typedef\b)[^;{}()]*?\b(\w+)\(", re.M)
 _CALL_RE = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
 _REFUSAL_RE = re.compile(r"\bnull_argument\s*\(|\bkBindingNullPointer\b")
-_GUARD_CALL_RE = re.compile(r"\bcheck_wb_pointers\s*\(")
+_GUARD_CALL_RE = re.compile(r"\bcheck_wb_(?:pointers|args)\s*\(")
 _PLAIN_POINTER_RE = re.compile(r"^[A-Za-z_]\w*$")
 # A statement storing through a parameter: `*p`, `p->m` or `p[i]` as the target of `=` or a compound assignment,
 # after a statement boundary, an unbraced `if (...)`/`for (...)` head or `else`.
@@ -118,10 +119,10 @@ def _split_args(text: str) -> List[str]:
     parts: List[str] = []
     depth = 0
     cur = []
-    for c in text:
+    for i, c in enumerate(text):
         if c in "(<[{":
             depth += 1
-        elif c in ")>]}":
+        elif c in ")>]}" and text[i - 1 : i + 1] != "->":
             depth -= 1
         if c == "," and depth == 0:
             parts.append("".join(cur).strip())
@@ -321,7 +322,7 @@ def wb_first_failures(c_api_dir: Path = _C_API_DIR) -> List[Tuple[str, str, int,
 
 
 def guard_argument_problems(c_api_dir: Path = _C_API_DIR) -> List[str]:
-    """One problem per `check_wb_pointers` argument that reaches through a pointer."""
+    """One problem per `check_wb_pointers` or `check_wb_args` pointer that reaches through a pointer."""
     problems: List[str] = []
     for path in sorted(c_api_dir.rglob("*.cpp")):
         text = _scrub(path.read_text(encoding="utf-8", errors="replace"))
@@ -331,11 +332,14 @@ def guard_argument_problems(c_api_dir: Path = _C_API_DIR) -> List[str]:
             if len(args) != 2 or not (args[1].startswith("{") and args[1].endswith("}")):
                 continue
             for arg in _split_args(args[1][1:-1]):
+                arg = arg.strip()
+                if arg.startswith("{"):
+                    arg = _split_args(arg[1:-1])[0]
                 if not _PLAIN_POINTER_RE.match(arg.strip()):
                     line = text.count("\n", 0, m.start()) + 1
                     rel = path.relative_to(c_api_dir).as_posix()
                     problems.append(
-                        f"wb-first: src/c_api/{rel}:{line} passes `{arg.strip()}` to check_wb_pointers; "
+                        f"wb-first: src/c_api/{rel}:{line} passes `{arg.strip()}` to {m.group(0)[:-1].strip()}; "
                         "every argument is read before any is tested, so test a member in its own guard"
                     )
     return problems

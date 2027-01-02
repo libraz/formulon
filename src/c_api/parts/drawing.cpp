@@ -44,6 +44,7 @@ using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_args;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::copy_owned_bytes;
@@ -350,11 +351,8 @@ extern "C" fm_status_t fm_get_image_info(const uint8_t* bytes, size_t len, fm_im
 extern "C" fm_status_t fm_sheet_get_drawing_object_count(const fm_workbook_t* wb, size_t sheet_index,
                                                          size_t* out_count) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_count, "out_count"}}); rc != 0) {
     return rc;
-  }
-  if (out_count == nullptr) {
-    return null_argument("out_count");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -367,11 +365,8 @@ extern "C" fm_status_t fm_sheet_get_drawing_object_count(const fm_workbook_t* wb
 extern "C" fm_status_t fm_sheet_get_drawing_object_at(const fm_workbook_t* wb, size_t sheet_index, size_t idx,
                                                       fm_drawing_object_info_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out, "out"}}); rc != 0) {
     return rc;
-  }
-  if (out == nullptr) {
-    return null_argument("out");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -400,11 +395,8 @@ extern "C" fm_status_t fm_sheet_get_drawing_object_at(const fm_workbook_t* wb, s
 extern "C" fm_status_t fm_sheet_get_drawing_object(const fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                    int32_t* out_present, fm_drawing_object_info_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_present, "out_present"}, {out, "out"}}); rc != 0) {
     return rc;
-  }
-  if (out_present == nullptr || out == nullptr) {
-    return null_argument(out_present == nullptr ? "out_present" : "out");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -428,14 +420,10 @@ extern "C" fm_status_t fm_sheet_get_picture(const fm_workbook_t* wb, size_t shee
                                             int32_t* out_present, const uint8_t** out_bytes, size_t* out_len,
                                             fm_image_info_t* out_info) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(
+          wb, {{out_present, "out_present"}, {out_bytes, "out_bytes"}, {out_len, "out_len"}, {out_info, "out_info"}});
+      rc != 0) {
     return rc;
-  }
-  if (out_present == nullptr || out_bytes == nullptr || out_len == nullptr || out_info == nullptr) {
-    return null_argument(out_present == nullptr ? "out_present"
-                         : out_bytes == nullptr ? "out_bytes"
-                         : out_len == nullptr   ? "out_len"
-                                                : "out_info");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -564,11 +552,8 @@ void fill_cell_picture(const fm_workbook_t* wb, formulon::CellPicture&& found, i
 extern "C" fm_status_t fm_sheet_get_cell_picture(const fm_workbook_t* wb, size_t sheet_index, uint32_t row,
                                                  uint32_t col, int32_t* out_present, fm_cell_picture_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_present, "out_present"}, {out, "out"}}); rc != 0) {
     return rc;
-  }
-  if (out_present == nullptr || out == nullptr) {
-    return null_argument(out_present == nullptr ? "out_present" : "out");
   }
   *out_present = 0;
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
@@ -593,11 +578,8 @@ extern "C" fm_status_t fm_sheet_get_cell_picture(const fm_workbook_t* wb, size_t
 extern "C" fm_status_t fm_workbook_get_cell_picture(const fm_workbook_t* wb, uint32_t picture_id, int32_t* out_present,
                                                     fm_cell_picture_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_present, "out_present"}, {out, "out"}}); rc != 0) {
     return rc;
-  }
-  if (out_present == nullptr || out == nullptr) {
-    return null_argument(out_present == nullptr ? "out_present" : "out");
   }
   *out_present = 0;
   if (auto rc = begin_record(out); rc != 0) {

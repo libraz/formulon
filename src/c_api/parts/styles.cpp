@@ -34,11 +34,11 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_area;
 using formulon::c_api::parts::check_sheet_cell;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_args;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_arena;
-using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::protection_to_c;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::resolve_num_fmt_code;
@@ -84,11 +84,8 @@ extern "C" fm_status_t fm_sheet_reset_cell_xf_index(fm_workbook_t* wb, size_t sh
 extern "C" fm_status_t fm_sheet_set_range_xf_index(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* range,
                                                    uint32_t xf_index) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{range, "range"}}); rc != 0) {
     return rc;
-  }
-  if (range == nullptr) {
-    return null_argument("range");
   }
   if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheet, *range, "range"); rc != 0) {
     return rc;

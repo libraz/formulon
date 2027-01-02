@@ -1005,6 +1005,18 @@ fm_status_t check_wb_pointers(const fm_workbook_t* wb, std::initializer_list<con
   return 0;
 }
 
+fm_status_t check_wb_args(const fm_workbook_t* wb, std::initializer_list<NamedArgument> args) {
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  for (const NamedArgument& arg : args) {
+    if (arg.pointer == nullptr) {
+      return null_argument(arg.name);
+    }
+  }
+  return 0;
+}
+
 fm_status_t null_field(const std::string& field) {
   return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer, (field + " must not be NULL").c_str(),
                            field + "=NULL");

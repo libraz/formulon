@@ -49,6 +49,7 @@ using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_args;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::context_number;
@@ -809,11 +810,8 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_record_text(fm_workbook_t* wb
                                                                std::size_t record_index, std::size_t field_index,
                                                                const char* utf8) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{utf8, "text"}}); rc != 0) {
     return rc;
-  }
-  if (utf8 == nullptr) {
-    return null_argument("text");
   }
   if (auto rc = check_utf8({utf8}); rc != 0) {
     return rc;

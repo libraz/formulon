@@ -22,12 +22,11 @@ using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::chart_fill_to_c;
 using formulon::c_api::parts::chart_line_to_c;
 using formulon::c_api::parts::check_sheet;
-using formulon::c_api::parts::check_wb_pointers;
+using formulon::c_api::parts::check_wb_args;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::drawing_color_to_c;
 using formulon::c_api::parts::fresh_arena;
 using formulon::c_api::parts::fresh_read_scratch;
-using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::ScratchSink;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
@@ -53,11 +52,8 @@ extern "C" fm_status_t fm_sheet_get_shape_effective_style(const fm_workbook_t* w
                                                           uint32_t object_id, int32_t* out_present,
                                                           fm_shape_effective_style_info_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+  if (auto rc = check_wb_args(wb, {{out_present, "out_present"}, {out, "out"}}); rc != 0) {
     return rc;
-  }
-  if (out_present == nullptr || out == nullptr) {
-    return null_argument(out_present == nullptr ? "out_present" : "out");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;

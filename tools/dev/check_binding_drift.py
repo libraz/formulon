@@ -162,7 +162,7 @@ Checks:
   wb-first        Every C entry point under src/c_api that takes `wb` refuses
                   a NULL `wb` first among its NULL-pointer refusals, and as
                   "wb must not be NULL"; helpers are followed by reading their
-                  bodies, and no argument of `check_wb_pointers` reaches
+                  bodies, and no pointer given to `check_wb_pointers` or `check_wb_args` reaches
                   through a pointer.
   positional-kinds
                   A positional argument whose d.ts type is an array carries the
