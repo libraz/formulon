@@ -247,7 +247,7 @@ TEST(PivotEvaluator, ValuePercentAndSumFiltersStopInsideATie) {
 
 // Measured in Excel: a percent filter stops once the running total / total * 100 reaches the percent, rounded in that
 // order, so 29 of 50 falls just short of 58 percent. A total below zero needs no rule of its own, and a zero total
-// keeps every item.
+// keeps every item. A percent of 0 keeps the first ranked item alone, whatever its sign and the total's.
 TEST(PivotEvaluator, ValuePercentFilterWithTiesComparesTheShareTaken) {
   struct Case {
     std::vector<double> amounts;
@@ -274,6 +274,15 @@ TEST(PivotEvaluator, ValuePercentFilterWithTiesComparesTheShareTaken) {
       {{10, 10, -20, 20, -20, 20, -20, -10, 10}, FilterType::ValueBottomPercent, 50, all_nine},
       {{0, 0, 0, 0, 0, 0, 0, 0, 0}, FilterType::ValueBottomPercent, 50, all_nine},
       {{20, -10, -20, -10, -20, 20, -10, 10, 20}, FilterType::ValueTopPercent, 50, all_nine},
+      {{-5, 10, 20}, FilterType::ValueBottomPercent, 0, "K01"},
+      {{-5, 10, 20}, FilterType::ValueBottomPercent, 0.5, "K01 K02"},
+      {{-5, 10, 20}, FilterType::ValueTopPercent, 0, "K03"},
+      {{10, 20, -30}, FilterType::ValueBottomPercent, 0, "K03"},
+      {{10, 20, -30}, FilterType::ValueBottomPercent, 0.5, "K01 K02 K03"},
+      {{10, 20, -30}, FilterType::ValueTopPercent, 0, "K02"},
+      {{10, 20, -30}, FilterType::ValueTopPercent, 0.5, "K01 K02 K03"},
+      {{-5, -10, -20}, FilterType::ValueBottomPercent, 0, "K03"},
+      {{-5, -10, -20}, FilterType::ValueTopPercent, 0, "K01"},
   };
   for (const Case& c : cases) {
     EXPECT_EQ(kept_items({c.amounts}, c.type, c.percent), c.kept) << static_cast<int>(c.type) << " " << c.percent;

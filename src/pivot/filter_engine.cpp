@@ -746,21 +746,20 @@ std::optional<std::vector<bool>> build_value_filter_keep(const PivotFilter& f, c
     if (!(requested >= 0.0)) {
       return keep;
     }
-    // No share of a zero total reaches a percent: every item stays, as measured.
-    if (percent && total == 0.0) {
-      for (const std::uint32_t idx : order) {
-        keep[idx] = true;
-      }
-      return keep;
-    }
     const double target = count ? std::floor(requested) : requested;
     double running = 0.0;
     double last_kept = 0.0;
-    // As measured, a percent is compared with the share taken so far, rounded in this order.
-    const auto taken = [&] { return percent ? running / total * 100.0 : running; };
+    // As measured, a percent is compared with the share taken so far, rounded in this order. A percent of 0 is reached
+    // whatever the share; no share of a zero total reaches any other.
+    const auto reached = [&] {
+      if (percent) {
+        return target == 0.0 || (total != 0.0 && running / total * 100.0 >= target);
+      }
+      return running >= target;
+    };
     for (const std::uint32_t idx : order) {
       // A count keeps every item tied with the last one it reaches.
-      if (idx != order.front() && taken() >= target && !(count && axis.scores[idx] == last_kept)) {
+      if (idx != order.front() && reached() && !(count && axis.scores[idx] == last_kept)) {
         break;
       }
       keep[idx] = true;
