@@ -253,6 +253,14 @@ void RecalcEngine::mark_edges_dirty_locked(const std::vector<DepGraph::Edge>& ed
   }
 }
 
+void RecalcEngine::follow_dependents_locked(CellWorklist& walk) const {
+  for (std::size_t i = 0; i < walk.queue.size(); ++i) {
+    for (const CellNodeId dependent : graph_.dependents(walk.queue[i])) {
+      walk.push(dependent);
+    }
+  }
+}
+
 ComponentList RecalcEngine::condense_dirty_locked(DynamicReadPass& dynamic, const Workbook& workbook,
                                                   std::vector<CellNodeId>& nodes,
                                                   std::unordered_set<CellNodeId, CellNodeIdHash>* observed) {
@@ -288,13 +296,10 @@ ComponentList RecalcEngine::condense_dirty_locked(DynamicReadPass& dynamic, cons
     }
   }
   if (!walk.queue.empty()) {
-    for (std::size_t i = 0; i < walk.queue.size(); ++i) {
-      const CellNodeId cell = walk.queue[i];
+    follow_dependents_locked(walk);
+    for (const CellNodeId cell : walk.queue) {
       if (!is_range_node(cell) && sorted_cells_contain(nodes, cell)) {
         observed->insert(cell);
-      }
-      for (const CellNodeId dependent : graph_.dependents(cell)) {
-        walk.push(dependent);
       }
     }
     for (const CellNodeId cell : nodes) {
@@ -334,12 +339,12 @@ void RecalcEngine::hold_cycle_closure_locked(ComponentList* sccs, std::vector<Ce
       }
     }
   }
+  const std::size_t starts = walk.queue.size();
+  follow_dependents_locked(walk);
   std::vector<CellNodeId> held;
-  for (std::size_t i = 0; i < walk.queue.size(); ++i) {
-    for (const CellNodeId dependent : graph_.dependents(walk.queue[i])) {
-      if (walk.push(dependent) && !is_range_node(dependent) && sorted_cells_contain(nodes, dependent)) {
-        held.push_back(dependent);
-      }
+  for (std::size_t i = starts; i < walk.queue.size(); ++i) {
+    if (!is_range_node(walk.queue[i]) && sorted_cells_contain(nodes, walk.queue[i])) {
+      held.push_back(walk.queue[i]);
     }
   }
   if (held.empty()) {
@@ -358,14 +363,10 @@ void RecalcEngine::hold_cycle_closure_locked(ComponentList* sccs, std::vector<Ce
 
 void RecalcEngine::hold_reader_downstream_locked(CellNodeId reader) {
   CellWorklist walk(reader);
-  for (std::size_t i = 0; i < walk.queue.size(); ++i) {
-    for (const CellNodeId dependent : graph_.dependents(walk.queue[i])) {
-      if (!walk.push(dependent)) {
-        continue;
-      }
-      if (!is_range_node(dependent) && held_in_wave_.insert(dependent).second) {
-        cycle_readers_.insert_or_assign(dependent, ReaderKind::kBlocked);
-      }
+  follow_dependents_locked(walk);
+  for (std::size_t i = 1; i < walk.queue.size(); ++i) {
+    if (!is_range_node(walk.queue[i]) && held_in_wave_.insert(walk.queue[i]).second) {
+      cycle_readers_.insert_or_assign(walk.queue[i], ReaderKind::kBlocked);
     }
   }
 }
@@ -394,38 +395,47 @@ void RecalcEngine::mark_seed_ranges_locked(const std::unordered_set<CellNodeId, 
   }
 }
 
-std::vector<CellNodeId> RecalcEngine::dirty_cells_in_order_locked() const {
+std::vector<CellNodeId> RecalcEngine::dirty_cells_in_order_locked(
+    const std::unordered_set<CellNodeId, CellNodeIdHash>* closure) const {
   std::vector<CellNodeId> cells;
-  cells.reserve(dirty_.size());
-  dirty_.for_each([&](CellNodeId c) { cells.push_back(c); });
+  cells.reserve(closure == nullptr ? dirty_.size() : std::min(dirty_.size(), closure->size()));
+  dirty_.for_each([&](CellNodeId c) {
+    if (closure == nullptr || closure->count(c) != 0U) {
+      cells.push_back(c);
+    }
+  });
   sort_cell_ids(cells);
   return cells;
 }
 
-void RecalcEngine::seed_dirty_locked(std::uint32_t* volatile_cells) {
+void RecalcEngine::seed_dirty_locked(const std::unordered_set<CellNodeId, CellNodeIdHash>* closure,
+                                     std::uint32_t* volatile_cells) {
+  const auto inside = [closure](CellNodeId c) { return closure == nullptr || closure->count(c) != 0U; };
   // Snapshot the changed cells because `dirty_.mark` mutations during BFS
   // would otherwise shift the iteration target.
   std::vector<CellNodeId> bfs_queue;
   bfs_queue.reserve(dirty_.size());
   dirty_.for_each([&](CellNodeId c) {
-    if (!dirty_.seed_only(c)) {
+    if (!dirty_.seed_only(c) && inside(c)) {
       bfs_queue.push_back(c);
     }
   });
-  std::size_t bfs_head = 0;
-  while (bfs_head < bfs_queue.size()) {
-    const CellNodeId current = bfs_queue[bfs_head++];
-    for (CellNodeId dependent : graph_.dependents(current)) {
-      if (dirty_.mark(dependent)) {
+  for (std::size_t head = 0; head < bfs_queue.size(); ++head) {
+    for (const CellNodeId dependent : graph_.dependents(bfs_queue[head])) {
+      if (inside(dependent) && dirty_.mark(dependent)) {
         bfs_queue.push_back(dependent);
       }
     }
   }
   // Volatile and marked cells evaluate every pass; a reader joins only through its own mark or a change.
-  volatile_reads_.for_each([&](CellNodeId cell) { dirty_.mark_seed(cell); });
-  mark_seed_ranges_locked(nullptr);
+  volatile_reads_.for_each([&](CellNodeId cell) {
+    if (inside(cell)) {
+      dirty_.mark_seed(cell);
+    }
+  });
+  mark_seed_ranges_locked(closure);
   if (volatile_cells != nullptr) {
-    *volatile_cells += static_cast<std::uint32_t>(volatiles_.size());
+    volatiles_.for_each([&](CellNodeId cell) { *volatile_cells += inside(cell) ? 1U : 0U; });
   }
 }
 
@@ -827,11 +837,7 @@ std::unordered_set<CellNodeId, CellNodeIdHash> RecalcEngine::dependent_closure_l
   if (from_volatiles) {
     volatiles_.for_each(visit);
   }
-  for (std::size_t head = 0; head < walk.queue.size(); ++head) {
-    for (const CellNodeId dependent : graph_.dependents(walk.queue[head])) {
-      visit(dependent);
-    }
-  }
+  follow_dependents_locked(walk);
   for (const CellNodeId c : walk.queue) {
     if (is_range_node(c)) {
       walk.seen.erase(c);
@@ -982,11 +988,11 @@ void RecalcEngine::install_loaded_cycle_state_locked(const std::unordered_set<Ce
     }
   });
   const ReaderKind reader_kind = iterative_.runs_passes() ? ReaderKind::kMarked : ReaderKind::kBlocked;
-  for (std::size_t i = 0; i < downstream.queue.size(); ++i) {
-    for (const CellNodeId dependent : graph_.dependents(downstream.queue[i])) {
-      if (downstream.push(dependent) && marked.count(dependent) != 0U) {
-        state.push_back({dependent, false, reader_kind});
-      }
+  const std::size_t members = downstream.queue.size();
+  follow_dependents_locked(downstream);
+  for (std::size_t i = members; i < downstream.queue.size(); ++i) {
+    if (marked.count(downstream.queue[i]) != 0U) {
+      state.push_back({downstream.queue[i], false, reader_kind});
     }
   }
   install_cycle_state_locked(std::move(state));
@@ -1079,14 +1085,14 @@ recalc_next_wave:
   // Volatile formulas re-execute every pass even if their inputs are
   // unchanged. Counting them here also reports how many of the eventually-
   // evaluated cells were forced by volatility.
-  seed_dirty_locked(&stats.volatile_cells);
+  seed_dirty_locked(nullptr, &stats.volatile_cells);
 
   // ---- Phase 3: Tarjan SCC over the dirty induced subgraph. ----
   // Tarjan emits SCCs in reverse-topological order (leaves first), so the
   // evaluation walk below sees a cell's dependencies before the cell
   // itself. Reverse-edge propagation above includes every member of a
   // reachable cycle, so excluding clean nodes preserves SCC boundaries.
-  std::vector<CellNodeId> dirty_nodes = dirty_cells_in_order_locked();
+  std::vector<CellNodeId> dirty_nodes = dirty_cells_in_order_locked(nullptr);
   ComponentList sccs = condense_dirty_locked(dynamic, workbook, dirty_nodes, &observed);
   stats.observed_cells += observed.size();
 

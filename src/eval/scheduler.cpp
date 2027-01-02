@@ -382,13 +382,13 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
 
     // Phase 1 + 2: seed the dirty set with volatile cells, BFS-propagate
     // dirtiness through reverse edges. Mirrors `RecalcEngine::recalc`.
-    engine.seed_dirty_locked(nullptr);
+    engine.seed_dirty_locked(nullptr, nullptr);
 
     // Phase 3: Tarjan SCC over the dirty induced subgraph, exactly the node
     // set the serial engine passes to `tarjan_scc_subset`. Running it over
     // the whole registered graph instead would make every wave of the retry
     // loop below cost the workbook rather than the edit.
-    std::vector<CellNodeId> dirty_nodes = engine.dirty_cells_in_order_locked();
+    std::vector<CellNodeId> dirty_nodes = engine.dirty_cells_in_order_locked(nullptr);
     std::unordered_set<CellNodeId, CellNodeIdHash> observed;
     ComponentList dirty_sccs = engine.condense_dirty_locked(dynamic, wb, dirty_nodes, &observed);
     scc_nodes_considered += dirty_nodes.size();

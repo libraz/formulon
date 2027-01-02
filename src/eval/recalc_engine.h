@@ -808,15 +808,20 @@ class RecalcEngine {
   /// Propagates dirtiness from the changed cells through reverse edges, then
   /// marks every volatile cell and every formula on the volatile chain for
   /// evaluation without its readers (counting the volatiles into
-  /// `*volatile_cells` when non-null). The caller holds `mutex_`.
-  void seed_dirty_locked(std::uint32_t* volatile_cells);
+  /// `*volatile_cells` when non-null). Visits only cells inside `closure` when
+  /// non-null. The caller holds `mutex_`.
+  void seed_dirty_locked(const std::unordered_set<CellNodeId, CellNodeIdHash>* closure, std::uint32_t* volatile_cells);
   /// Marks every range node a seed-only cell feeds (inside `closure` when non-null) as a seed too, so a cycle
   /// through the range stays whole in the dirty subgraph. The caller holds `mutex_`.
   void mark_seed_ranges_locked(const std::unordered_set<CellNodeId, CellNodeIdHash>* closure);
 
-  /// The dirty cells, sorted by `sort_cell_ids` so a wave can test membership
+  /// The dirty cells (inside `closure` when non-null), sorted by `sort_cell_ids` so a wave can test membership
   /// without a second hash set. The caller holds `mutex_`.
-  std::vector<CellNodeId> dirty_cells_in_order_locked() const;
+  std::vector<CellNodeId> dirty_cells_in_order_locked(
+      const std::unordered_set<CellNodeId, CellNodeIdHash>* closure) const;
+
+  /// Pushes every dependent, at any depth, of the cells in `walk`. The caller holds `mutex_`.
+  void follow_dependents_locked(CellWorklist& walk) const;
 
   /// The cells the next pass evaluates whatever they read: a dirty cell,
   /// and, while any cell is dirty, a volatile one or a formula on the
