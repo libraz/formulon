@@ -102,7 +102,7 @@ extern "C" fm_status_t fm_workbook_is_pivot_cache_field_shared_item_date(const f
 
 namespace {
 
-// Common front-half for the four `add_shared_item_*` entry points: NULL
+// Common front-half of the shared-item mutators: NULL
 // guard, lookup, and field-bounds check. Returns the cache field on
 // success, or NULL after writing the binding error and reporting the
 // matching status through `out_status`, so the caller returns the same
@@ -128,32 +128,30 @@ formulon::pivot::PivotCacheField* lookup_cache_field_mut(fm_workbook_t* wb, std:
   return &field;
 }
 
-class UnheldItem;
-fm_status_t refuse_held_item(const fm_workbook_t* wb, std::uint32_t cache_id, std::size_t field_index,
-                             const formulon::Value& value, bool is_date, std::optional<UnheldItem>* out_unheld);
-
-// An item the entry point's `refuse_held_item` found the field not to hold; only that check makes one, and the add
-// steps take it instead of searching again (the settle between them does not change shared items).
-class UnheldItem {
- public:
-  const formulon::Value& value() const { return value_; }
-
- private:
-  explicit UnheldItem(const formulon::Value& value) : value_(value) {}
-  friend fm_status_t refuse_held_item(const fm_workbook_t* wb, std::uint32_t cache_id, std::size_t field_index,
-                                      const formulon::Value& value, bool is_date,
-                                      std::optional<UnheldItem>* out_unheld);
-
-  formulon::Value value_;
-};
-
-// Refuses a shared item cache field `field_index` already holds under the
-// item fold (case only; a date and a number of one serial are two items).
-fm_status_t refuse_held_item(const fm_workbook_t* wb, std::uint32_t cache_id, std::size_t field_index,
-                             const formulon::Value& value, bool is_date, std::optional<UnheldItem>* out_unheld) {
-  if (wb == nullptr) {
-    return null_argument("wb");
+// Appends an item `shared_item_add` found the field not to hold and reports its index.
+fm_status_t append_shared_item(fm_workbook_t* wb, std::uint32_t cache_id, std::size_t field_index,
+                               const formulon::Value& value, bool is_date, std::size_t* out_shared_item_index) {
+  formulon::pivot::PivotCache* cache = nullptr;
+  fm_status_t status = 0;
+  auto* field = lookup_cache_field_mut(wb, cache_id, field_index, &status, &cache);
+  if (field == nullptr) {
+    return status;
   }
+  if (is_date) {
+    field->shared_item_is_date.resize(field->shared_items.size(), false);
+    field->shared_item_is_date.push_back(true);
+  }
+  field->shared_items.push_back(value.is_text() ? intern_cache_text(*cache, value.as_text()) : value);
+  *out_shared_item_index = field->shared_items.size() - 1U;
+  return 0;
+}
+
+// The counted edit behind every `add_shared_item_*` entry point. Refuses an
+// item the cache field already holds under the item fold (case only; a date
+// and a number of one serial are two items) before anything settles; the
+// settle does not change shared items.
+fm_status_t shared_item_add(fm_workbook_t* wb, std::uint32_t cache_id, std::size_t field_index,
+                            const formulon::Value& value, std::size_t* out_shared_item_index, bool is_date = false) {
   fm_status_t status = 0;
   const auto* field = lookup_cache_field(wb, cache_id, field_index, &status);
   if (field == nullptr) {
@@ -165,49 +163,11 @@ fm_status_t refuse_held_item(const fm_workbook_t* wb, std::uint32_t cache_id, st
     return set_binding_error(formulon::FormulonErrorCode::kAlreadyExists, "the field already holds this shared item",
                              "field_index=" + std::to_string(field_index) + " item_index=" + std::to_string(*held));
   }
-  out_unheld->emplace(UnheldItem(value));
-  return 0;
-}
-
-// Shared tail of the non-date, non-text `add_shared_item_*` entry points:
-// appends the unheld item and reports its index.
-fm_status_t append_shared_item(fm_workbook_t* wb, std::uint32_t cache_id, std::size_t field_index,
-                               const UnheldItem& item, std::size_t* out_shared_item_index) {
-  fm_status_t status = 0;
-  auto* field = lookup_cache_field_mut(wb, cache_id, field_index, &status);
-  if (field == nullptr) {
-    return status;
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
   }
-  field->shared_items.push_back(item.value());
-  *out_shared_item_index = field->shared_items.size() - 1U;
-  return 0;
-}
-
-fm_status_t apply_add_shared_item_date(fm_workbook_t* wb, std::uint32_t cache_id, std::size_t field_index,
-                                       const UnheldItem& item, std::size_t* out_shared_item_index) {
-  fm_status_t status = 0;
-  auto* field = lookup_cache_field_mut(wb, cache_id, field_index, &status);
-  if (field == nullptr) {
-    return status;
-  }
-  field->shared_item_is_date.resize(field->shared_items.size(), false);
-  field->shared_items.push_back(item.value());
-  field->shared_item_is_date.push_back(true);
-  *out_shared_item_index = field->shared_items.size() - 1U;
-  return 0;
-}
-
-fm_status_t apply_add_shared_item_text(fm_workbook_t* wb, std::uint32_t cache_id, std::size_t field_index,
-                                       const UnheldItem& item, std::size_t* out_shared_item_index) {
-  formulon::pivot::PivotCache* cache = nullptr;
-  fm_status_t status = 0;
-  auto* field = lookup_cache_field_mut(wb, cache_id, field_index, &status, &cache);
-  if (field == nullptr) {
-    return status;
-  }
-  field->shared_items.push_back(intern_cache_text(*cache, item.value().as_text()));
-  *out_shared_item_index = field->shared_items.size() - 1U;
-  return 0;
+  const fm_status_t applied = append_shared_item(wb, cache_id, field_index, value, is_date, out_shared_item_index);
+  return finish_counted_edit(wb, applied, {1U, true});
 }
 
 fm_status_t apply_clear_shared_items(fm_workbook_t* wb, std::uint32_t cache_id, std::size_t field_index) {
@@ -255,16 +215,7 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_number(fm_w
   if (const fm_status_t st = check_finite(value, "value")) {
     return st;
   }
-  std::optional<UnheldItem> unheld;
-  if (fm_status_t rc = refuse_held_item(wb, cache_id, field_index, formulon::Value::number(value), false, &unheld);
-      rc != 0) {
-    return rc;
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = append_shared_item(wb, cache_id, field_index, *unheld, out_shared_item_index);
-  return finish_counted_edit(wb, applied, {1U, true});
+  return shared_item_add(wb, cache_id, field_index, formulon::Value::number(value), out_shared_item_index);
 }
 
 extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_date(fm_workbook_t* wb, std::uint32_t cache_id,
@@ -280,16 +231,7 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_date(fm_wor
   if (const fm_status_t st = check_date_serial(wb, serial)) {
     return st;
   }
-  std::optional<UnheldItem> unheld;
-  if (fm_status_t rc = refuse_held_item(wb, cache_id, field_index, formulon::Value::number(serial), true, &unheld);
-      rc != 0) {
-    return rc;
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_add_shared_item_date(wb, cache_id, field_index, *unheld, out_shared_item_index);
-  return finish_counted_edit(wb, applied, {1U, true});
+  return shared_item_add(wb, cache_id, field_index, formulon::Value::number(serial), out_shared_item_index, true);
 }
 
 extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_text(fm_workbook_t* wb, std::uint32_t cache_id,
@@ -302,17 +244,7 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_text(fm_wor
   if (auto rc = check_utf8({utf8}); rc != 0) {
     return rc;
   }
-  std::optional<UnheldItem> unheld;
-  if (fm_status_t rc =
-          refuse_held_item(wb, cache_id, field_index, formulon::Value::text(std::string_view(utf8)), false, &unheld);
-      rc != 0) {
-    return rc;
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_add_shared_item_text(wb, cache_id, field_index, *unheld, out_shared_item_index);
-  return finish_counted_edit(wb, applied, {1U, true});
+  return shared_item_add(wb, cache_id, field_index, formulon::Value::text(utf8), out_shared_item_index);
 }
 
 extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_bool(fm_workbook_t* wb, std::uint32_t cache_id,
@@ -325,17 +257,7 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_bool(fm_wor
   if (auto rc = check_flag(value, "value"); rc != 0) {
     return rc;
   }
-  std::optional<UnheldItem> unheld;
-  if (fm_status_t rc =
-          refuse_held_item(wb, cache_id, field_index, formulon::Value::boolean(value != 0), false, &unheld);
-      rc != 0) {
-    return rc;
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = append_shared_item(wb, cache_id, field_index, *unheld, out_shared_item_index);
-  return finish_counted_edit(wb, applied, {1U, true});
+  return shared_item_add(wb, cache_id, field_index, formulon::Value::boolean(value != 0), out_shared_item_index);
 }
 
 extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_blank(fm_workbook_t* wb, std::uint32_t cache_id,
@@ -345,15 +267,7 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_blank(fm_wo
   if (auto rc = check_wb_args(wb, {{out_shared_item_index, "out_shared_item_index"}}); rc != 0) {
     return rc;
   }
-  std::optional<UnheldItem> unheld;
-  if (fm_status_t rc = refuse_held_item(wb, cache_id, field_index, formulon::Value::blank(), false, &unheld); rc != 0) {
-    return rc;
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = append_shared_item(wb, cache_id, field_index, *unheld, out_shared_item_index);
-  return finish_counted_edit(wb, applied, {1U, true});
+  return shared_item_add(wb, cache_id, field_index, formulon::Value::blank(), out_shared_item_index);
 }
 
 extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_error(fm_workbook_t* wb, std::uint32_t cache_id,
@@ -367,15 +281,7 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_error(fm_wo
     return invalid_error_code(error, "error");
   }
   const formulon::Value error_value = formulon::Value::error(static_cast<formulon::ErrorCode>(error));
-  std::optional<UnheldItem> unheld;
-  if (fm_status_t rc = refuse_held_item(wb, cache_id, field_index, error_value, false, &unheld); rc != 0) {
-    return rc;
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = append_shared_item(wb, cache_id, field_index, *unheld, out_shared_item_index);
-  return finish_counted_edit(wb, applied, {1U, true});
+  return shared_item_add(wb, cache_id, field_index, error_value, out_shared_item_index);
 }
 
 extern "C" fm_status_t fm_workbook_clear_pivot_cache_field_shared_items(fm_workbook_t* wb, std::uint32_t cache_id,

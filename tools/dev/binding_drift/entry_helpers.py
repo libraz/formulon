@@ -26,6 +26,7 @@ ENTRY_HELPERS = (
     "record_cell_edit",
     "row_col_edit",
     "set_field_order",
+    "shared_item_add",
 )
 
 _BLANKED_RE = re.compile(r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.S)
