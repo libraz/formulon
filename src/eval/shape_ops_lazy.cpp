@@ -568,9 +568,9 @@ Value eval_sumproduct_lazy(const parser::AstNode& call, Arena& arena, const Func
     const parser::NodeKind k = arg_node.kind();
     ArgArray a{};
     // A reference that names a whole column or row is read at its declared
-    // size; every other reference keeps the used-range expansion below.
+    // size; every other reference, and a lone one, keeps the used-range expansion below.
     bool spans_axis = false;
-    if (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp) {
+    if (arity > 1U && (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp)) {
       parser::Reference lhs{};
       parser::Reference rhs{};
       if (reference_endpoint_pair(arg_node, &lhs, &rhs, ctx)) {
@@ -578,13 +578,17 @@ Value eval_sumproduct_lazy(const parser::AstNode& call, Arena& arena, const Func
         spans_axis = rect && (rect.value().rows() == Sheet::kMaxRows || rect.value().cols() == Sheet::kMaxCols);
       }
     }
+    // A lone argument given as the area a call or a name returned.
+    const bool lone_area = arity == 1U && k == parser::NodeKind::Literal && arg_node.as_literal().is_ref() &&
+                           arg_node.as_literal().ref_form() == RefForm::kArea;
     if (!spans_axis &&
-        (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp || k == parser::NodeKind::SpillRef ||
+        (lone_area || k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp || k == parser::NodeKind::SpillRef ||
          k == parser::NodeKind::StructuredRef || k == parser::NodeKind::Call || k == parser::NodeKind::ArrayLiteral)) {
       // A Call (OFFSET / CHOOSE / IF after LET passthrough), a spill, a table
       // reference and an array constant are expanded the same way as a literal
       // `RangeOp` argument, keeping their row/col shape.
-      auto resolved = resolve_range_arg(arg_node, arena, registry, ctx);
+      auto resolved = resolve_range_arg(arg_node, arena, registry, ctx,
+                                        arity == 1U ? LargeRead::kFilledCells : LargeRead::kRefused);
       if (resolved) {
         a.rows = resolved.value().rows;
         a.cols = resolved.value().cols;

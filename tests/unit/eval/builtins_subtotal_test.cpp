@@ -715,6 +715,40 @@ TEST(SubtotalNested, ReturnedReferenceCountsAsTheCellsItNamesWhenTheSubtotalHold
   EXPECT_EQ(NumberAt(wb, 2U, 4U), 0.0);
 }
 
+// A range whose filled part has more cells than one read takes is read by its filled cells, each with the row it sits
+// on and the formula it holds.
+TEST(SubtotalNested, FilledCellsOfALargeRangeKeepTheirRowsAndNesting) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0U, 0U, Value::number(1.0));
+  wb.sheet(0).set_cell_value(1U, 1U, Value::number(2.0));
+  wb.sheet(0).set_cell_value(2U, 1U, Value::number(4.0));
+  SetFormula(wb, 2U, 3U, "=SUBTOTAL(9,A1)");
+  wb.sheet(0).set_cell_value(2U, 4U, Value::number(8.0));
+  wb.sheet(0).set_cell_value(999U, Sheet::kMaxCols - 1U, Value::number(16.0));
+  HideRow(wb.sheet(0), 1U);
+  const struct {
+    const char* formula;
+    double expected;
+  } rows[] = {
+      {"=SUBTOTAL(9,1:1000)", 31.0},
+      {"=SUBTOTAL(109,1:1000)", 29.0},
+      {"=SUBTOTAL(103,1:1000)", 4.0},
+      {"=SUBTOTAL(109,INDIRECT(\"1:1000\"))", 29.0},
+      {"=SUBTOTAL(2,OFFSET(1:1000,0,0))", 5.0},
+      {"=AGGREGATE(9,5,1:1000)", 30.0},
+      {"=AGGREGATE(9,1,1:1000)", 29.0},
+  };
+  std::uint32_t row = 1999U;
+  for (const auto& r : rows) {
+    SetFormula(wb, row++, 0U, r.formula);
+  }
+  Recalc(wb);
+  row = 1999U;
+  for (const auto& r : rows) {
+    EXPECT_EQ(NumberAt(wb, row++, 0U), r.expected) << r.formula;
+  }
+}
+
 // A range from inside the grid to its last row or column has more cells than one read takes, but all behind the last
 // filled one are blank: it is read as a whole column or row is, written out or returned by a call.
 TEST(SubtotalNested, RangeToTheGridEdgeReadsItsFilledPartHoweverItIsGiven) {

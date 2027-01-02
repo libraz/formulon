@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "eval/declared_rect.h"
 #include "eval/function_registry.h"
 #include "eval/tail_array.h"
 #include "utils/arena.h"
@@ -42,14 +43,18 @@ struct RefCells {
   /// union or a span.
   std::uint32_t rows = 0;
   std::uint32_t cols = 0;
+  /// The rectangles `cells` was read from, in order, when a large one-sheet area gave its filled cells alone.
+  std::vector<DeclaredRect> blocks;
 };
 
 /// Reads every cell of every area of `ref` (a `kUnion` area by area, a
 /// `kSpan3D` sheet by sheet), a whole-axis area narrowed as a range expansion
 /// narrows it. `#REF!` for a `kSpan3D` unless `allow_span3d`; `#VALUE!` for a
-/// grid or a non-`Ref`.
+/// grid or a non-`Ref`. `large` says what an area of this workbook past the read
+/// limit gives.
 Expected<RefCells, ErrorCode> deref_cells(const Value& ref, bool allow_span3d, Arena& arena,
-                                          const FunctionRegistry& registry, const EvalContext& ctx, ReadCount count);
+                                          const FunctionRegistry& registry, const EvalContext& ctx, ReadCount count,
+                                          LargeRead large = LargeRead::kRefused);
 
 /// Reads a `kArea` as the walker reads the same range: the cell for one cell,
 /// an `Array` for a rectangle, a `TailArray` for a whole-axis one. A grid reads

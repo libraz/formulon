@@ -486,6 +486,63 @@ Value EvalContext::dispatch_array_result(Value v) const {
       .commit(std::move(v));
 }
 
+namespace {
+
+// Gathers the filled cells of a range, given in row-major order, into rectangles whose cells follow one another in
+// that order: a run of cells in one row, grown downwards while the next row holds the same run and nothing before it.
+struct FilledBlocks {
+  std::vector<DeclaredRect> blocks;
+  // A cell to be taken as filled at its place in the order.
+  std::optional<CellAddress> pending;
+
+  void add(CellAddress cell) {
+    if (pending.has_value() && (pending->row < cell.row || (pending->row == cell.row && pending->col <= cell.col))) {
+      const CellAddress early = *pending;
+      pending.reset();
+      if (early.row != cell.row || early.col != cell.col) {
+        extend(early);
+      }
+    }
+    extend(cell);
+  }
+
+  const std::vector<DeclaredRect>& finish() {
+    if (pending.has_value()) {
+      extend(*pending);
+      pending.reset();
+    }
+    close_run();
+    return blocks;
+  }
+
+ private:
+  std::optional<DeclaredRect> run;
+
+  void extend(CellAddress cell) {
+    if (run.has_value() && run->row_first == cell.row && run->col_last + 1U == cell.col) {
+      run->col_last = cell.col;
+      return;
+    }
+    close_run();
+    run = DeclaredRect{cell.row, cell.row, cell.col, cell.col};
+  }
+
+  void close_run() {
+    if (!run.has_value()) {
+      return;
+    }
+    if (!blocks.empty() && blocks.back().row_last + 1U == run->row_first && blocks.back().col_first == run->col_first &&
+        blocks.back().col_last == run->col_last) {
+      blocks.back().row_last = run->row_last;
+    } else {
+      blocks.push_back(*run);
+    }
+    run.reset();
+  }
+};
+
+}  // namespace
+
 Expected<std::vector<Value>, ErrorCode> EvalContext::expand_range(const parser::Reference& lhs,
                                                                   const parser::Reference& rhs, Arena& arena,
                                                                   const FunctionRegistry& registry,
@@ -519,53 +576,117 @@ Expected<std::vector<Value>, ErrorCode> EvalContext::expand_range(const parser::
     return ErrorCode::Calc;
   }
   out.reserve(static_cast<std::size_t>(total));
+  note_value_reads(*target_sheet, r_min, c_min, r_max, c_max);
+  append_rect_cells(*target_sheet, *walked, arena, registry, &out);
+  set_shape(out_rows, out_cols, r_max - r_min + 1U, c_max - c_min + 1U);
+  return out;
+}
+
+void EvalContext::append_rect_cells(const Sheet& sheet, const DeclaredRect& rect, Arena& arena,
+                                    const FunctionRegistry& registry, std::vector<Value>* out) const {
   // Bulk read: one lock acquisition for the whole rectangle instead of two
-  // per cell. The sheet was already resolved above, and every coordinate is
+  // per cell. The caller resolved the sheet, and every coordinate is
   // in bounds, so this reproduces what a per-cell `resolve_ref` would return
   // for literal, phantom and absent cells. Formula cells come back as their
   // cached value and are re-resolved below. Text payloads land in `arena`,
   // the same lifetime the scalar path promises.
   std::vector<std::size_t> formula_indices;
   const ErrorOriginSnapshot origin_before = snapshot_error_origin();
-  note_value_reads(*target_sheet, r_min, c_min, r_max, c_max);
-  target_sheet->read_range(r_min, r_max, c_min, c_max, arena, out, formula_indices);
-  const std::uint32_t width = c_max - c_min + 1U;
+  const std::size_t base = out->size();
+  sheet.read_range(rect.row_first, rect.row_last, rect.col_first, rect.col_last, arena, *out, formula_indices);
+  const std::uint32_t width = rect.cols();
   std::optional<std::size_t> overlay_index;
-  if (cell_value_overlay_ != nullptr && cell_value_overlay_->within(*target_sheet, r_min, c_min, r_max, c_max)) {
-    overlay_index = static_cast<std::size_t>(cell_value_overlay_->row - r_min) * width +
-                    static_cast<std::size_t>(cell_value_overlay_->col - c_min);
-    out[*overlay_index] = adopt_text_into(arena, *cell_value_overlay_->value);
+  if (cell_value_overlay_ != nullptr &&
+      cell_value_overlay_->within(sheet, rect.row_first, rect.col_first, rect.row_last, rect.col_last)) {
+    overlay_index = static_cast<std::size_t>(cell_value_overlay_->row - rect.row_first) * width +
+                    static_cast<std::size_t>(cell_value_overlay_->col - rect.col_first);
+    (*out)[base + *overlay_index] = adopt_text_into(arena, *cell_value_overlay_->value);
   }
-  for (const std::size_t index : formula_indices) {
+  for (const std::size_t at : formula_indices) {
+    const std::size_t index = at - base;
     if (overlay_index.has_value() && index == *overlay_index) {
       continue;
     }
     // The walked sheet is the one the qualifier resolves to, so the cycle key and memo see the same target
     // `resolve_ref` would have found, without a second name lookup per cell.
     parser::Reference cell_ref{};
-    cell_ref.row = r_min + static_cast<std::uint32_t>(index / width);
-    cell_ref.col = c_min + static_cast<std::uint32_t>(index % width);
+    cell_ref.row = rect.row_first + static_cast<std::uint32_t>(index / width);
+    cell_ref.col = rect.col_first + static_cast<std::uint32_t>(index % width);
     // Per-cell error Values (e.g. #DIV/0! from a formula cell, #REF!
     // from a cycle caught by EvalState) are pushed through unchanged so
     // the dispatcher can honour `propagate_errors`. The shared resolver
     // scalarizes ordinary formula references, including 3-D callers.
-    out[index] = resolve_cell(*target_sheet, cell_ref, arena, registry);
+    (*out)[at] = resolve_cell(sheet, cell_ref, arena, registry);
   }
   // The range arrives as its first error in range order; a later rich read does not stand in for it. Every
   // rich cell of the range carries its own handle; an overlay value is a replacement and carries no detail.
-  if (target_sheet->has_error_details()) {
+  if (sheet.has_error_details()) {
     restore_error_origin(origin_before);
-    receive_rich_errors(*target_sheet, r_min, c_min, r_max, c_max, out.data(), overlay_index);
+    receive_rich_errors(sheet, rect.row_first, rect.col_first, rect.row_last, rect.col_last, out->data() + base,
+                        overlay_index);
   }
   // Mark only the copied range values. The source sheet/cache remains plain
   // Blank; range-aware consumers still observe the Blank kind, while the
   // terminal grid boundary can project these raw-grid cells to zero.
-  for (Value& value : out) {
-    if (value.is_blank()) {
-      value = Value::blank(BlankGridProjection::kReferenceGridZero);
+  for (std::size_t i = base; i < out->size(); ++i) {
+    if ((*out)[i].is_blank()) {
+      (*out)[i] = Value::blank(BlankGridProjection::kReferenceGridZero);
     }
   }
-  set_shape(out_rows, out_cols, r_max - r_min + 1U, c_max - c_min + 1U);
+}
+
+Expected<std::vector<Value>, ErrorCode> EvalContext::expand_filled(const parser::Reference& lhs,
+                                                                   const parser::Reference& rhs, Arena& arena,
+                                                                   const FunctionRegistry& registry,
+                                                                   std::uint32_t* out_rows, std::uint32_t* out_cols,
+                                                                   std::vector<DeclaredRect>* out_blocks) const {
+  const Sheet* sheet = nullptr;
+  ASSIGN_OR_RETURN(const auto walked, walked_range_rect(lhs, rhs, &sheet));
+  if (!walked.has_value() || !exceeds_one_read(*walked)) {
+    return expand_range(lhs, rhs, arena, registry, out_rows, out_cols);
+  }
+  FilledBlocks filled;
+  if (cell_value_overlay_ != nullptr &&
+      cell_value_overlay_->within(*sheet, walked->row_first, walked->col_first, walked->row_last, walked->col_last)) {
+    filled.pending = CellAddress{cell_value_overlay_->row, cell_value_overlay_->col};
+  }
+  const std::uint64_t rest = sheet->cells_in_range(
+      walked->row_first, walked->col_first, walked->row_last, walked->col_last, 0U,
+      static_cast<std::uint32_t>(kMaxRangeExpansionCells),
+      [](const Sheet::RangeCell& cell, void* ctx) {
+        static_cast<FilledBlocks*>(ctx)->add(CellAddress{cell.row, cell.col});
+      },
+      &filled);
+  if (rest != Sheet::kCellCursorEnd) {
+    note_refused_read();
+    return ErrorCode::Calc;
+  }
+  const std::vector<DeclaredRect>& blocks = filled.finish();
+  // The blanks between the blocks are read too.
+  note_value_reads(*sheet, walked->row_first, walked->col_first, walked->row_last, walked->col_last);
+  std::size_t total = 0;
+  for (const DeclaredRect& block : blocks) {
+    total += static_cast<std::size_t>(block.rows()) * block.cols();
+  }
+  std::vector<Value> out;
+  out.reserve(total);
+  // Each block leaves the origin of its own first error; the range's is that of the first block holding one.
+  std::optional<ErrorOriginSnapshot> first_error;
+  for (const DeclaredRect& block : blocks) {
+    const auto base = static_cast<std::ptrdiff_t>(out.size());
+    append_rect_cells(*sheet, block, arena, registry, &out);
+    if (!first_error.has_value() && sheet->has_error_details() &&
+        std::any_of(out.begin() + base, out.end(), [](const Value& v) { return v.is_error(); })) {
+      first_error = snapshot_error_origin();
+    }
+  }
+  if (first_error.has_value()) {
+    restore_error_origin(*first_error);
+  }
+  set_shape(out_rows, out_cols, static_cast<std::uint32_t>(out.size()), 1U);
+  if (out_blocks != nullptr) {
+    *out_blocks = blocks;
+  }
   return out;
 }
 

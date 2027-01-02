@@ -158,10 +158,11 @@ bool is_external_range_arg(const parser::AstNode& arg, const EvalContext& ctx) {
 
 /// Reads a range argument of the range-taking conditional aggregates, which
 /// reject a 3-D reference with `#VALUE!` (`#NAME?` when grouped). A returned
-/// one-area reference declares its rectangle as a typed one does.
+/// one-area reference declares its rectangle as a typed one does. `large` is for
+/// a range read alone: the cells of two ranges are paired by position.
 Expected<ConditionalRange, ErrorCode> resolve_conditional_range(const parser::AstNode& arg, Arena& arena,
                                                                 const FunctionRegistry& registry,
-                                                                const EvalContext& ctx) {
+                                                                const EvalContext& ctx, LargeRead large) {
   if (arg.kind() == parser::NodeKind::Ref3D) {
     return three_d_reference_error(arg);
   }
@@ -172,7 +173,8 @@ Expected<ConditionalRange, ErrorCode> resolve_conditional_range(const parser::As
       return ref.as_error();
     }
     if (ref.is_ref() && ref.as_ref().form == RefForm::kArea) {
-      ASSIGN_OR_RETURN(auto read, deref_cells(ref, /*allow_span3d=*/false, arena, registry, ctx, ReadCount::kCounted));
+      ASSIGN_OR_RETURN(auto read,
+                       deref_cells(ref, /*allow_span3d=*/false, arena, registry, ctx, ReadCount::kCounted, large));
       const RefArea& area = ref.as_ref().areas[0];
       out.range.cells = std::move(read.cells);
       out.range.rows = read.rows;
@@ -183,7 +185,7 @@ Expected<ConditionalRange, ErrorCode> resolve_conditional_range(const parser::As
       return out;
     }
   }
-  ASSIGN_OR_RETURN(auto resolved, resolve_range_arg(arg, arena, registry, ctx));
+  ASSIGN_OR_RETURN(auto resolved, resolve_range_arg(arg, arena, registry, ctx, large));
   out.range = std::move(resolved);
   out.declared = static_reference_shape(arg, ctx, &out.declared_rows, &out.declared_cols);
   return out;
@@ -267,12 +269,13 @@ bool resolve_criteria_pairs(const parser::AstNode& call, std::uint32_t first_pai
                             const FunctionRegistry& registry, const EvalContext& ctx,
                             std::vector<RangeResult>* out_ranges, std::vector<Value>* out_criteria,
                             Value* out_err_value) {
+  const LargeRead large = pair_count == 1U && !expected->has_value() ? LargeRead::kFilledCells : LargeRead::kRefused;
   out_ranges->reserve(out_ranges->size() + pair_count);
   out_criteria->reserve(out_criteria->size() + pair_count);
   for (std::uint32_t k = 0; k < pair_count; ++k) {
     const std::uint32_t range_idx = first_pair_index + (k * 2);
     const std::uint32_t crit_idx = range_idx + 1;
-    auto resolved = resolve_conditional_range(call.as_call_arg(range_idx), arena, registry, ctx);
+    auto resolved = resolve_conditional_range(call.as_call_arg(range_idx), arena, registry, ctx, large);
     if (!resolved) {
       *out_err_value = Value::error(resolved.error());
       return false;
@@ -481,7 +484,7 @@ bool resolve_optional_value_range(const parser::AstNode& call, const Value& crit
     }
   }
 
-  auto resolved = resolve_conditional_range(arg, arena, registry, ctx);
+  auto resolved = resolve_conditional_range(arg, arena, registry, ctx, LargeRead::kRefused);
   if (!resolved) {
     *out_err_value = Value::error(resolved.error());
     return false;
@@ -503,7 +506,7 @@ struct IfsInputs {
 
 bool resolve_ifs_inputs(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                         const EvalContext& ctx, IfsInputs* out, Value* out_err_value) {
-  auto value_resolved = resolve_conditional_range(call.as_call_arg(0), arena, registry, ctx);
+  auto value_resolved = resolve_conditional_range(call.as_call_arg(0), arena, registry, ctx, LargeRead::kRefused);
   if (!value_resolved) {
     *out_err_value = Value::error(value_resolved.error());
     return false;
@@ -623,7 +626,9 @@ Value eval_ifs_numeric_lazy(const parser::AstNode& call, Arena& arena, const Fun
 /// criteria range itself when omitted; a longer one of the two is cut to the other.
 bool resolve_if_inputs(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                        const EvalContext& ctx, IfsInputs* out, Value* out_err) {
-  auto crit_resolved = resolve_conditional_range(call.as_call_arg(0), arena, registry, ctx);
+  auto crit_resolved =
+      resolve_conditional_range(call.as_call_arg(0), arena, registry, ctx,
+                                call.as_call_arity() == 2U ? LargeRead::kFilledCells : LargeRead::kRefused);
   if (!crit_resolved) {
     *out_err = Value::error(crit_resolved.error());
     return false;

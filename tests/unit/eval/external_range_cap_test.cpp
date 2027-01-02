@@ -41,32 +41,41 @@ ExternalLinkRecord SourceLink() {
   return rec;
 }
 
-TEST(ExternalRangeCap, AnExternalRangeOverTheCapReadsAsTheSameRangeOnTheWorkbooksOwnSheet) {
+// Another book's range is not read by its filled cells alone: one whose filled part is past the limit fails every call.
+TEST(ExternalRangeCap, AnExternalRangeWithALargeFilledPartFailsEveryCall) {
   Workbook wb = Workbook::create_empty();
   wb.add_sheet("H");
   std::vector<ExternalLinkRecord> links;
   links.push_back(SourceLink());
   wb.set_external_links(std::move(links));
-  // Both ranges hold one value, at their far corner.
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1009U, 16383U, Value::number(1.0))));
-  const std::string shapes[][2] = {
-      {"=SUM(", ")"},      {"=SUM(CHOOSE(1,", "))"},  {"=SUM(IF(TRUE,", "))"}, {"=COUNTA(INDEX(", ",0,0))"},
-      {"=CHOOSE(1,", ")"}, {"=SUM(INDEX(", ",0,0))"}, {"=SUM(LET(x,", ",x))"}, {"=SUM(SUBTOTAL(9,", "))"},
+  const char* const shapes[][2] = {
+      {"=CHOOSE(1,", ")"},
+      {"=SUM(", ")"},
+      {"=COUNT(", ")"},
+      {"=COUNTA(", ")"},
+      {"=SUM(CHOOSE(1,", "))"},
+      {"=SUM(IF(TRUE,", "))"},
+      {"=COUNTA(INDEX(", ",0,0))"},
+      {"=SUM(INDEX(", ",0,0))"},
+      {"=SUM(LET(x,", ",x))"},
+      {"=SUM(SUBTOTAL(9,", "))"},
   };
   constexpr std::uint32_t kCount = sizeof(shapes) / sizeof(shapes[0]);
   for (std::uint32_t r = 0; r < kCount; ++r) {
-    const std::string local = shapes[r][0] + "B10:XFD1010" + shapes[r][1];
-    const std::string external = shapes[r][0] + "[Src.xlsx]S!B10:XFD1010" + shapes[r][1];
-    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, r, 0, local))) << local;
+    const std::string external = shapes[r][0] + std::string("[Src.xlsx]S!B10:XFD1010") + shapes[r][1];
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, r, 1, external))) << external;
   }
+  // The same range on this workbook's own sheet fails where the blanks are kept.
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 0, "=CHOOSE(1,B10:XFD1010)")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  const Value refused = wb.sheet(0).resolve_cell_value(0, 0);
+  ASSERT_TRUE(refused.is_error());
+  EXPECT_EQ(refused.as_error(), ErrorCode::Calc);
   for (std::uint32_t r = 0; r < kCount; ++r) {
-    SCOPED_TRACE(shapes[r][0] + "..." + shapes[r][1]);
-    const Value local = wb.sheet(0).resolve_cell_value(r, 0);
-    const Value external = wb.sheet(0).resolve_cell_value(r, 1);
-    EXPECT_EQ(external.debug_to_string(), local.debug_to_string());
-    EXPECT_EQ(wb.sheet(0).error_detail_at(r, 1).has_value(), wb.sheet(0).error_detail_at(r, 0).has_value());
+    SCOPED_TRACE(shapes[r][0] + std::string("...") + shapes[r][1]);
+    EXPECT_EQ(wb.sheet(0).resolve_cell_value(r, 1).debug_to_string(), refused.debug_to_string());
+    EXPECT_EQ(wb.sheet(0).error_detail_at(r, 1).has_value(), wb.sheet(0).error_detail_at(0, 0).has_value());
   }
 }
 

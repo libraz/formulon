@@ -87,11 +87,13 @@ std::uint16_t element_book(const RefView& view, std::size_t index) noexcept {
 // Reads the areas of one `Ref` and collects the dynamic reads they make.
 class Reader {
  public:
-  Reader(Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx, ReadCount count, bool dynamic)
+  Reader(Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx, ReadCount count, bool dynamic,
+         LargeRead large = LargeRead::kRefused)
       : arena_(arena),
         registry_(registry),
         ctx_(count == ReadCount::kCounted ? ctx : ctx.without_read_observer()),
-        dynamic_(dynamic) {}
+        dynamic_(dynamic),
+        large_(large) {}
 
   // Appends the cells of `a` (every sheet of a span) to `out`. `rows` / `cols`
   // receive the shape of a one-sheet read and may be null.
@@ -227,6 +229,9 @@ class Reader {
     return ctx_.resolve_ref(cell, arena_, registry_);
   }
 
+  // The rectangles the last area read was cut into, empty when it was read whole.
+  std::vector<DeclaredRect>& blocks() noexcept { return blocks_; }
+
   // Emits the collected dynamic reads: each distinct (sheet, rectangle) once.
   void flush() {
     if (notes_.empty()) {
@@ -317,7 +322,9 @@ class Reader {
       const DeclaredRect& h = *head.value();
       set_rect_corner_refs(name, h.row_first, h.col_first, h.row_last, h.col_last, &lo, &hi);
     }
-    auto expanded = ctx_.expand_range(lo, hi, arena_, registry_, rows, cols);
+    auto expanded = large_ == LargeRead::kFilledCells
+                        ? ctx_.expand_filled(lo, hi, arena_, registry_, rows, cols, &blocks_)
+                        : ctx_.expand_range(lo, hi, arena_, registry_, rows, cols);
     if (!expanded) {
       *err = expanded.error();
       return false;
@@ -388,13 +395,16 @@ class Reader {
   const FunctionRegistry& registry_;
   const EvalContext ctx_;
   const bool dynamic_;
+  const LargeRead large_;
+  std::vector<DeclaredRect> blocks_;
   std::vector<Note> notes_;
 };
 
 }  // namespace
 
 Expected<RefCells, ErrorCode> deref_cells(const Value& ref, bool allow_span3d, Arena& arena,
-                                          const FunctionRegistry& registry, const EvalContext& ctx, ReadCount count) {
+                                          const FunctionRegistry& registry, const EvalContext& ctx, ReadCount count,
+                                          LargeRead large) {
   if (!ref.is_ref()) {
     return ErrorCode::Value;
   }
@@ -405,7 +415,7 @@ Expected<RefCells, ErrorCode> deref_cells(const Value& ref, bool allow_span3d, A
   if (view.form == RefForm::kSpan3D && !allow_span3d) {
     return ErrorCode::Ref;
   }
-  Reader reader(arena, registry, ctx, count, ref.ref_is_dynamic());
+  Reader reader(arena, registry, ctx, count, ref.ref_is_dynamic(), large);
   const bool one_rectangle = view.form == RefForm::kArea;
   RefCells out;
   ErrorCode err = ErrorCode::Ref;
@@ -417,6 +427,9 @@ Expected<RefCells, ErrorCode> deref_cells(const Value& ref, bool allow_span3d, A
   reader.flush();
   if (!ok) {
     return err;
+  }
+  if (one_rectangle) {
+    out.blocks = std::move(reader.blocks());
   }
   return out;
 }

@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "eval/array_context.h"
+#include "eval/declared_rect.h"
 #include "eval/error_origin.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -43,6 +44,10 @@ struct WholeAxisExtent;
 
 /// Applies the FunctionDef's provenance-aware range filter to one cell.
 bool append_range_sourced_value(const FunctionDef& def, const Value& value, std::vector<Value>* values, Value* out_err);
+
+/// What `def` takes from a range past the read limit: its filled cells when the blanks of a range never reach the
+/// impl, or count for nothing in it (COUNTA).
+LargeRead large_read_of(const FunctionDef& def);
 
 /// Applies the same filter in source order to a contiguous range.
 bool append_range_sourced_values(const FunctionDef& def, const Value* cells, std::size_t count,
@@ -91,7 +96,8 @@ struct RangeResult {
 bool expand_resolved_rect_cells(std::string_view sheet, std::uint32_t top, std::uint32_t left, std::uint32_t bottom,
                                 std::uint32_t right, Arena& arena, const FunctionRegistry& registry,
                                 const EvalContext& ctx, std::vector<Value>* out_cells, ErrorCode* out_err_code,
-                                std::uint32_t* out_rows, std::uint32_t* out_cols);
+                                std::uint32_t* out_rows, std::uint32_t* out_cols,
+                                LargeRead large = LargeRead::kRefused);
 
 /// Reads the cells of a 3-D reference node (`Sheet1:Sheet3!A1:B2`): the same
 /// rectangle from every sheet of the inclusive span, sheet-major then
@@ -113,8 +119,11 @@ bool expand_ref3d_cells(const parser::AstNode& node, Arena& arena, const Functio
 /// correct error vocabulary here because `resolve_range_arg` is invoked
 /// during formula evaluation; engine-level `Error` codes (zip-bomb,
 /// arena exhaustion, …) cannot originate here.
+///
+/// With `LargeRead::kFilledCells` a range of this workbook past the read limit gives its filled cells as one column.
 Expected<RangeResult, ErrorCode> resolve_range_arg(const parser::AstNode& arg_node, Arena& arena,
-                                                   const FunctionRegistry& registry, const EvalContext& ctx);
+                                                   const FunctionRegistry& registry, const EvalContext& ctx,
+                                                   LargeRead large = LargeRead::kRefused);
 
 /// The areas of the union `union_node`, each resolved once by `resolve_range_arg` and taken once, in order. When
 /// every area is a reference by its syntax (`A1`, `Sheet2!A1`, `:`, an intersection), none can be a lone value and
@@ -123,7 +132,8 @@ Expected<RangeResult, ErrorCode> resolve_range_arg(const parser::AstNode& arg_no
 /// it would.
 class UnionAreas {
  public:
-  UnionAreas(const parser::AstNode& union_node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx);
+  UnionAreas(const parser::AstNode& union_node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+             LargeRead large);
 
   /// The error the union answers as a whole when an area is a lone value rather than a reference: the first failed
   /// area's error, else #VALUE! (`(5,NA())` is #N/A, `(5,A1)` #VALUE!), with the slot left to match. Nullopt when no
@@ -140,6 +150,7 @@ class UnionAreas {
   Arena& arena_;
   const FunctionRegistry& registry_;
   const EvalContext& ctx_;
+  const LargeRead large_;
   std::vector<Expected<RangeResult, ErrorCode>> resolved_;
   std::vector<ErrorOriginSnapshot> origins_;
   std::optional<ErrorCode> whole_error_;
@@ -163,7 +174,8 @@ void append_numbers(const std::vector<Value>& cells, std::vector<double>* out);
 /// array), or a grid of references, read as its array by `def`'s `grid_arg`
 /// class (`kElementError` without `def`).
 bool read_reference_call(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                         const EvalContext& ctx, RangeResult* out, Value* out_value, const FunctionDef* def = nullptr);
+                         const EvalContext& ctx, RangeResult* out, Value* out_value, const FunctionDef* def = nullptr,
+                         LargeRead large = LargeRead::kRefused);
 
 /// The endpoints of a literal holding a one-area own-workbook `Ref` (a reference binding seen through
 /// `resolve_name_ast`), spelled as the token pair `reference_endpoint_pair` gives for the same rectangle; false for

@@ -102,7 +102,8 @@ RangeArgOutcome append_sourced_outcome(const FunctionDef& def, const Value* cell
 RangeArgOutcome expanded_outcome(const FunctionDef& def, const parser::Reference& lhs, const parser::Reference& rhs,
                                  Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                                  std::vector<Value>& values, Value& result, std::size_t& read_cells) {
-  const auto expanded = ctx.expand_range(lhs, rhs, arena, registry);
+  const auto expanded = large_read_of(def) == LargeRead::kFilledCells ? ctx.expand_filled(lhs, rhs, arena, registry)
+                                                                      : ctx.expand_range(lhs, rhs, arena, registry);
   if (!expanded) {
     return absorb_error_outcome(def, Value::error(expanded.error()), values, result);
   }
@@ -319,7 +320,7 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
       values.push_back(Value::error(ErrorCode::Value));
       return RangeArgOutcome::kCollected;
     }
-    UnionAreas areas(arg_node, arena, registry, ctx);
+    UnionAreas areas(arg_node, arena, registry, ctx, large_read_of(def));
     if (const std::optional<ErrorCode> lone = areas.whole_error()) {
       return absorb_error_outcome(def, Value::error(*lone), values, result);
     }
@@ -343,7 +344,7 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
   if (is_returned_reference(arg_node, ctx)) {
     RangeResult read;
     Value picked = Value::blank();
-    if (read_reference_call(arg_node, arena, registry, ctx, &read, &picked, &def)) {
+    if (read_reference_call(arg_node, arena, registry, ctx, &read, &picked, &def, large_read_of(def))) {
       had_range_shaped_arg = true;
       // The in-order readers refuse a returned multi-area reference as they refuse a written union.
       if (read.multi_area && reads_range_errors_in_order(def)) {

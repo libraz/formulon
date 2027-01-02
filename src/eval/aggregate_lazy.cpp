@@ -34,6 +34,7 @@
 #include "parser/ast.h"
 #include "parser/reference.h"
 #include "sheet.h"
+#include "sheet_layout_edit.h"
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -133,21 +134,14 @@ void append_row_visibility(const Sheet* sheet, std::uint32_t top, const EvalCont
     out_hidden->resize(out_hidden->size() + count, false);
     return;
   }
-  // One pass over the sheet's overrides rather than a lookup per row: the
-  // override list holds only rows that differ from the sheet default, so it
-  // is short even on a large range.
+  // One pass over the overrides of these rows rather than a lookup per row.
   const bool default_hidden = sheet->format_defaults().zero_height;
   std::vector<bool> hidden_row(rows, default_hidden);
-  for (const RowLayout& row : sheet->layout().row_overrides) {
-    if (row.row < top) {
-      continue;
-    }
-    const std::uint32_t offset = row.row - top;
-    if (offset < rows) {
-      hidden_row[offset] = row.hidden;
-    }
+  const SheetLayout& layout = sheet->layout();
+  for (auto it = row_override_lower_bound(layout, top); it != layout.row_overrides.end() && it->row - top < rows;
+       ++it) {
+    hidden_row[it->row - top] = it->hidden;
   }
-  out_hidden->reserve(out_hidden->size() + count);
   for (std::uint32_t r = 0; r < rows; ++r) {
     out_hidden->resize(out_hidden->size() + cols, hidden_row[r]);
   }
@@ -275,7 +269,8 @@ bool append_ref_cells(const Value& ref, Arena& arena, const FunctionRegistry& re
                       std::vector<bool>* out_nested, Value* out_err) {
   const RefView view = ref.as_ref();
   const bool own_book = view.book == 0U;
-  auto read = deref_cells(ref, /*allow_span3d=*/false, arena, registry, ctx, ReadCount::kCounted);
+  auto read =
+      deref_cells(ref, /*allow_span3d=*/false, arena, registry, ctx, ReadCount::kCounted, LargeRead::kFilledCells);
   if (!read) {
     *out_err = Value::error(read.error());
     if (!own_book) {
@@ -292,15 +287,23 @@ bool append_ref_cells(const Value& ref, Arena& arena, const FunctionRegistry& re
   const Sheet* const sheet =
       own_book && ref_sheet_name(ctx, area.sheet_first, &sheet_name) ? ctx.sheet_for_qualifier(sheet_name) : nullptr;
   out_cells->insert(out_cells->end(), cells.cells.begin(), cells.cells.end());
-  append_row_visibility(sheet, area.row_first, ctx, scope, cells.rows, cells.cols, out_hidden);
+  const DeclaredRect whole{area.row_first, area.row_first + cells.rows - 1U, area.col_first,
+                           area.col_first + cells.cols - 1U};
+  const DeclaredRect* const rects = cells.blocks.empty() ? &whole : cells.blocks.data();
+  const std::size_t rect_count = std::max<std::size_t>(cells.blocks.size(), 1U);
+  out_hidden->reserve(out_hidden->size() + cells.cells.size());
   if (out_nested != nullptr) {
-    const std::size_t base = out_nested->size();
-    out_nested->resize(base + cells.cells.size(), false);
-    if (sheet != nullptr) {
-      mark_nested_cells(*sheet,
-                        DeclaredRect{area.row_first, area.row_first + cells.rows - 1U, area.col_first,
-                                     area.col_first + cells.cols - 1U},
-                        base, out_nested);
+    out_nested->reserve(out_nested->size() + cells.cells.size());
+  }
+  for (std::size_t i = 0; i < rect_count; ++i) {
+    const DeclaredRect& rect = rects[i];
+    append_row_visibility(sheet, rect.row_first, ctx, scope, rect.rows(), rect.cols(), out_hidden);
+    if (out_nested != nullptr) {
+      const std::size_t base = out_nested->size();
+      out_nested->resize(base + static_cast<std::size_t>(rect.rows()) * rect.cols(), false);
+      if (sheet != nullptr) {
+        mark_nested_cells(*sheet, rect, base, out_nested);
+      }
     }
   }
   return true;
@@ -816,7 +819,8 @@ Value eval_countblank_lazy(const parser::AstNode& call, Arena& arena, const Func
       }
       if (ref.is_ref() && ref.as_ref().form == RefForm::kArea) {
         ASSIGN_OR_RETURN_WITH(auto read,
-                              deref_cells(ref, /*allow_span3d=*/false, arena, registry, ctx, ReadCount::kCounted),
+                              deref_cells(ref, /*allow_span3d=*/false, arena, registry, ctx, ReadCount::kCounted,
+                                          LargeRead::kFilledCells),
                               Value::error);
         const RefArea& area = ref.as_ref().areas[0];
         count_rect_blanks(read.cells, static_cast<double>(area.row_last - area.row_first + 1U) *
@@ -835,7 +839,8 @@ Value eval_countblank_lazy(const parser::AstNode& call, Arena& arena, const Func
     }
     if (k == parser::NodeKind::Ref || k == parser::NodeKind::StructuredRef || k == parser::NodeKind::IntersectOp ||
         is_range_shaped_ast(node)) {
-      ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(node, arena, registry, ctx), Value::error);
+      ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(node, arena, registry, ctx, LargeRead::kFilledCells),
+                            Value::error);
       if (resolved.value_array) {
         return refused(resolved.rows, resolved.cols);
       }

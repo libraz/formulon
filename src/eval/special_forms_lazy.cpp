@@ -118,7 +118,7 @@ LazyAggArg resolve_lazy_agg_arg(const parser::AstNode& raw_arg, NestedElement ne
       out.cells.push_back(Value::error(*invalid));
       return out;
     }
-    UnionAreas areas(raw_arg, arena, registry, ctx);
+    UnionAreas areas(raw_arg, arena, registry, ctx, LargeRead::kFilledCells);
     if (const std::optional<ErrorCode> lone = areas.whole_error()) {
       out.cells.push_back(Value::error(*lone));
       return out;
@@ -142,7 +142,8 @@ LazyAggArg resolve_lazy_agg_arg(const parser::AstNode& raw_arg, NestedElement ne
     return out;
   }
 
-  auto resolved = resolve_range_arg(raw_arg, arena, registry, ctx);
+  // COUNT, AND and OR skip a blank cell.
+  auto resolved = resolve_range_arg(raw_arg, arena, registry, ctx, LargeRead::kFilledCells);
   if (!resolved) {
     // A shape the resolver rejects and a propagated cell error arrive the
     // same way; both consumers treat them alike (COUNT skips, AND / OR

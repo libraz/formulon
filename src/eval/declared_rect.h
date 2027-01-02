@@ -109,6 +109,12 @@ inline bool exceeds_one_read(const DeclaredRect& rect) noexcept {
   return static_cast<std::uint64_t>(rect.rows()) * rect.cols() > kMaxRangeExpansionCells;
 }
 
+/// What a reader takes from a range whose filled part has more cells than one read takes.
+enum class LargeRead : std::uint8_t {
+  kRefused,      ///< Nothing: the read fails with #CALC!.
+  kFilledCells,  ///< The filled cells alone, in row-major order, for a reader no blank changes.
+};
+
 /// Whether a read of `rect` walks only its filled part: a whole axis, and any rectangle that declares more cells than
 /// one read takes. Two ranges of one shape are both walked that way or neither is.
 inline bool reads_filled_part(const DeclaredRect& rect) noexcept {

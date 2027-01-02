@@ -13,6 +13,7 @@
 
 #include "eval/adhoc_eval.h"
 #include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
 #include "sheet.h"
 #include "utils/arena.h"
@@ -172,10 +173,124 @@ TEST_F(WholeAxisReduce, LargeWrittenRangeReadsAsTheReturnedOne) {
 // A read refused for its filled size is no error among the values of a function that takes errors as values.
 TEST_F(WholeAxisReduce, RefusedReadFailsACountingCall) {
   EXPECT_TRUE(static_cast<bool>(wb_.set_cell_value(kL, 999U, Sheet::kMaxCols - 1U, Value::number(1.0))));
-  for (const char* formula : {"COUNT(L!1:1000)", "COUNTA(L!1:1000)", "COUNT(INDIRECT(\"L!1:1000\"))",
-                              "COUNTA(INDIRECT(\"L!1:1000\"))", "COUNT((L!1:1000,L!B1))", "COUNTA((L!1:1000,L!B1))"}) {
+  for (const char* formula : {"COUNT(L!1:1000*1)", "COUNTA(L!1:1000*1)", "TEXTJOIN(\",\",FALSE,L!1:1000)",
+                              "SUMIFS(L!1:1000,L!1:1000,\">1\")"}) {
     ExpectError(formula, ErrorCode::Calc);
   }
+}
+
+// A function no blank changes reads a range of any declared and filled extent by its filled cells.
+TEST_F(WholeAxisReduce, LimitCountsTheFilledCellsWhereBlanksChangeNothing) {
+  wb_.add_sheet("F");
+  const std::size_t f = wb_.sheet_count() - 1U;
+  EXPECT_TRUE(static_cast<bool>(wb_.set_cell_value(f, 0U, 0U, Value::number(1.0))));
+  EXPECT_TRUE(static_cast<bool>(wb_.set_cell_value(f, 999U, Sheet::kMaxCols - 1U, Value::number(4.0))));
+  struct Row {
+    const char* call;
+    double rows;   // over 1:1000
+    double inner;  // over B1:XFD1000
+  };
+  const Row rows[] = {
+      {"SUM(#)", 5.0, 4.0},
+      {"COUNT(#)", 2.0, 1.0},
+      {"COUNTA(#)", 2.0, 1.0},
+      {"MAX(#)", 4.0, 4.0},
+      {"MEDIAN(#)", 2.5, 4.0},
+      {"COUNTBLANK(#)", 16383998.0, 16382999.0},
+      {"COUNTIF(#,\">0\")", 2.0, 1.0},
+      {"COUNTIF(#,\"\")", 16383998.0, 16382999.0},
+      {"COUNTIFS(#,\"<>4\")", 16383999.0, 16382999.0},
+      {"SUMIF(#,\">0\")", 5.0, 4.0},
+      {"SUMPRODUCT(#)", 5.0, 4.0},
+      {"SUBTOTAL(9,#)", 5.0, 4.0},
+      {"SUBTOTAL(3,#)", 2.0, 1.0},
+      {"AGGREGATE(14,6,#,1)", 4.0, 4.0},
+  };
+  const auto filled_in = [](const char* call, const std::string& range) {
+    std::string out;
+    for (const char* c = call; *c != '\0'; ++c) {
+      out += *c == '#' ? range : std::string(1U, *c);
+    }
+    return out;
+  };
+  for (const Row& row : rows) {
+    for (const bool inner : {false, true}) {
+      const std::string range = inner ? "F!B1:XFD1000" : "F!1:1000";
+      const double expected = inner ? row.inner : row.rows;
+      for (const std::string& argument : {range, "INDIRECT(\"" + range + "\")"}) {
+        const std::string formula = filled_in(row.call, argument);
+        const Value v = Adhoc(formula);
+        ASSERT_TRUE(v.is_number()) << formula << " " << v.debug_to_string();
+        EXPECT_EQ(v.as_number(), expected) << formula;
+      }
+    }
+  }
+  const Row whole_sheet[] = {{"SUM(#)", 5.0, 0.0}, {"COUNT(#)", 2.0, 0.0},          {"COUNTA(#)", 2.0, 0.0},
+                             {"MAX(#)", 4.0, 0.0}, {"COUNTIF(#,\">0\")", 2.0, 0.0}, {"SUBTOTAL(9,#)", 5.0, 0.0}};
+  for (const Row& row : whole_sheet) {
+    const Value v = Adhoc(filled_in(row.call, "F!A:XFD"));
+    ASSERT_TRUE(v.is_number()) << row.call << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), row.rows) << row.call;
+  }
+}
+
+// The detail of an error read from filled cells far apart is that of the range's first error, plain or not.
+TEST_F(WholeAxisReduce, FilledCellsKeepTheDetailOfTheFirstError) {
+  for (const bool plain_first : {true, false}) {
+    Workbook wb = Workbook::create();
+    wb.add_sheet("E");
+    EXPECT_TRUE(static_cast<bool>(plain_first ? wb.set_cell_value(1U, 0U, 0U, Value::error(ErrorCode::Value))
+                                              : wb.set_cell_formula(1U, 0U, 0U, "=NOSUCHFN()")));
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(1U, 2U, 2U, "=\"a\"+1")));
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(1U, 999U, Sheet::kMaxCols - 1U, Value::number(1.0))));
+    const char* const calls[] = {"SUM(", "MAX(", "SUMPRODUCT(", "SUBTOTAL(9,", "AND(", "MEDIAN("};
+    std::uint32_t row = 0;
+    for (const char* call : calls) {
+      EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, 0U, "=" + std::string(call) + "E!1:1000)")));
+      EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, 1U, "=" + std::string(call) + "E!1:10)")));
+      ++row;
+    }
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    row = 0;
+    for (const char* call : calls) {
+      SCOPED_TRACE(call);
+      EXPECT_EQ(wb.sheet(0U).resolve_cell_value(row, 0U).debug_to_string(),
+                wb.sheet(0U).resolve_cell_value(row, 1U).debug_to_string());
+      const auto large = wb.sheet(0U).error_detail_at(row, 0U);
+      const auto small = wb.sheet(0U).error_detail_at(row, 1U);
+      ASSERT_EQ(large.has_value(), small.has_value());
+      if (small.has_value()) {
+        EXPECT_EQ(large->code, small->code);
+        EXPECT_EQ(large->shape, small->shape);
+        EXPECT_EQ(large->sub_type, small->sub_type);
+      }
+      ++row;
+    }
+  }
+}
+
+// The filled cells come in the order of the range, so its first error and its first value of a kind are the range's.
+TEST_F(WholeAxisReduce, FilledCellsKeepTheOrderOfTheRange) {
+  wb_.add_sheet("O");
+  const std::size_t o = wb_.sheet_count() - 1U;
+  const auto put = [&](std::uint32_t row, std::uint32_t col, Value v) {
+    EXPECT_TRUE(static_cast<bool>(wb_.set_cell_value(o, row, col, v)));
+  };
+  for (std::uint32_t row = 0; row < 4U; ++row) {
+    put(row, 1U, Value::number(10.0 + row));
+    put(row, 2U, Value::number(20.0 + row));
+  }
+  put(1U, 5U, Value::error(ErrorCode::NA));
+  put(3U, 0U, Value::error(ErrorCode::Div0));
+  put(999U, Sheet::kMaxCols - 1U, Value::number(23.0));
+  ExpectError("SUM(O!1:1000)", ErrorCode::NA);
+  ExpectError("SUMPRODUCT(O!1:1000)", ErrorCode::NA);
+  const Value count = Adhoc("COUNT(O!1:1000)");
+  ASSERT_TRUE(count.is_number());
+  EXPECT_EQ(count.as_number(), 9.0);
+  const Value mode = Adhoc("AGGREGATE(13,6,O!1:1000)");
+  ASSERT_TRUE(mode.is_number()) << mode.debug_to_string();
+  EXPECT_EQ(mode.as_number(), 23.0);
 }
 
 }  // namespace

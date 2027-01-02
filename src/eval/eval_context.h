@@ -305,6 +305,15 @@ class EvalContext {
                                                        std::uint32_t* out_rows = nullptr,
                                                        std::uint32_t* out_cols = nullptr) const;
 
+  /// `expand_range`, except that a range whose walked part has more cells than one read takes gives its filled cells
+  /// alone, in row-major order and shaped as one column; the limit then counts those. `*out_blocks` receives the
+  /// rectangles they were read from, in order, and is left empty by a read of the walked part.
+  Expected<std::vector<Value>, ErrorCode> expand_filled(const parser::Reference& lhs, const parser::Reference& rhs,
+                                                        Arena& arena, const FunctionRegistry& registry,
+                                                        std::uint32_t* out_rows = nullptr,
+                                                        std::uint32_t* out_cols = nullptr,
+                                                        std::vector<DeclaredRect>* out_blocks = nullptr) const;
+
   /// Resolves the rectangle `[lhs : rhs]` *declares*, without reading a
   /// single cell.
   ///
@@ -762,6 +771,11 @@ class EvalContext {
   WholeAxisExtent shared_whole_axis_extent() const;
 
  private:
+  // Appends the values of `rect` on `sheet`, row by row, with the cell-value overlay and every formula cell resolved,
+  // and leaves the error origin of the rectangle's first error. The caller notes the read.
+  void append_rect_cells(const Sheet& sheet, const DeclaredRect& rect, Arena& arena, const FunctionRegistry& registry,
+                         std::vector<Value>* out) const;
+
   // `resolve_ref` after the target sheet is known: overlay, formula recursion, memo and cycle handling for the
   // in-bounds cell `ref` on `sheet`.
   Value resolve_cell(const Sheet& sheet, const parser::Reference& ref, Arena& arena,
