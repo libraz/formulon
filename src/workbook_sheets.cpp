@@ -369,6 +369,11 @@ void Workbook::apply_open_active_sheet_rule() {
   if (sheets_.empty()) {
     return;
   }
+  if (const auto windows = further_windows_past_last_sheet(book_views_xml_, sheets_.size()); !windows.empty()) {
+    for (Sheet& sheet : sheets_) {
+      deselect_in_windows(sheet.mutable_view().extra_views_xml, windows);
+    }
+  }
   const std::uint32_t named = active_sheet();
   std::uint32_t index = named;
   SheetView& view = sheets_[index].mutable_view();

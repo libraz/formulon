@@ -2434,6 +2434,8 @@ class Workbook {
   /// Applies Excel's open-time rule to a loaded workbook: a hidden active
   /// sheet is unhidden, a very hidden one hands activation to the first
   /// visible sheet, and the active sheet becomes `tabSelected` when it is not.
+  /// A further window whose active tab is past the last sheet opens on the
+  /// first one, so no other sheet stays selected in it: Excel would group them.
   void apply_open_active_sheet_rule();
 
   /// Marks sheet `index` active in the first `<workbookView>`, synthesizing a

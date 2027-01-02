@@ -150,6 +150,14 @@ bool remap_book_views_xml(std::string& book_views_xml, const std::vector<std::ui
 /// default of zero.
 std::uint32_t book_views_active_tab(const std::string& book_views_xml);
 
+/// The `<workbookView>`s after the first, by position, whose `activeTab` is
+/// past the last of `sheet_count` sheets.
+std::vector<std::uint32_t> further_windows_past_last_sheet(const std::string& book_views_xml, std::size_t sheet_count);
+
+/// Drops `tabSelected` from the `<sheetView>`s of `extra_views_xml` shown in
+/// one of `windows`. The text stays when none carries it.
+void deselect_in_windows(std::string& extra_views_xml, const std::vector<std::uint32_t>& windows);
+
 /// Sets the first `<workbookView>`'s `activeTab` to `index` and clamps its
 /// `firstSheet` down to `index` when it exceeds it. Every other attribute and
 /// element is kept verbatim. An empty or unparsable fragment is replaced by

@@ -225,6 +225,44 @@ std::uint32_t book_views_active_tab(const std::string& book_views_xml) {
   return index;
 }
 
+std::vector<std::uint32_t> further_windows_past_last_sheet(const std::string& book_views_xml, std::size_t sheet_count) {
+  std::vector<std::uint32_t> windows;
+  pugi::xml_document document;
+  if (book_views_xml.empty() ||
+      document.load_buffer(book_views_xml.data(), book_views_xml.size(), pugi::parse_default, pugi::encoding_utf8)
+              .status != kNoParseError) {
+    return windows;
+  }
+  std::uint32_t window = 0;
+  for (pugi::xml_node view = first_workbook_view(document); view; view = view.next_sibling("workbookView"), ++window) {
+    if (window != 0U && io::attr_u32(view, "activeTab") >= sheet_count) {
+      windows.push_back(window);
+    }
+  }
+  return windows;
+}
+
+void deselect_in_windows(std::string& extra_views_xml, const std::vector<std::uint32_t>& windows) {
+  pugi::xml_document document;
+  if (extra_views_xml.empty() || document.load_buffer(extra_views_xml.data(), extra_views_xml.size(),
+                                                      pugi::parse_default | pugi::parse_fragment, pugi::encoding_utf8)
+                                         .status != kNoParseError) {
+    return;
+  }
+  bool changed = false;
+  std::string rebuilt;
+  for (pugi::xml_node view : document.children("sheetView")) {
+    const std::uint32_t window = io::attr_u32(view, "workbookViewId");
+    if (std::find(windows.begin(), windows.end(), window) != windows.end()) {
+      changed = view.remove_attribute("tabSelected") || changed;
+    }
+    io::append_raw_xml(rebuilt, view);
+  }
+  if (changed) {
+    extra_views_xml = std::move(rebuilt);
+  }
+}
+
 bool set_book_views_active_tab(std::string& book_views_xml, std::uint32_t index) {
   pugi::xml_document document;
   pugi::xml_node view;

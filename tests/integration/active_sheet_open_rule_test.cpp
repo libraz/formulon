@@ -50,10 +50,11 @@ std::vector<std::uint8_t> BuildZip(const std::vector<PartFile>& parts) {
 constexpr std::string_view kXmlDecl = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 
 /// One sheet of the package: its `state` attribute (empty for visible) and
-/// whether its view is `tabSelected`.
+/// whether its view is `tabSelected`, in the first and in a second window.
 struct SheetSpec {
   std::string_view state;
   bool tab_selected;
+  bool selected_in_second = false;
 };
 
 /// A package of `sheets.size()` sheets, every one carrying `<sheetViews>`;
@@ -78,8 +79,9 @@ std::vector<std::uint8_t> BuildPackage(const std::vector<SheetSpec>& sheets, std
                      std::string(kXmlDecl) +
                          "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
                          "<sheetViews><sheetView" +
-                         (sheets[i].tab_selected ? " tabSelected=\"1\"" : "") +
-                         " workbookViewId=\"0\"/></sheetViews><sheetData/></worksheet>"});
+                         (sheets[i].tab_selected ? " tabSelected=\"1\"" : "") + " workbookViewId=\"0\"/>" +
+                         (sheets[i].selected_in_second ? "<sheetView tabSelected=\"1\" workbookViewId=\"1\"/>" : "") +
+                         "</sheetViews><sheetData/></worksheet>"});
   }
   parts.push_back({"[Content_Types].xml",
                    std::string(kXmlDecl) +
@@ -241,6 +243,52 @@ TEST(ActiveSheetOpenRule, ATabPastTheLastSheetIsSavedAsTheSheetTheBookOpensOn) {
       EXPECT_EQ(StoredTabs(saved), c.saved);
       EXPECT_EQ(saved.active_sheet(), c.active);
       EXPECT_EQ(Selected(saved), (std::vector<std::size_t>{c.active}));
+    }
+  }
+}
+
+/// Indices of the sheets selected in a window after the first.
+std::vector<std::size_t> SelectedFurther(const Workbook& wb) {
+  std::vector<std::size_t> out;
+  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    if (wb.sheet(i).view().extra_views_xml.find("tabSelected=\"1\"") != std::string::npos) {
+      out.push_back(i);
+    }
+  }
+  return out;
+}
+
+// Excel opens each window with the sheet its active tab names selected besides the marked ones, so a mark left on
+// another sheet would group the two and an edit would go into both.
+TEST(ActiveSheetOpenRule, AWindowMovedToTheFirstSheetKeepsNoOtherSheetSelected) {
+  const Workbook moved =
+      Load(BuildPackage({{"", false}, {"", true, true}, {"", false}},
+                        "<bookViews><workbookView activeTab=\"1\"/><workbookView activeTab=\"5\"/></bookViews>"));
+  for (const Workbook& saved : {ThroughXlsx(moved), ThroughXlsb(moved)}) {
+    EXPECT_EQ(StoredTabs(saved), (std::vector<std::pair<unsigned, unsigned>>{{1U, 0U}, {0U, 0U}}));
+    EXPECT_EQ(Selected(saved), (std::vector<std::size_t>{1U}));
+    EXPECT_EQ(SelectedFurther(saved), (std::vector<std::size_t>{}));
+    EXPECT_NE(saved.sheet(1).view().extra_views_xml.find("workbookViewId=\"1\""), std::string::npos);
+  }
+  // A group stored for a window whose tab the book has is the user's: the group Excel saves for two sheets of the
+  // second window, and a mark on a sheet its active tab does not name.
+  struct Kept {
+    std::vector<SheetSpec> sheets;
+    std::string_view second_window;
+    unsigned second_tab;
+    std::vector<std::size_t> marked;
+  };
+  const std::vector<Kept> groups = {
+      {{{"", false, true}, {"", true, true}, {"", false}}, "<workbookView/>", 0U, {0U, 1U}},
+      {{{"", false}, {"", true, true}, {"", false}}, "<workbookView activeTab=\"2\"/>", 2U, {1U}},
+  };
+  for (const Kept& group : groups) {
+    SCOPED_TRACE(group.second_window);
+    const Workbook kept = Load(BuildPackage(group.sheets, "<bookViews><workbookView activeTab=\"1\"/>" +
+                                                              std::string(group.second_window) + "</bookViews>"));
+    for (const Workbook& saved : {ThroughXlsx(kept), ThroughXlsb(kept)}) {
+      EXPECT_EQ(StoredTabs(saved), (std::vector<std::pair<unsigned, unsigned>>{{1U, 0U}, {group.second_tab, 0U}}));
+      EXPECT_EQ(SelectedFurther(saved), group.marked);
     }
   }
 }
