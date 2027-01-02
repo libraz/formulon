@@ -150,7 +150,7 @@ class PatchReadsTest(unittest.TestCase):
 
     def test_reader_definition_files_are_exempt(self) -> None:
         source = 'Field ReadFooKey(CheckedSpecReader& r) {\n  fm_foo_spec_t s{};\n  return ClassifyPatchKey(r, v, "x", true);\n}\n'
-        self.assertEqual(run(source, path="src/node_addon/parts/addon_common.cc"), [])
+        self.assertEqual(run(source, path="src/node_addon/parts/argument_reader.cc"), [])
         self.assertEqual(len(run(source)), 1)
 
     def test_header_struct_with_patch_ops_must_be_named_patch(self) -> None:

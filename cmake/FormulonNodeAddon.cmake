@@ -68,6 +68,7 @@ endif()
 add_library(formulon_node MODULE
   src/node_addon/addon.cc
   src/node_addon/parts/addon_common.cc
+  src/node_addon/parts/argument_reader.cc
   src/node_addon/parts/auto_filter.cc
   src/node_addon/parts/cell_table_styles.cc
   src/node_addon/parts/cells.cc

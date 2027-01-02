@@ -232,6 +232,10 @@ bool IsIntegerIn(const Napi::Value& value, double min_value, double max_value);
 bool ReadRequiredInt32Value(Napi::Env env, const Napi::Value& value, const std::string& call, const std::string& path,
                             std::int32_t* out);
 
+/// Encodes `text` as UTF-8, writing each lone surrogate in its 3-byte form so
+/// the C ABI sees ill-formed input and refuses it.
+std::string ToUtf8KeepingLoneSurrogates(const Napi::String& text);
+
 /// True when `value` is `undefined` or `null`.
 inline bool IsNullish(const Napi::Value& value) {
   return value.IsUndefined() || value.IsNull();

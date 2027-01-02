@@ -37,7 +37,7 @@ EXCEPTION = (
 #: readers too.
 EXEMPT_FILES = (
     "src/node_addon/parts/addon_common.h",
-    "src/node_addon/parts/addon_common.cc",
+    "src/node_addon/parts/argument_reader.cc",
     "src/node_addon/parts/chart_internal.h",
     "src/wasm/parts/embind_common.h",
     "src/wasm/parts/embind_patch.cpp",
