@@ -31,6 +31,7 @@
 #include "io/xlsb/cf_records.h"
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
+#include "utils/function_ref.h"
 #include "utils/strings.h"
 #include "workbook.h"
 
@@ -60,16 +61,14 @@ void ForEachX14Block(const pugi::xml_node& ext_lst, Fn&& fn) {
   });
 }
 
-/// Predicate of `RemoveMatchingChildren`; `ctx` is passed through untouched.
-using ChildPredicate = bool (*)(const void* ctx, const pugi::xml_node& child);
-
 /// Collects the children of `parent` named `name` for which `doomed`
-/// returns true (every one when `doomed` is null), then removes them.
+/// returns true (every one when `doomed` is empty), then removes them.
 /// Two-phase so removal never races the sibling iteration.
-bool RemoveMatchingChildren(pugi::xml_node parent, const char* name, ChildPredicate doomed, const void* ctx) {
+bool RemoveMatchingChildren(pugi::xml_node parent, const char* name,
+                            FunctionRef<bool(const pugi::xml_node&)> doomed = nullptr) {
   std::vector<pugi::xml_node> victims;
   for (pugi::xml_node child = parent.child(name); child; child = child.next_sibling(name)) {
-    if (doomed == nullptr || doomed(ctx, child)) {
+    if (!doomed || doomed(child)) {
       victims.push_back(child);
     }
   }
@@ -169,7 +168,7 @@ void PatchX14DataBar(pugi::xml_node captured, const cf::DataBarSpec& bar, ExcelH
     captured.append_attribute(attr.name()) = attr.value();
   }
   for (std::string_view color : kModelledBarColors) {
-    RemoveMatchingChildren(captured, std::string(color).c_str(), nullptr, nullptr);
+    RemoveMatchingChildren(captured, std::string(color).c_str());
   }
   pugi::xml_node anchor;
   for (pugi::xml_node cfvo = captured.child("x14:cfvo"); cfvo; cfvo = cfvo.next_sibling("x14:cfvo")) {
@@ -250,7 +249,7 @@ bool PatchX14IconSet(pugi::xml_node x14_rule, const cf::IconSetSpec& spec, Excel
   kept.custom_icons.clear();
   if (spec.custom_icons.empty() && SameX14IconSet(kept, spec)) {
     captured.remove_attribute("custom");
-    RemoveMatchingChildren(captured, "x14:cfIcon", nullptr, nullptr);
+    RemoveMatchingChildren(captured, "x14:cfIcon");
     return true;
   }
   pugi::xml_document built_doc;
@@ -270,20 +269,14 @@ bool PatchX14IconSet(pugi::xml_node x14_rule, const cf::IconSetSpec& spec, Excel
 void PruneHollowCfContainers(const pugi::xml_node& ext_lst) {
   ForEachX14Formattings(ext_lst, [](const pugi::xml_node& formattings) {
     const auto match = [](const pugi::xml_node& block) { return !block.child("x14:cfRule"); };
-    RemoveMatchingChildren(
-        formattings, "x14:conditionalFormatting",
-        [](const void* c, const pugi::xml_node& n) { return (*static_cast<const decltype(match)*>(c))(n); }, &match);
+    RemoveMatchingChildren(formattings, "x14:conditionalFormatting", match);
   });
   for (pugi::xml_node ext = ext_lst.child("ext"); ext; ext = ext.next_sibling("ext")) {
     const auto match = [](const pugi::xml_node& formattings) { return !has_element_child(formattings); };
-    RemoveMatchingChildren(
-        ext, "x14:conditionalFormattings",
-        [](const void* c, const pugi::xml_node& n) { return (*static_cast<const decltype(match)*>(c))(n); }, &match);
+    RemoveMatchingChildren(ext, "x14:conditionalFormattings", match);
   }
   const auto match = [](const pugi::xml_node& ext) { return !has_element_child(ext); };
-  RemoveMatchingChildren(
-      ext_lst, "ext",
-      [](const void* c, const pugi::xml_node& n) { return (*static_cast<const decltype(match)*>(c))(n); }, &match);
+  RemoveMatchingChildren(ext_lst, "ext", match);
 }
 
 }  // namespace
@@ -381,9 +374,7 @@ std::string merge_x14_cf_entries(const std::string& ext_lst_xml, const std::vect
       const auto match = [&](const pugi::xml_node& rule) {
         return !rule.attribute("priority") && orphaned.count(rule.attribute("id").value()) != 0U;
       };
-      changed |= RemoveMatchingChildren(
-          block, "x14:cfRule",
-          [](const void* c, const pugi::xml_node& n) { return (*static_cast<const decltype(match)*>(c))(n); }, &match);
+      changed |= RemoveMatchingChildren(block, "x14:cfRule", match);
     });
     PruneHollowCfContainers(ext_lst);
     for (const std::string& id : orphaned) {
@@ -447,9 +438,7 @@ std::string strip_x14_cf_rules(const std::string& ext_lst_xml, const std::vector
       ++position;
       return doomed;
     };
-    changed |= RemoveMatchingChildren(
-        block, "x14:cfRule",
-        [](const void* c, const pugi::xml_node& n) { return (*static_cast<const decltype(match)*>(c))(n); }, &match);
+    changed |= RemoveMatchingChildren(block, "x14:cfRule", match);
   });
   if (!changed) {
     return ext_lst_xml;
@@ -698,9 +687,7 @@ std::string reconcile_x14_cf_overlay(const std::string& ext_lst_xml,
       const char* id = rule.attribute("id").value();
       return id[0] != '\0' && surviving_ids.count(id) == 0U && x14_cf_rule_model_can_hold(rule);
     };
-    changed |= RemoveMatchingChildren(
-        block, "x14:cfRule",
-        [](const void* c, const pugi::xml_node& n) { return (*static_cast<const decltype(match)*>(c))(n); }, &match);
+    changed |= RemoveMatchingChildren(block, "x14:cfRule", match);
   });
 
   if (!changed) {
@@ -741,9 +728,7 @@ std::string place_x14_cf_rule(const std::string& ext_lst_xml, std::string_view i
   if (moved.next_sibling("x14:cfRule") || moved.previous_sibling("x14:cfRule")) {
     pugi::xml_node own = owner.parent().insert_copy_after(owner, owner);
     const auto match = [id](const pugi::xml_node& rule) { return id != rule.attribute("id").value(); };
-    RemoveMatchingChildren(
-        own, "x14:cfRule",
-        [](const void* c, const pugi::xml_node& n) { return (*static_cast<const decltype(match)*>(c))(n); }, &match);
+    RemoveMatchingChildren(own, "x14:cfRule", match);
     owner.remove_child(moved);
     owner = own;
   }

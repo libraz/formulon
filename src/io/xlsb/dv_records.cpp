@@ -20,6 +20,7 @@
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
 #include "utils/formula_text.h"
+#include "utils/function_ref.h"
 #include "utils/status_macros.h"
 #include "utils/structured_log.h"
 #include "utils/xsd_bool.h"
@@ -460,11 +461,10 @@ void EmitContainerHead(std::vector<std::uint8_t>& dst, const DvContainerKind& ki
 /// `pending[next]`, written by `emit`, while the first container is open; a record it does not take stays with its
 /// uid wrapper; the validations still pending go to the end of the first container; the count is recomputed and a
 /// container left empty goes. True when a container was found.
-template <typename Adopt, typename Emit>
-Expected<bool, Error> RefillContainers(std::vector<std::uint8_t>& records, const DvContainerKind& kind,
-                                       const std::vector<const DataValidation*>& pending, std::size_t& next,
-                                       bool& filled, std::string_view head_attrs, const Adopt& adopt,
-                                       const Emit& emit) {
+Expected<bool, Error> RefillContainers(
+    std::vector<std::uint8_t>& records, const DvContainerKind& kind, const std::vector<const DataValidation*>& pending,
+    std::size_t& next, bool& filled, std::string_view head_attrs, FunctionRef<bool(ByteSpan)> adopt,
+    FunctionRef<Expected<void, Error>(std::vector<std::uint8_t>&, const DataValidation&)> emit) {
   const std::vector<FramedRecord> recs = split_records(records);
   std::vector<std::uint8_t> out;
   bool found = false;
@@ -629,10 +629,9 @@ Expected<bool, Error> place_listed_validations(std::vector<std::uint8_t>& record
   const FeatureFormulaReadContext& read_ctx = load_view.context();
   std::size_t next = 0;
   bool filled = false;
-  return RefillContainers(
-      records, kListedKind, pending, next, filled, container_attrs,
-      [&](ByteSpan payload) { return DecodeDVal(payload, read_ctx).has_value(); },
-      [&](std::vector<std::uint8_t>& dst, const DataValidation& dv) { return EmitDVal(dst, dv, ctx); });
+  const auto adopt = [&](ByteSpan payload) { return DecodeDVal(payload, read_ctx).has_value(); };
+  const auto emit = [&](std::vector<std::uint8_t>& dst, const DataValidation& dv) { return EmitDVal(dst, dv, ctx); };
+  return RefillContainers(records, kListedKind, pending, next, filled, container_attrs, adopt, emit);
 }
 
 void take_x14_validations(const std::vector<std::uint8_t>& records, const FeatureFormulaReadContext& ctx,
