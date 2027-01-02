@@ -37,8 +37,7 @@ enum class ArrayArgForm : std::uint8_t {
 ///   * `Ref` / `RangeOp` / `Call(OFFSET|CHOOSE|IF|ROW|COLUMN)` -> expand
 ///     via `resolve_range_arg`; wrap the resulting flat cells + shape in
 ///     a freshly arena-allocated `ArrayValue`.
-///   * `ArrayLiteral` -> walk via the existing `resolve_error_free_range`
-///     pattern; wrap into an `ArrayValue`.
+///   * `ArrayLiteral` -> evaluate each element; wrap into an `ArrayValue`.
 ///   * `BinaryOp` -> recurse into `eval_binop_array_ctx`.
 ///   * `UnaryOp` -> recurse into the operand via `eval_node_as_array`,
 ///     then apply the unary op cellwise.

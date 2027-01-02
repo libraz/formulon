@@ -43,7 +43,6 @@
 #include "parser/reference.h"
 #include "utils/arena.h"
 #include "utils/error.h"
-#include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "utils/subnormal_flush.h"
 #include "value.h"
@@ -375,31 +374,6 @@ bool resolve_shape(const parser::AstNode& arg_node, Arena& arena, const Function
   return value_shape(shaped.value, out_rows, out_cols, out_err);
 }
 
-// Resolves `arg_node` through `resolve_range_arg` into `out_cells` in
-// row-major order, recording its `(rows, cols)` shape. On the first cell that
-// is an error, returns `false` and reports the error via `*out_err` (callers
-// treat the error as the overall result of SUMPRODUCT).
-bool resolve_error_free_range(const parser::AstNode& arg_node, Arena& arena, const FunctionRegistry& registry,
-                              const EvalContext& ctx, std::vector<Value>* out_cells, std::uint32_t* out_rows,
-                              std::uint32_t* out_cols, Value* out_err) {
-  auto resolved = resolve_range_arg(arg_node, arena, registry, ctx);
-  if (!resolved) {
-    *out_err = Value::error(resolved.error());
-    return false;
-  }
-  RangeResult values = std::move(resolved.value());
-  *out_rows = values.rows;
-  *out_cols = values.cols;
-  *out_cells = std::move(values.cells);
-  for (const Value& value : *out_cells) {
-    if (value.is_error()) {
-      *out_err = value;
-      return false;
-    }
-  }
-  return true;
-}
-
 // SUMPRODUCT's per-cell coercion rule. `Number` contributes its value;
 // every other type (including `Text` that happens to be numeric-looking,
 // per Excel's long-standing behaviour for this function) contributes 0.
@@ -554,17 +528,15 @@ Value eval_column_lazy(const parser::AstNode& call, Arena& arena, const Function
 //   * Every argument must resolve to the same (rows, cols) rectangle
 //     (including the "all args are 1x1 scalars" edge). Any mismatch
 //     returns `#VALUE!`.
-//   * RangeOp / Ref args are expanded via `resolve_range_arg`.
-//   * ArrayLiteral args are walked by `resolve_error_free_range`, which
-//     evaluates each element through `eval_node` so nested calls /
-//     literals behave correctly.
+//   * RangeOp / Ref / ArrayLiteral args are expanded via `resolve_range_arg`;
+//     one that fails to expand is one error cell.
 //   * BinaryOp / UnaryOp args are evaluated in array context via
 //     `eval_node_as_array`, so `(A1:A5>2)*1` and `(A>2)*(B<10)` produce
 //     a cellwise rectangle that participates in the SUMPRODUCT rather
 //     than collapsing to a scalar at the top-level operator.
 //   * Scalar (any other) args evaluate to a 1x1 vector.
-//   * Errors propagate in row-major scan order: arrays are inspected
-//     left-to-right, and within each array top-to-bottom row-major. The
+//   * The first argument in written order that holds an error gives its
+//     first error in row-major order, whatever kind of argument it is. The
 //     scan runs before the shape check, as in Mac Excel.
 //   * Non-numeric cells (Bool, Text, Blank) contribute zero. This is
 //     the long-standing Excel SUMPRODUCT rule: non-numerics are *not*
@@ -608,19 +580,20 @@ Value eval_sumproduct_lazy(const parser::AstNode& call, Arena& arena, const Func
     }
     if (!spans_axis &&
         (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp || k == parser::NodeKind::SpillRef ||
-         k == parser::NodeKind::StructuredRef || k == parser::NodeKind::Call)) {
-      // A Call (OFFSET / CHOOSE / IF after LET passthrough), a spill and a table
-      // reference are expanded the same way as a literal `RangeOp` argument,
-      // keeping their row/col shape.
-      ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(arg_node, arena, registry, ctx), Value::error);
-      auto& rr = resolved;
-      a.rows = rr.rows;
-      a.cols = rr.cols;
-      a.cells = std::move(rr.cells);
-    } else if (k == parser::NodeKind::ArrayLiteral) {
-      Value err = Value::blank();
-      if (!resolve_error_free_range(arg_node, arena, registry, ctx, &a.cells, &a.rows, &a.cols, &err)) {
-        return err;
+         k == parser::NodeKind::StructuredRef || k == parser::NodeKind::Call || k == parser::NodeKind::ArrayLiteral)) {
+      // A Call (OFFSET / CHOOSE / IF after LET passthrough), a spill, a table
+      // reference and an array constant are expanded the same way as a literal
+      // `RangeOp` argument, keeping their row/col shape.
+      auto resolved = resolve_range_arg(arg_node, arena, registry, ctx);
+      if (resolved) {
+        a.rows = resolved.value().rows;
+        a.cols = resolved.value().cols;
+        a.cells = std::move(resolved.value().cells);
+      } else {
+        // Kept as a cell: an earlier argument's error answers first.
+        a.rows = 1U;
+        a.cols = 1U;
+        a.cells.push_back(Value::error(resolved.error()));
       }
     } else {
       // Operators broadcast cellwise, so `(A:A="k2")*B:B` stays a tail array

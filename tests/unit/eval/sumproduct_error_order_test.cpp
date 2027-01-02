@@ -1,6 +1,7 @@
-// SUMPRODUCT reports the first error a row-major walk of each argument
-// reaches. Over a whole-row argument the repeated tail column of row r comes
-// before the head cells of row r + 1.
+// SUMPRODUCT reports the first error of the first argument, in written order,
+// that holds one; each argument is walked in row-major order. Over a whole-row
+// argument the repeated tail column of row r comes before the head cells of
+// row r + 1.
 //
 // Sheet S: A1 = 1, A2 = "x". `1/S!1:2` holds 1 in A1, #VALUE! in A2 and
 // #DIV/0! in every blank tail cell, so B1 (#DIV/0!) precedes A2 (#VALUE!).
@@ -48,6 +49,29 @@ TEST_F(SumproductErrorOrder, WholeRowTailOfEarlierRowPrecedesLaterHead) {
 
 TEST_F(SumproductErrorOrder, BoundedRowsWalkRowMajor) {
   ExpectError("SUMPRODUCT(1/S!A1:B2)", ErrorCode::Div0);
+}
+
+// B1:B2 = #DIV/0!, 1; C1:C2 = #NUM!, 1; D1:D2 = 1, #NAME?.
+TEST_F(SumproductErrorOrder, TheFirstArgumentHoldingAnErrorAnswersWhateverItsKindOrShape) {
+  const Value one = Value::number(1.0);
+  const Value cells[3][2] = {
+      {Value::error(ErrorCode::Div0), one}, {Value::error(ErrorCode::Num), one}, {one, Value::error(ErrorCode::Name)}};
+  for (std::uint32_t c = 0; c < 3U; ++c) {
+    for (std::uint32_t r = 0; r < 2U; ++r) {
+      EXPECT_TRUE(static_cast<bool>(wb_.set_cell_value(kH, r, c + 1U, cells[c][r])));
+    }
+  }
+  ExpectError("SUMPRODUCT(B1:B2,{#N/A;1})", ErrorCode::Div0);
+  ExpectError("SUMPRODUCT({#N/A;1},B1:B2)", ErrorCode::NA);
+  ExpectError("SUMPRODUCT(B1:B2,C1:C2)", ErrorCode::Div0);
+  ExpectError("SUMPRODUCT(C1:C2,B1:B2)", ErrorCode::Num);
+  ExpectError("SUMPRODUCT(D1:D2,B1:B2)", ErrorCode::Name);
+  ExpectError("SUMPRODUCT(D1:D2,{#N/A;1})", ErrorCode::Name);
+  ExpectError("SUMPRODUCT({1;#N/A},B1:B2)", ErrorCode::NA);
+  ExpectError("SUMPRODUCT({1;#N/A},{#REF!;1})", ErrorCode::NA);
+  ExpectError("SUMPRODUCT(B1:B2,{#N/A,1})", ErrorCode::Div0);
+  ExpectError("SUMPRODUCT(B1:B2,{1;2;3})", ErrorCode::Div0);
+  ExpectError("SUMPRODUCT(B1:B2+0,{#N/A;1})", ErrorCode::Div0);
 }
 
 }  // namespace
