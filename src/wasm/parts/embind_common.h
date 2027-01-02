@@ -32,6 +32,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -39,7 +40,6 @@
 #include "c_api/binding_status.h"
 #include "c_api/formulon_c.h"
 #include "utils/a1_ref.h"
-#include "utils/heap_budget.h"
 
 namespace formulon {
 namespace wasm {
@@ -481,9 +481,9 @@ emscripten::val cell_rects_to_val(const fm_cell_rect_t* rects, std::size_t count
 /// inclusion in the pivotLayout `cells` array.
 emscripten::val pivot_cell_to_val(const fm_pivot_cell_info_t& cell);
 
-/// False, with the out-of-memory failure recorded, when the heap cannot hold `blocks` and the reserve. Asked before a
-/// block whose size a caller's array sets.
-bool heap_holds(const HeapBlocks& blocks);
+/// False, with the out-of-memory failure recorded, when the heap cannot hold blocks of `sizes` and the reserve. Asked
+/// before a block whose size a caller's array sets.
+bool heap_holds(std::initializer_list<std::uint64_t> sizes);
 
 /// Copies a caller-supplied Uint8Array into `*out` through the JS try/catch
 /// boundary. A non-Uint8Array records a TypeError, and a throwing proxy or

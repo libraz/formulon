@@ -25,44 +25,27 @@ class HeapBlocks {
  public:
   static constexpr std::size_t kCapacity = 20U;
 
-  HeapBlocks() = default;
-  HeapBlocks(std::initializer_list<std::uint64_t> sizes) {
-    for (const std::uint64_t size : sizes) {
-      add(size);
-    }
-  }
+  HeapBlocks(std::initializer_list<std::uint64_t> sizes = {});
 
-  void add(std::uint64_t size) {
-    if (size != 0U) {
-      sizes_[count_++] = size;
-      total_ += size;
-    }
-  }
-  void add(const HeapBlocks& more) {
-    for (const std::uint64_t size : more) {
-      add(size);
-    }
-  }
+  void add(std::uint64_t size);
+  void add(const HeapBlocks& more);
   const std::uint64_t* begin() const noexcept { return sizes_.data(); }
   const std::uint64_t* end() const noexcept { return sizes_.data() + count_; }
   bool empty() const noexcept { return count_ == 0U; }
-  std::uint64_t total() const noexcept { return total_; }
+  std::uint64_t total() const noexcept;
 
  private:
   std::array<std::uint64_t, kCapacity> sizes_{};
   std::size_t count_ = 0U;
-  std::uint64_t total_ = 0U;
 };
 
 /// Refuses with `kOutOfMemory` (`part=heap requested=<bytes>`, the reserve included) when the heap cannot hold
 /// `blocks` together with the reserve.
 Expected<void, Error> check_heap(const HeapBlocks& blocks);
 
-/// Whether the reserve alone is free. Asked for every cell of a load, so it clears no block list.
-inline Expected<void, Error> check_heap() {
-  static constexpr HeapBlocks kNone;
-  return check_heap(kNone);
-}
+/// As above for at most `HeapBlocks::kCapacity` sizes written at the site. Asked for every cell or entry of a load, so
+/// it builds no `HeapBlocks`; without a size it asks for the reserve alone.
+Expected<void, Error> check_heap(std::initializer_list<std::uint64_t> sizes = {});
 
 /// The next size of a list that doubles, when it is full; 0 while it has room.
 template <typename List>
@@ -70,13 +53,15 @@ std::uint64_t next_list_bytes(const List& list) {
   return list.size() == list.capacity() ? std::uint64_t{2U} * list.size() * sizeof(typename List::value_type) : 0U;
 }
 
+namespace detail {
+Expected<void, Error> check_room_to_append(std::size_t size, std::size_t capacity, std::uint64_t more);
+}  // namespace detail
+
 /// Asks for the next size of a growing text or byte buffer once it holds less than `more` bytes and 4 MiB free, so a
 /// row of a sheet or an entry of a table is appended without a question of its own.
 template <typename Buffer>
 Expected<void, Error> check_room_to_append(const Buffer& buffer, std::uint64_t more = 0U) {
-  const std::uint64_t wanted = more + 4ULL * 1024ULL * 1024ULL;
-  return buffer.capacity() - buffer.size() >= wanted ? Expected<void, Error>::Ok()
-                                                     : check_heap({std::uint64_t{2U} * buffer.capacity() + wanted});
+  return detail::check_room_to_append(buffer.size(), buffer.capacity(), more);
 }
 
 /// Test-only: a native build answers as a heap with `free_bytes` left would. With `only_question` not negative, only

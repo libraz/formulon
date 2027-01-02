@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <initializer_list>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -24,6 +25,7 @@
 
 #include "c_api/binding_message.h"
 #include "c_api/formulon_c.h"
+#include "utils/heap_budget.h"
 
 namespace formulon {
 namespace wasm {
@@ -831,8 +833,8 @@ const std::string& JsNarrowNumericReader::message() const {
   return message_;
 }
 
-bool heap_holds(const HeapBlocks& blocks) {
-  const auto room = check_heap(blocks);
+bool heap_holds(std::initializer_list<std::uint64_t> sizes) {
+  const auto room = check_heap(sizes);
   if (!room) {
     record_binding_failure(FM_STATUS_OUT_OF_MEMORY, room.error().message().c_str(), room.error().context().c_str());
   }

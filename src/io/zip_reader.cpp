@@ -20,6 +20,7 @@
 #include "utils/expected.h"
 #include "utils/heap_budget.h"
 #include "utils/resource_budget.h"
+#include "utils/status_macros.h"
 
 namespace formulon {
 namespace io {
@@ -338,9 +339,7 @@ Expected<std::vector<std::uint8_t>, Error> ZipReader::read_entry(std::string_vie
   // decompressing into it avoids the second full-size buffer that
   // `extract_to_heap` + `memcpy` + `mz_free` would hold simultaneously,
   // halving the extraction's peak footprint.
-  if (auto room = check_heap({advertised}); !room) {
-    return impl_->note_memory(std::move(room.error()));
-  }
+  RETURN_IF_ERROR_WITH(check_heap({advertised}), impl_->note_memory);
   std::vector<std::uint8_t> bytes;
   bytes.resize(advertised);
   if (advertised > 0) {
